@@ -26,8 +26,8 @@ async function dashboard(){
         ${card(d.temporaryExpiring7,'Temporales que vencen ≤ 7 días','Revisar próximos vencimientos','vehicles-temporary-expiring',d.temporaryExpiring7>0)}
       </div></section>
       <section class="summary-section"><div class="head"><h2>Actividad últimos 30 días</h2></div><div class="summary-grid">
-        ${card(d.incidents30,'Incidencias registradas',trendText(d.trends?.incidents),'incidents')}
-        ${card(d.requests30,'Solicitudes registradas',trendText(d.trends?.requests),'requests')}
+        ${card(d.incidents30,'Incidencias registradas',trendText(d.trends?.incidents),'incidents30')}
+        ${card(d.requests30,'Solicitudes registradas',trendText(d.trends?.requests),'requests30')}
         ${card(d.newVehicles30,'Altas de vehículos',trendText(d.trends?.vehicles),'vehicles')}
       </div></section>
       <section class="summary-section"><div class="head"><h2>Requiere atención</h2></div><div class="attention-list">${attention}</div></section>`;
@@ -53,13 +53,14 @@ async function dashboard(){
   }catch(e){err(e)}
 }
 function openSummaryAction(action){
-  if(action==='requests'){state.cache.requestPreset={status:'Abierta'};go('requests');return}if(action==='incidents'){state.cache.incidentPreset={status:'Abierta'};go('incidents');return}if(action==='housing'){state.cache.tablePreset={kind:'housing',filters:{Estado:'Activa'}};go('housing');return}
+  if(action==='requests'){state.cache.requestPreset={status:'Abierta'};go('requests');return}if(action==='requests30'){state.cache.requestPreset={status:'',period:'30',resetFilters:true};go('requests');return}if(action==='incidents'){state.cache.incidentPreset={status:'Abierta'};go('incidents');return}if(action==='housing'){state.cache.tablePreset={kind:'housing',filters:{Estado:'Activa'}};go('housing');return}
   if(action==='vehicles-active-slot'){state.cache.tablePreset={kind:'vehicles',filters:{Estado:'Activo',__Clase:'Vehículo con slot'}};go('vehicles');return}
   if(action==='vehicles-motorcycles'){state.cache.tablePreset={kind:'vehicles',filters:{Estado:'Activo',__Clase:'Moto'}};go('vehicles');return}
   if(action==='vehicles-suspended'){state.cache.tablePreset={kind:'vehicles',filters:{Estado:'Suspendido'}};go('vehicles');return}
   if(action==='vehicles-inactive'){state.cache.tablePreset={kind:'vehicles',filters:{Estado:'Desasignado'}};go('vehicles');return}
   if(action==='vehicles-low'){state.cache.tablePreset={kind:'vehicles',filters:{Estado:'Baja'}};go('vehicles');return}
     if(action==='incidents-followup'){state.cache.incidentPreset={status:'Abierta',followup:true};go('incidents');return}
+  if(action==='incidents30'){state.cache.incidentPreset={status:'',period:'30',resetFilters:true};go('incidents');return}
   if(action==='vehicles-active-revoked'){state.cache.tablePreset={kind:'vehicles',filters:{Estado:'Activo',QR_Estado:'Revocado',__Clase:'Vehículo con slot'}};go('vehicles');return}
   if(action==='vehicles-temporary'){state.cache.tablePreset={kind:'vehicles',filters:{__Temporal:'Vigente'}};go('vehicles');return}
   if(action==='vehicles-temporary-expiring'){state.cache.tablePreset={kind:'vehicles',filters:{__Temporal:'Vence en 7 días'}};go('vehicles');return}
