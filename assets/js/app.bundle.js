@@ -3363,8 +3363,8 @@ async function dashboard(){
         ${card(d.temporaryExpiring7,'Temporales que vencen ≤ 7 días','Revisar próximos vencimientos','vehicles-temporary-expiring',d.temporaryExpiring7>0)}
       </div></section>
       <section class="summary-section"><div class="head"><h2>Actividad últimos 30 días</h2></div><div class="summary-grid">
-        ${card(d.incidents30,'Incidencias registradas',trendText(d.trends?.incidents),'incidents')}
-        ${card(d.requests30,'Solicitudes registradas',trendText(d.trends?.requests),'requests')}
+        ${card(d.incidents30,'Incidencias registradas',trendText(d.trends?.incidents),'incidents30')}
+        ${card(d.requests30,'Solicitudes registradas',trendText(d.trends?.requests),'requests30')}
         ${card(d.newVehicles30,'Altas de vehículos',trendText(d.trends?.vehicles),'vehicles')}
       </div></section>
       <section class="summary-section"><div class="head"><h2>Requiere atención</h2></div><div class="attention-list">${attention}</div></section>`;
@@ -3390,13 +3390,14 @@ async function dashboard(){
   }catch(e){err(e)}
 }
 function openSummaryAction(action){
-  if(action==='requests'){state.cache.requestPreset={status:'Abierta'};go('requests');return}if(action==='incidents'){state.cache.incidentPreset={status:'Abierta'};go('incidents');return}if(action==='housing'){state.cache.tablePreset={kind:'housing',filters:{Estado:'Activa'}};go('housing');return}
+  if(action==='requests'){state.cache.requestPreset={status:'Abierta'};go('requests');return}if(action==='requests30'){state.cache.requestPreset={status:'',period:'30',resetFilters:true};go('requests');return}if(action==='incidents'){state.cache.incidentPreset={status:'Abierta'};go('incidents');return}if(action==='housing'){state.cache.tablePreset={kind:'housing',filters:{Estado:'Activa'}};go('housing');return}
   if(action==='vehicles-active-slot'){state.cache.tablePreset={kind:'vehicles',filters:{Estado:'Activo',__Clase:'Vehículo con slot'}};go('vehicles');return}
   if(action==='vehicles-motorcycles'){state.cache.tablePreset={kind:'vehicles',filters:{Estado:'Activo',__Clase:'Moto'}};go('vehicles');return}
   if(action==='vehicles-suspended'){state.cache.tablePreset={kind:'vehicles',filters:{Estado:'Suspendido'}};go('vehicles');return}
   if(action==='vehicles-inactive'){state.cache.tablePreset={kind:'vehicles',filters:{Estado:'Desasignado'}};go('vehicles');return}
   if(action==='vehicles-low'){state.cache.tablePreset={kind:'vehicles',filters:{Estado:'Baja'}};go('vehicles');return}
     if(action==='incidents-followup'){state.cache.incidentPreset={status:'Abierta',followup:true};go('incidents');return}
+  if(action==='incidents30'){state.cache.incidentPreset={status:'',period:'30',resetFilters:true};go('incidents');return}
   if(action==='vehicles-active-revoked'){state.cache.tablePreset={kind:'vehicles',filters:{Estado:'Activo',QR_Estado:'Revocado',__Clase:'Vehículo con slot'}};go('vehicles');return}
   if(action==='vehicles-temporary'){state.cache.tablePreset={kind:'vehicles',filters:{__Temporal:'Vigente'}};go('vehicles');return}
   if(action==='vehicles-temporary-expiring'){state.cache.tablePreset={kind:'vehicles',filters:{__Temporal:'Vence en 7 días'}};go('vehicles');return}
@@ -4561,7 +4562,7 @@ async function requests(openId=''){
     const navPreset=state.cache.requestPreset||null;delete state.cache.requestPreset;
     const forcedView=state.cache.requestViewMode||'';delete state.cache.requestViewMode;
     const dossierFocus=state.cache.requestDossierFocus||'';delete state.cache.requestDossierFocus;
-    const [rows,incidentResponse]=await Promise.all([call('listRequests'),call('listIncidentsPayload')]);const incidentRows=Array.isArray(incidentResponse)?incidentResponse:(incidentResponse?.rows||[]);if(incidentResponse?.complianceRules)parkingComplianceSetRules(incidentResponse.complianceRules);const ui=viewUiState('requests');let page=ui.page||1,sortKey=ui.sortKey||'FechaHora',sortDir=ui.sortDir||'desc',viewMode=(forcedView==='dossiers'||dossierFocus)?'dossiers':(forcedView==='list'?'list':(ui.viewMode==='list'?'list':'dossiers'));
+    const [rows,incidentResponse]=await Promise.all([call('listRequests'),call('listIncidentsPayload')]);const incidentRows=Array.isArray(incidentResponse)?incidentResponse:(incidentResponse?.rows||[]);if(incidentResponse?.complianceRules)parkingComplianceSetRules(incidentResponse.complianceRules);const ui=viewUiState('requests');let page=navPreset?.resetFilters?1:(ui.page||1),sortKey=ui.sortKey||'FechaHora',sortDir=ui.sortDir||'desc',viewMode=navPreset?.resetFilters?'list':((forcedView==='dossiers'||dossierFocus)?'dossiers':(forcedView==='list'?'list':(ui.viewMode==='list'?'list':'dossiers')));
     let groupByHousing=ui.groupMode?ui.groupMode==='housing':ui.groupByHousing!==false,groupByOwner=ui.groupMode==='owner';
     const requestOwnerLabel=r=>r.NombrePropietarioAlHecho||'Propietario sin atribución verificada';
     const dossierKeyFor=r=>groupByOwner?(r.ID_PropietarioAlHecho?`owner:${r.ID_PropietarioAlHecho}`:`request:${r.ID_Solicitud}`):groupByHousing?`housing:${r.ID_Vivienda||'unassigned'}`:requestDossierKey(r);
@@ -4702,7 +4703,7 @@ async function requests(openId=''){
 
     const renderMode=()=>{const dossiers=viewMode==='dossiers';$('#request-dossier-list').classList.toggle('hide',!dossiers);$('#request-flat-list').classList.toggle('hide',dossiers);$('#request-view-dossiers').classList.toggle('active',dossiers&&!groupByHousing&&!groupByOwner);$('#request-view-housing').classList.toggle('active',dossiers&&groupByHousing&&!groupByOwner);$('#request-view-owner').classList.toggle('active',dossiers&&groupByOwner);$('#request-view-list').classList.toggle('active',!dossiers);renderOverview();if(dossiers)renderDossiers();else renderList()};
     $('#requests-export-xlsx').onclick=()=>downloadXlsx(`solicitudes_${new Date().toISOString().slice(0,10)}.xlsx`,viewMode==='dossiers'?dossierMatches().flatMap(g=>g.matching):(state.cache.requestsFiltered||filtered()),null,'Solicitudes').catch(err);$('#requests-export-csv').onclick=()=>downloadCsv(`solicitudes_${new Date().toISOString().slice(0,10)}.csv`,viewMode==='dossiers'?dossierMatches().flatMap(g=>g.matching):(state.cache.requestsFiltered||filtered()));
-    $('#req-search').value=navPreset?.search||'';$('#req-state').value=navPreset?.status!==undefined?navPreset.status:'Abierta';$('#req-type').value=navPreset?.type||'';$('#req-period').value='';$('#req-from').value='';$('#req-to').value='';bindPeriodVisibility('req');
+    $('#req-search').value=navPreset?.resetFilters?'':(navPreset?.search||'');$('#req-state').value=navPreset?.status!==undefined?navPreset.status:'Abierta';$('#req-type').value=navPreset?.resetFilters?'':(navPreset?.type||'');$('#req-period').value=navPreset?.period||'';$('#req-from').value='';$('#req-to').value='';bindPeriodVisibility('req');
     const reset=()=>{page=1;$('#request-dossier').innerHTML='';renderMode()};$('#req-search').oninput=reset;['req-state','req-type','req-period','req-from','req-to'].forEach(id=>$(`#${id}`).onchange=reset);document.querySelectorAll('.sortable-th').forEach(th=>{th.dataset.dir=th.dataset.sort===sortKey?sortDir:'';th.onclick=()=>{const k=th.dataset.sort;sortDir=sortKey===k&&sortDir==='asc'?'desc':'asc';sortKey=k;page=1;document.querySelectorAll('.sortable-th').forEach(x=>x.dataset.dir=x.dataset.sort===sortKey?sortDir:'');if(viewMode==='list')renderList()}});
     const openDefault=()=>{const stateSel=$('#req-state');if(stateSel)stateSel.value='Abierta'};
     $('#request-view-dossiers').onclick=()=>{groupByHousing=false;groupByOwner=false;viewMode='dossiers';openDefault();page=1;$('#request-detail').innerHTML='';$('#request-dossier').innerHTML='';renderMode()};$('#request-view-housing').onclick=()=>{groupByHousing=true;groupByOwner=false;viewMode='dossiers';openDefault();page=1;$('#request-detail').innerHTML='';$('#request-dossier').innerHTML='';renderMode()};$('#request-view-owner').onclick=()=>{groupByHousing=false;groupByOwner=true;viewMode='dossiers';openDefault();page=1;$('#request-detail').innerHTML='';$('#request-dossier').innerHTML='';renderMode()};$('#request-view-list').onclick=()=>{viewMode='list';openDefault();page=1;$('#request-detail').innerHTML='';$('#request-dossier').innerHTML='';renderMode()};
@@ -5132,7 +5133,7 @@ function parkingCompliancePanel(row,allRows,options={}){return parkingScorePanel
 async function incidents(openId=''){
   try{
     const focusId=openId||state.cache.incidentFocus||'';delete state.cache.incidentFocus;const navPreset=state.cache.incidentPreset||null;delete state.cache.incidentPreset;
-    const response=await call('listIncidentsPayload');const rows=Array.isArray(response)?response:(Array.isArray(response?.rows)?response.rows:[]);if(!Array.isArray(rows))throw new Error('Respuesta inválida al cargar incidencias.');if(response?.complianceRules)parkingComplianceSetRules(response.complianceRules);state.cache.incidents=rows;const ui=viewUiState('incidents');let page=ui.page||1,sortKey=ui.sortKey||'FechaHora',sortDir=ui.sortDir||'desc',viewMode=ui.viewMode||'dossiers';
+    const response=await call('listIncidentsPayload');const rows=Array.isArray(response)?response:(Array.isArray(response?.rows)?response.rows:[]);if(!Array.isArray(rows))throw new Error('Respuesta inválida al cargar incidencias.');if(response?.complianceRules)parkingComplianceSetRules(response.complianceRules);state.cache.incidents=rows;const ui=viewUiState('incidents');let page=navPreset?.resetFilters?1:(ui.page||1),sortKey=navPreset?.resetFilters?'FechaHora':(ui.sortKey||'FechaHora'),sortDir=navPreset?.resetFilters?'desc':(ui.sortDir||'desc'),viewMode=navPreset?.resetFilters?'list':(ui.viewMode||'dossiers');
     const types=['Matrícula no registrada','Acceso no autorizado','QR no presentado','QR no corresponde con matrícula','Uso indebido','Vehículo inmovilizado / posible abandono','Estacionamiento o ubicación indebida','Fuga / pérdida de líquidos','Otro'];
     const priorities=[...new Set(rows.map(r=>r.Prioridad).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'es'));
     // Auto-calculate previous week (Mon-Sun) in Madrid timezone
@@ -5437,7 +5438,7 @@ async function incidents(openId=''){
         // Refresh historical reports list
         loadHistoricalReports();
       }
-      toast(result.report?.status==='already_ready'?'Informe semanal ya generado.':'Informe semanal Excel generado. Envío en cola.');
+      toast(result.report?.status==='already_ready'?'Informe semanal ya generado.':'Informe semanal Excel generado. Descárgalo desde el informe disponible.');
     }catch(e){toast(e.message||'No se pudo generar el informe.',true)}
     finally{busy(reportButton,false)}};
 
@@ -5534,7 +5535,7 @@ async function incidents(openId=''){
       }catch(e){toast(e.message||'No se pudo descargar el informe.',true)}
     };
     $('#incidents-export-xlsx').onclick=()=>downloadXlsx(`incidencias_${new Date().toISOString().slice(0,10)}.xlsx`,state.cache.incidentsFiltered||filtered(),null,'Incidencias').catch(err);$('#incidents-export-csv').onclick=()=>downloadCsv(`incidencias_${new Date().toISOString().slice(0,10)}.csv`,state.cache.incidentsFiltered||filtered());
-    $('#incident-search').value=navPreset?.search||ui.q||'';$('#incident-state').value=navPreset?.status!==undefined?navPreset.status:(ui.status===undefined?'Abierta':ui.status);$('#incident-priority').value=ui.priority||'';$('#incident-type').value=ui.type||'';$('#incident-origin').value=ui.origin||'';$('#incident-period').value=ui.period||'';$('#incident-from').value=ui.from||'';$('#incident-to').value=ui.to||'';bindPeriodVisibility('incident');
+    const clearForSummary=navPreset?.resetFilters===true;$('#incident-search').value=clearForSummary?'':(navPreset?.search||ui.q||'');$('#incident-state').value=clearForSummary?'':(navPreset?.status!==undefined?navPreset.status:(ui.status===undefined?'Abierta':ui.status));$('#incident-priority').value=clearForSummary?'':(ui.priority||'');$('#incident-type').value=clearForSummary?'':(ui.type||'');$('#incident-origin').value=clearForSummary?'':(ui.origin||'');$('#incident-period').value=clearForSummary?(navPreset.period||'30'):(ui.period||'');$('#incident-from').value=clearForSummary?'':(ui.from||'');$('#incident-to').value=clearForSummary?'':(ui.to||'');bindPeriodVisibility('incident');
     const reset=()=>{page=1;$('#incident-dossier').innerHTML='';render()};$('#incident-search').oninput=reset;['incident-state','incident-priority','incident-type','incident-origin','incident-period','incident-from','incident-to'].forEach(id=>$("#"+id).onchange=reset);
     $('#incident-view-dossiers').onclick=()=>{groupByHousing=false;groupByOwner=false;viewMode='dossiers';page=1;$('#incident-detail').innerHTML='';render()};$('#incident-view-housing').onclick=()=>{groupByHousing=true;groupByOwner=false;viewMode='dossiers';page=1;$('#incident-detail').innerHTML='';render()};$('#incident-view-owner').onclick=()=>{groupByHousing=false;groupByOwner=true;viewMode='dossiers';page=1;$('#incident-detail').innerHTML='';render()};$('#incident-view-list').onclick=()=>{viewMode='list';page=1;$('#incident-dossier').innerHTML='';render()};
     document.querySelectorAll('.sortable-th').forEach(th=>{th.dataset.dir=th.dataset.sort===sortKey?sortDir:'';th.onclick=()=>{const k=th.dataset.sort;sortDir=sortKey===k&&sortDir==='asc'?'desc':'asc';sortKey=k;page=1;document.querySelectorAll('.sortable-th').forEach(x=>x.dataset.dir=x.dataset.sort===sortKey?sortDir:'');render()}});
