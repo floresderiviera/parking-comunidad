@@ -985,6 +985,11 @@ Object.assign(PARKING_UI_EN_EXACT,{
   'Puntuaciones oficiales v2.':'Official v2 scores.'
 });
 
+Object.assign(PARKING_UI_EN_EXACT,{
+  'Reglas compartidas por Incidencias, Solicitudes, vivienda y propietario. Motor v1 (referencia):':
+    'Rules shared across incidents, requests, properties and owners. v1 engine (reference):'
+});
+
 const PARKING_UI_EN_ATTRIBUTES={
   'Buscar vivienda...':'Search property...',
   'Matrícula, temporal o vivienda...':'Plate, temporary plate or property...',
