@@ -310,6 +310,14 @@ export function createRouter({
           return settingsApi
             .getComplianceRules();
 
+        case 'getComplianceV2Draft':
+          return settingsApi
+            .getComplianceV2Draft();
+
+        case 'saveComplianceV2Draft':
+          return settingsApi
+            .saveComplianceV2Draft(payload);
+
         case 'saveComplianceRules':
           return settingsApi
             .saveComplianceRules(payload);

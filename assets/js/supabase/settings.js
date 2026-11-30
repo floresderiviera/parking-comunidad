@@ -111,6 +111,27 @@
       return result;
     }
 
+    async function getComplianceV2Draft() {
+      const boot=await appBootstrap();
+      return unwrap(await sb.rpc('parking_get_compliance_v2_draft',{
+        p_community_id:boot.communityId
+      }));
+    }
+
+    async function saveComplianceV2Draft(payload={}) {
+      const boot=await appBootstrap();
+      if(!boot.user.IsRoot&&!boot.roles.includes('ADMIN')) {
+        throw new Error('Solo ADMIN puede guardar borradores v2.');
+      }
+      const result=unwrap(await sb.rpc('parking_save_compliance_v2_draft',{
+        p_community_id:boot.communityId,
+        p_rules:payload.rules||{},
+        p_reason:String(payload.reason||'').trim()
+      }));
+      invalidate();
+      return result;
+    }
+
     async function saveSettings(payload = {}) {
       const boot = await appBootstrap();
 
@@ -253,6 +274,8 @@
       saveSettings,
       getComplianceRules,
       saveComplianceRules,
+      getComplianceV2Draft,
+      saveComplianceV2Draft,
       uploadLogo,
       consistencyReport,
       consistencyFix
