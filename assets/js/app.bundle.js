@@ -3967,6 +3967,7 @@ async function housingDetailView(id){
     const pendingReq=reqs.filter(x=>x.Estado==='Abierta');
     const ownerIncs=d.ownerIncidents||[];
     const homeScore=parkingScore(incs),ownerScore=h.ResponsableUserId?parkingScore(ownerIncs):null;
+    const v2HomeScore=window.ParkingComplianceV2.v2Score(incs),v2OwnerScore=h.ResponsableUserId?window.ParkingComplianceV2.v2Score(ownerIncs):null;
     const now=Date.now(),withinDays=(x,n)=>{const t=Date.parse(x.FechaHora||'');return Number.isFinite(t)&&t<=now&&t>=now-n*86400000};
     const historic=(items,openTest)=>({
       total:items.length,
@@ -4006,7 +4007,7 @@ async function housingDetailView(id){
       <section class="summary-section"><div class="head"><h2>Índice de cumplimiento</h2></div><div class="summary-grid">
 ${card(homeScore.score+"/100","Puntuación vivienda",homeScore.open+" abiertas · "+homeScore.closed+" cerradas con actuación · "+homeScore.followups+" seguimientos")}
 ${card(ownerScore?ownerScore.score+"/100":"Sin datos","Puntuación propietario",ownerScore?ownerScore.open+" abiertas · "+ownerScore.closed+" cerradas con actuación · "+ownerScore.followups+" seguimientos":"Sin atribución verificada")}
-</div></section>
+</div><div class="message"><b>Simulación v2 · NO ACTIVA</b><p class="muted">Comparativa de comportamiento; no modifica la puntuación oficial ni los descuentos históricos congelados.</p><div class="summary-grid"><article class="summary-card"><b>${esc(v2HomeScore.score)}/100</b><span>Vivienda · propuesta v2</span><small>${esc(v2HomeScore.confirmed)} confirmadas · ${esc(v2HomeScore.open)} abiertas</small></article><article class="summary-card"><b>${v2OwnerScore?esc(v2OwnerScore.score)+"/100":"Sin datos"}</b><span>Propietario · propuesta v2</span><small>${v2OwnerScore?esc(v2OwnerScore.recurrences)+" reincidencias":"Sin atribución verificada"}</small></article></div></div></section>
 <section class="summary-section"><div class="head"><h2>Historial y reincidencias</h2></div><div class="summary-grid">
         ${card(houseStats.total,'Incidencias históricas',`${houseStats.open} abiertas · ${houseStats.total-houseStats.open} cerradas`,'history-incidents')}
         ${card(houseStats.last30,'Últimos 30 días',`${houseStats.last90} en 90 días · ${houseStats.last365} en 365 días`,'history-incidents')}
