@@ -5331,6 +5331,10 @@ function parkingScorePanel(row,all,ownerId,options={}){
  const current=parkingScore(home,{rules}),person=ownerId?parkingScore(owned,{rules}):null;
  const prospective=options.action?parkingScore(home,{rules,closeId:row.ID_Incidencia,action:options.action}):null;
  const nextOwner=options.action&&ownerId?parkingScore(owned,{rules,closeId:row.ID_Incidencia,action:options.action}):null;
+ const v2Current=window.ParkingComplianceV2.v2Score(home);
+ const v2Owner=ownerId?window.ParkingComplianceV2.v2Score(owned):null;
+ const v2After=options.action?window.ParkingComplianceV2.v2Score(home,{closeId:row.ID_Incidencia,action:options.action}):null;
+ const v2OwnerAfter=options.action&&ownerId?window.ParkingComplianceV2.v2Score(owned,{closeId:row.ID_Incidencia,action:options.action}):null;
  const result=(name,score,after)=>`<div class="card incident-stat-card" style="flex:1;min-width:220px">
    <span>${name}</span><b>${score?score.score+'/100':'Sin atribución verificada'}</b>
    <small>${score?`${score.open} abiertas · ${score.closed} confirmadas · ${score.excluded} excluidas · ${score.followups} seguimientos`:'Sin historial atribuible'}</small>
@@ -5342,6 +5346,12 @@ function parkingScorePanel(row,all,ownerId,options={}){
    <div class="head"><h3>Antecedentes y puntuación de cumplimiento</h3><span class="system-pill ok">Reglas v${esc(rules.version||0)}</span></div>
    <p class="muted">Índice explicable de ${esc(rules.window_days)} días. Las solicitudes no descuentan puntos. Los cierres anulados, infundados, sin actuación o con datos corregidos se excluyen.</p>
    <div style="display:flex;flex-wrap:wrap;gap:.75rem">${result('Vivienda',current,prospective)}${result('Propietario',person,nextOwner)}</div>
+   <div class="message"><b>Simulación v2 · NO ACTIVA</b>
+     <p class="muted">Comparativa de propuesta. No cambia el índice oficial ni los cierres históricos.</p>
+     <p><b>Vivienda:</b> ${v2Current.score}/100 ${v2After?'→ '+v2After.score+'/100 (si se cierra)':''}
+     · <b>Propietario:</b> ${v2Owner?v2Owner.score+'/100':'Sin atribución verificada'}
+     ${v2OwnerAfter?'→ '+v2OwnerAfter.score+'/100 (si se cierra)':''}</p>
+   </div>
    <p class="muted">Origen: reglas activas de la comunidad y fundamentos congelados al cerrar. Eventos vinculados se computan una sola vez (${current.duplicates} duplicado${current.duplicates===1?'':'s'} excluido${current.duplicates===1?'':'s'}).</p>
    <details><summary>Ver antecedentes y desglose</summary>
    <ul>${entries.map(x=>`<li>${esc(shortDateTime(x.row.FechaHora))} · ${esc(x.row.Tipo)} · ${esc(x.row.Estado)} · ${x.attempts+1} intentos · ${x.loss?`−${x.loss}`:'0'} puntos · ${esc(x.origin)}${x.linked>1?` · ${x.linked} eventos vinculados`:''}</li>`).join('')||'<li>Sin antecedentes computables.</li>'}</ul>
