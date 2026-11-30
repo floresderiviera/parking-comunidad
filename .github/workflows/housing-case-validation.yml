@@ -51,7 +51,7 @@ jobs:
           result=$?
           cat i18n-check.log
           summary=$(grep -m1 -E '^(assets/|scanner/|preproduccion/|index\.html:)[^ ]*:[0-9]+:' i18n-check.log | head -c 130)
-          if [ -z "$summary" ]; then summary=$(grep -m1 -E 'residuo|Error:|error:|FAIL|failed|not found|Cannot' i18n-check.log | head -c 130); fi
+          if [ -z "$summary" ]; then summary=$(grep -m1 -E 'Error:|error:|FAIL|failed|not found|Cannot|[1-9][0-9]* residuo' i18n-check.log | head -c 130); fi
           if [ -z "$summary" ]; then summary=$(tail -n 2 i18n-check.log | head -c 130); fi
           export RESULT="$result" SUMMARY="$summary"
           node -e 'const state=process.env.RESULT==="0"?"success":"failure";require("fs").writeFileSync("i18n-status.json",JSON.stringify({state,description:(process.env.SUMMARY||"Unknown").slice(0,140),context:"parking-i18n-test"}))'
