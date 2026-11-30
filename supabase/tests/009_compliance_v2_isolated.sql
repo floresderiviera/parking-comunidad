@@ -1,5 +1,5 @@
 begin;
-select plan(17);
+select plan(16);
 -- Isolated pgTAP: synthetic records, transaction rolled back.
 insert into auth.users (
  id,instance_id,aud,role,email,encrypted_password,email_confirmed_at,
