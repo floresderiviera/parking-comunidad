@@ -1,6 +1,7 @@
 async function ownerData(force=false){
   if(!force&&state.cache.ownerHousing&&state.cache.ownerVehicles&&state.cache.ownerRequests&&state.cache.ownerIncidents)return {hs:state.cache.ownerHousing,vs:state.cache.ownerVehicles,reqs:state.cache.ownerRequests,incs:state.cache.ownerIncidents};
   const bundle=await call('ownerBundle');
+  if(bundle.complianceRules)parkingComplianceSetRules(bundle.complianceRules);
   const hs=bundle.housing||[],vs=bundle.vehicles||[],reqs=bundle.requests||[],incs=bundle.incidents||[];
   state.cache.ownerHousing=hs;state.cache.ownerVehicles=vs;state.cache.ownerRequests=reqs;state.cache.ownerIncidents=incs;
   return {hs,vs,reqs,incs}

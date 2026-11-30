@@ -92,9 +92,17 @@
 
     async function getComplianceRules() {
       const boot = await appBootstrap();
-      return unwrap(await sb.rpc('parking_get_compliance_rules', {
-        p_community_id: boot.communityId
+      const base=unwrap(await sb.rpc('parking_get_compliance_rules', {
+        p_community_id:boot.communityId
       }));
+      const mode=await sb.rpc('parking_get_compliance_v2_mode',{
+        p_community_id:boot.communityId
+      });
+      if(mode.error){
+        if(mode.error.code!=='PGRST202')throw mode.error;
+        return base; // Safe rollout before the staged migration exists.
+      }
+      return mode.data?.enabled===true?{...base,v2:mode.data}:base;
     }
 
     async function saveComplianceRules(payload = {}) {

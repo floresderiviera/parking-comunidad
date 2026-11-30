@@ -2290,6 +2290,7 @@ function parkingComplianceRules(source={}){
 function parkingComplianceSetRules(source){
   const normalized=parkingComplianceRules(source);
   state.cache.complianceRules=normalized;
+  state.cache.complianceV2Mode=source?.v2?.enabled===true?source.v2:null;
   return normalized;
 }
 
@@ -2319,6 +2320,30 @@ function parkingComplianceRecovery(raw,days,rules){
 }
 
 function parkingScore(rows,options={}){
+  const v2=state?.cache?.complianceV2Mode;
+  if(v2?.enabled===true && options.forceV1!==true){
+    const sample=window.ParkingComplianceV2.v2Score(rows,{
+      rules:v2.rules,
+      now:options.now,
+      closeId:options.closeId,
+      action:options.action,
+      excludeId:options.exclude
+    });
+    const details=sample.items.map(item=>({
+      ...item,origin:item.source,
+      attempts:item.evidenceCount,
+      linked:1,
+      closedValid:item.confirmed
+    }));
+    return {
+      ...sample,items:details,
+      closed:sample.confirmed,
+      followups:details.reduce((sum,item)=>sum+item.evidenceCount,0),
+      duplicates:sample.duplicates||0,
+      daysWithoutDetection:sample.cleanDays,
+      rules:{...v2.rules,version:v2.version,mode:'v2'}
+    };
+  }
   const rules=parkingComplianceRules(options.rules||parkingComplianceActiveRules());
   const now=Number(options.now||Date.now()),cut=now-rules.window_days*86400000;
   const candidates=[];
@@ -4281,7 +4306,7 @@ async function configurationView(initialTab='identity'){
       };
       const form=$('#compliance-rules-form'),preview=$('#compliance-rule-preview');
       const values=()=>{const data=Object.fromEntries(new FormData(form));const out={};Object.keys(PARKING_COMPLIANCE_DEFAULTS).forEach(key=>out[key]=Number(data[key]));return parkingComplianceRules(out)};
-      const renderPreview=()=>{const proposed=values(),sample=[{ID_Incidencia:'preview',ID_Evento:'preview',FechaHora:new Date().toISOString(),Estado:'Abierta',PrioridadInicial:'Normal',Prioridad:'Alta',Intentos:5,Tipo:'Ejemplo'}],open=parkingScore(sample,{rules:proposed}),closed=parkingScore(sample,{rules:proposed,closeId:'preview',action:'Aviso al propietario'}),excluded=parkingScore(sample,{rules:proposed,closeId:'preview',action:'Sin actuación'});const v2Example=[{ID_Incidencia:'v2-example',ID_Vivienda:'preview-home',ID_PropietarioAlHecho:'preview-owner',Tipo:'Estacionamiento o ubicación indebida',FechaHora:new Date().toISOString(),Estado:'Abierta',PrioridadInicial:'Alta',Prioridad:'Alta',Intentos:5}];
+      const renderPreview=()=>{const proposed=values(),sample=[{ID_Incidencia:'preview',ID_Evento:'preview',FechaHora:new Date().toISOString(),Estado:'Abierta',PrioridadInicial:'Normal',Prioridad:'Alta',Intentos:5,Tipo:'Ejemplo'}],open=parkingScore(sample,{rules:proposed,forceV1:true}),closed=parkingScore(sample,{rules:proposed,forceV1:true,closeId:'preview',action:'Aviso al propietario'}),excluded=parkingScore(sample,{rules:proposed,forceV1:true,closeId:'preview',action:'Sin actuación'});const v2Example=[{ID_Incidencia:'v2-example',ID_Vivienda:'preview-home',ID_PropietarioAlHecho:'preview-owner',Tipo:'Estacionamiento o ubicación indebida',FechaHora:new Date().toISOString(),Estado:'Abierta',PrioridadInicial:'Alta',Prioridad:'Alta',Intentos:5}];
         const v2Open=window.ParkingComplianceV2.v2Score(v2Example,{rules:v2Values()});
         const v2Confirmed=window.ParkingComplianceV2.v2Score(v2Example,{rules:v2Values(),closeId:'v2-example',action:'Aviso al propietario'});
         const v2Excluded=window.ParkingComplianceV2.v2Score(v2Example,{rules:v2Values(),closeId:'v2-example',action:'Sin actuación'});
@@ -5916,6 +5941,7 @@ async function audit(){
 async function ownerData(force=false){
   if(!force&&state.cache.ownerHousing&&state.cache.ownerVehicles&&state.cache.ownerRequests&&state.cache.ownerIncidents)return {hs:state.cache.ownerHousing,vs:state.cache.ownerVehicles,reqs:state.cache.ownerRequests,incs:state.cache.ownerIncidents};
   const bundle=await call('ownerBundle');
+  if(bundle.complianceRules)parkingComplianceSetRules(bundle.complianceRules);
   const hs=bundle.housing||[],vs=bundle.vehicles||[],reqs=bundle.requests||[],incs=bundle.incidents||[];
   state.cache.ownerHousing=hs;state.cache.ownerVehicles=vs;state.cache.ownerRequests=reqs;state.cache.ownerIncidents=incs;
   return {hs,vs,reqs,incs}

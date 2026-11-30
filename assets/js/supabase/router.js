@@ -192,8 +192,12 @@ export function createRouter({
         case 'listAudit':
           return listAudit();
 
-        case 'ownerBundle':
-          return ownerBundle();
+        case 'ownerBundle': {
+          const [bundle,complianceRules]=await Promise.all([
+            ownerBundle(),settingsApi.getComplianceRules()
+          ]);
+          return {...bundle,complianceRules};
+        }
 
         case 'scanQr':
           return parkingControl(
