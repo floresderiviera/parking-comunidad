@@ -90,11 +90,11 @@ async function ownerHome(){
     const available=Math.max(0,hs.length*2-withSlot.length);
     const v2HousingScores=hs.map(h=>({
       home:h,
-      result:window.ParkingComplianceV2.v2Score(incs.filter(x=>x.ID_Vivienda===h.ID_Vivienda))
+      result:window.ParkingComplianceV2.v2Score(incs.filter(x=>x.ID_Vivienda===h.ID_Vivienda),{rules:state?.cache?.complianceV2Mode?.rules||{}})
     }));
     const currentOwnerIds=new Set(hs.map(h=>h.ResponsableUserId).filter(Boolean));
     const v2OwnerScore=currentOwnerIds.size?
-      window.ParkingComplianceV2.v2Score(incs.filter(x=>currentOwnerIds.has(x.ID_PropietarioAlHecho))):null;
+      window.ParkingComplianceV2.v2Score(incs.filter(x=>currentOwnerIds.has(x.ID_PropietarioAlHecho)),{rules:state?.cache?.complianceV2Mode?.rules||{}}):null;
 
 
     const card=(value,label,detail='',action='',alert=false)=>`
@@ -259,8 +259,8 @@ async function ownerHome(){
       </section>
 
       <section class="summary-section">
-        <div class="head"><h2>Índice de cumplimiento · simulación v2</h2></div>
-        <p class="muted">Propuesta orientativa NO ACTIVA. Las puntuaciones oficiales siguen usando v1. Solo se calculan incidencias atribuidas a las viviendas visibles y sus responsables históricos identificados.</p>
+        <div class="head"><h2>${state?.cache?.complianceV2Mode?.enabled?'Índice de cumplimiento v2 · ACTIVO':'Índice de cumplimiento · simulación v2'}</h2></div>
+        <p class="muted">${state?.cache?.complianceV2Mode?.enabled?'Puntuaciones oficiales v2.':'Propuesta orientativa NO ACTIVA. Las puntuaciones oficiales siguen usando v1.'} Solo se calculan incidencias atribuidas a las viviendas visibles y sus responsables históricos identificados.</p>
         <div class="summary-grid">
           ${v2HousingScores.map(({home,result})=>card(
             result.score+'/100',

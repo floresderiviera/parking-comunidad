@@ -978,6 +978,13 @@ Object.assign(PARKING_UI_EN_EXACT,{
   "Infundada":"Unfounded",
 });
 
+Object.assign(PARKING_UI_EN_EXACT,{
+  'Índice v2 activo':'v2 index active',
+  'Índice de cumplimiento v2 · ACTIVO':'Compliance index v2 · ACTIVE',
+  'Motor v2 no activo':'v2 engine not active',
+  'Puntuaciones oficiales v2.':'Official v2 scores.'
+});
+
 const PARKING_UI_EN_ATTRIBUTES={
   'Buscar vivienda...':'Search property...',
   'Matrícula, temporal o vivienda...':'Plate, temporary plate or property...',

@@ -70,7 +70,7 @@ async function housingDetailView(id){
     const pendingReq=reqs.filter(x=>x.Estado==='Abierta');
     const ownerIncs=d.ownerIncidents||[];
     const homeScore=parkingScore(incs),ownerScore=h.ResponsableUserId?parkingScore(ownerIncs):null;
-    const v2HomeScore=window.ParkingComplianceV2.v2Score(incs),v2OwnerScore=h.ResponsableUserId?window.ParkingComplianceV2.v2Score(ownerIncs):null;
+    const v2HomeScore=window.ParkingComplianceV2.v2Score(incs,{rules:state?.cache?.complianceV2Mode?.rules||{}}),v2OwnerScore=h.ResponsableUserId?window.ParkingComplianceV2.v2Score(ownerIncs,{rules:state?.cache?.complianceV2Mode?.rules||{}}):null;
     const now=Date.now(),withinDays=(x,n)=>{const t=Date.parse(x.FechaHora||'');return Number.isFinite(t)&&t<=now&&t>=now-n*86400000};
     const historic=(items,openTest)=>({
       total:items.length,
@@ -110,7 +110,7 @@ async function housingDetailView(id){
       <section class="summary-section"><div class="head"><h2>Índice de cumplimiento</h2></div><div class="summary-grid">
 ${card(homeScore.score+"/100","Puntuación vivienda",homeScore.open+" abiertas · "+homeScore.closed+" cerradas con actuación · "+homeScore.followups+" seguimientos")}
 ${card(ownerScore?ownerScore.score+"/100":"Sin datos","Puntuación propietario",ownerScore?ownerScore.open+" abiertas · "+ownerScore.closed+" cerradas con actuación · "+ownerScore.followups+" seguimientos":"Sin atribución verificada")}
-</div><div class="message"><b>Simulación v2 · NO ACTIVA</b><p class="muted">Comparativa de comportamiento; no modifica la puntuación oficial ni los descuentos históricos congelados.</p><div class="summary-grid"><article class="summary-card"><b>${esc(v2HomeScore.score)}/100</b><span>Vivienda · propuesta v2</span><small>${esc(v2HomeScore.confirmed)} confirmadas · ${esc(v2HomeScore.open)} abiertas</small></article><article class="summary-card"><b>${v2OwnerScore?esc(v2OwnerScore.score)+"/100":"Sin datos"}</b><span>Propietario · propuesta v2</span><small>${v2OwnerScore?esc(v2OwnerScore.recurrences)+" reincidencias":"Sin atribución verificada"}</small></article></div></div></section>
+</div><div class="message"><b>${state?.cache?.complianceV2Mode?.enabled?"Índice v2 activo":"Simulación v2 · NO ACTIVA"}</b><p class="muted">Comparativa de comportamiento; no modifica la puntuación oficial ni los descuentos históricos congelados.</p><div class="summary-grid"><article class="summary-card"><b>${esc(v2HomeScore.score)}/100</b><span>Vivienda · propuesta v2</span><small>${esc(v2HomeScore.confirmed)} confirmadas · ${esc(v2HomeScore.open)} abiertas</small></article><article class="summary-card"><b>${v2OwnerScore?esc(v2OwnerScore.score)+"/100":"Sin datos"}</b><span>Propietario · propuesta v2</span><small>${v2OwnerScore?esc(v2OwnerScore.recurrences)+" reincidencias":"Sin atribución verificada"}</small></article></div></div></section>
 <section class="summary-section"><div class="head"><h2>Historial y reincidencias</h2></div><div class="summary-grid">
         ${card(houseStats.total,'Incidencias históricas',`${houseStats.open} abiertas · ${houseStats.total-houseStats.open} cerradas`,'history-incidents')}
         ${card(houseStats.last30,'Últimos 30 días',`${houseStats.last90} en 90 días · ${houseStats.last365} en 365 días`,'history-incidents')}
@@ -274,7 +274,7 @@ async function configurationView(initialTab='identity'){
       ];
       const numeric=(key,label,min,max)=>`<div class="field"><label>${esc(label)}</label><input type="number" name="${esc(key)}" min="${min}" max="${max}" value="${esc(rules[key])}" required></div>`;
       panel.innerHTML=`<form id="compliance-rules-form" class="settings-layout compliance-settings">
-        <section class="card settings-main"><div class="head"><div><h2>Índice de Cumplimiento</h2><p class="muted">Reglas compartidas por Incidencias, Solicitudes, vivienda y propietario. Versión activa: <b>v${esc(rules.version||0)}</b>.</p></div><span class="system-pill ok">0–100</span></div>
+        <section class="card settings-main"><div class="head"><div><h2>Índice de Cumplimiento</h2><p class="muted">Reglas compartidas por Incidencias, Solicitudes, vivienda y propietario. Motor v1 (referencia): <b>v${esc(rules.version||0)}</b>. ${state?.cache?.complianceV2Mode?.enabled?"Motor v2 ACTIVADO · versión "+esc(state.cache.complianceV2Mode.version):"Motor v2 no activo"}.</p></div><span class="system-pill ok">0–100</span></div>
           <p class="message">Las solicitudes no descuentan puntos. La prioridad inicial determina el descuento base; los seguimientos usan la prioridad alcanzada, evitando volver a aplicar la repetición sobre el descuento base. Al cerrar se congela la versión y el descuento del expediente.</p>
           <h3>Descuentos por expediente</h3><div class="form compliance-weight-grid">${fields.map(([key,label])=>numeric(key,label,0,100)).join('')}</div>
           <h3>Límites y ventana</h3><div class="form">${numeric('max_followups','Seguimientos computables por expediente',0,20)}${numeric('window_days','Ventana de cálculo (días)',30,3650)}</div>

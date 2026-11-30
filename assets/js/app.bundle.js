@@ -978,6 +978,13 @@ Object.assign(PARKING_UI_EN_EXACT,{
   "Infundada":"Unfounded",
 });
 
+Object.assign(PARKING_UI_EN_EXACT,{
+  'Índice v2 activo':'v2 index active',
+  'Índice de cumplimiento v2 · ACTIVO':'Compliance index v2 · ACTIVE',
+  'Motor v2 no activo':'v2 engine not active',
+  'Puntuaciones oficiales v2.':'Official v2 scores.'
+});
+
 const PARKING_UI_EN_ATTRIBUTES={
   'Buscar vivienda...':'Search property...',
   'Matrícula, temporal o vivienda...':'Plate, temporary plate or property...',
@@ -4043,7 +4050,7 @@ async function housingDetailView(id){
     const pendingReq=reqs.filter(x=>x.Estado==='Abierta');
     const ownerIncs=d.ownerIncidents||[];
     const homeScore=parkingScore(incs),ownerScore=h.ResponsableUserId?parkingScore(ownerIncs):null;
-    const v2HomeScore=window.ParkingComplianceV2.v2Score(incs),v2OwnerScore=h.ResponsableUserId?window.ParkingComplianceV2.v2Score(ownerIncs):null;
+    const v2HomeScore=window.ParkingComplianceV2.v2Score(incs,{rules:state?.cache?.complianceV2Mode?.rules||{}}),v2OwnerScore=h.ResponsableUserId?window.ParkingComplianceV2.v2Score(ownerIncs,{rules:state?.cache?.complianceV2Mode?.rules||{}}):null;
     const now=Date.now(),withinDays=(x,n)=>{const t=Date.parse(x.FechaHora||'');return Number.isFinite(t)&&t<=now&&t>=now-n*86400000};
     const historic=(items,openTest)=>({
       total:items.length,
@@ -4083,7 +4090,7 @@ async function housingDetailView(id){
       <section class="summary-section"><div class="head"><h2>Índice de cumplimiento</h2></div><div class="summary-grid">
 ${card(homeScore.score+"/100","Puntuación vivienda",homeScore.open+" abiertas · "+homeScore.closed+" cerradas con actuación · "+homeScore.followups+" seguimientos")}
 ${card(ownerScore?ownerScore.score+"/100":"Sin datos","Puntuación propietario",ownerScore?ownerScore.open+" abiertas · "+ownerScore.closed+" cerradas con actuación · "+ownerScore.followups+" seguimientos":"Sin atribución verificada")}
-</div><div class="message"><b>Simulación v2 · NO ACTIVA</b><p class="muted">Comparativa de comportamiento; no modifica la puntuación oficial ni los descuentos históricos congelados.</p><div class="summary-grid"><article class="summary-card"><b>${esc(v2HomeScore.score)}/100</b><span>Vivienda · propuesta v2</span><small>${esc(v2HomeScore.confirmed)} confirmadas · ${esc(v2HomeScore.open)} abiertas</small></article><article class="summary-card"><b>${v2OwnerScore?esc(v2OwnerScore.score)+"/100":"Sin datos"}</b><span>Propietario · propuesta v2</span><small>${v2OwnerScore?esc(v2OwnerScore.recurrences)+" reincidencias":"Sin atribución verificada"}</small></article></div></div></section>
+</div><div class="message"><b>${state?.cache?.complianceV2Mode?.enabled?"Índice v2 activo":"Simulación v2 · NO ACTIVA"}</b><p class="muted">Comparativa de comportamiento; no modifica la puntuación oficial ni los descuentos históricos congelados.</p><div class="summary-grid"><article class="summary-card"><b>${esc(v2HomeScore.score)}/100</b><span>Vivienda · propuesta v2</span><small>${esc(v2HomeScore.confirmed)} confirmadas · ${esc(v2HomeScore.open)} abiertas</small></article><article class="summary-card"><b>${v2OwnerScore?esc(v2OwnerScore.score)+"/100":"Sin datos"}</b><span>Propietario · propuesta v2</span><small>${v2OwnerScore?esc(v2OwnerScore.recurrences)+" reincidencias":"Sin atribución verificada"}</small></article></div></div></section>
 <section class="summary-section"><div class="head"><h2>Historial y reincidencias</h2></div><div class="summary-grid">
         ${card(houseStats.total,'Incidencias históricas',`${houseStats.open} abiertas · ${houseStats.total-houseStats.open} cerradas`,'history-incidents')}
         ${card(houseStats.last30,'Últimos 30 días',`${houseStats.last90} en 90 días · ${houseStats.last365} en 365 días`,'history-incidents')}
@@ -4247,7 +4254,7 @@ async function configurationView(initialTab='identity'){
       ];
       const numeric=(key,label,min,max)=>`<div class="field"><label>${esc(label)}</label><input type="number" name="${esc(key)}" min="${min}" max="${max}" value="${esc(rules[key])}" required></div>`;
       panel.innerHTML=`<form id="compliance-rules-form" class="settings-layout compliance-settings">
-        <section class="card settings-main"><div class="head"><div><h2>Índice de Cumplimiento</h2><p class="muted">Reglas compartidas por Incidencias, Solicitudes, vivienda y propietario. Versión activa: <b>v${esc(rules.version||0)}</b>.</p></div><span class="system-pill ok">0–100</span></div>
+        <section class="card settings-main"><div class="head"><div><h2>Índice de Cumplimiento</h2><p class="muted">Reglas compartidas por Incidencias, Solicitudes, vivienda y propietario. Motor v1 (referencia): <b>v${esc(rules.version||0)}</b>. ${state?.cache?.complianceV2Mode?.enabled?"Motor v2 ACTIVADO · versión "+esc(state.cache.complianceV2Mode.version):"Motor v2 no activo"}.</p></div><span class="system-pill ok">0–100</span></div>
           <p class="message">Las solicitudes no descuentan puntos. La prioridad inicial determina el descuento base; los seguimientos usan la prioridad alcanzada, evitando volver a aplicar la repetición sobre el descuento base. Al cerrar se congela la versión y el descuento del expediente.</p>
           <h3>Descuentos por expediente</h3><div class="form compliance-weight-grid">${fields.map(([key,label])=>numeric(key,label,0,100)).join('')}</div>
           <h3>Límites y ventana</h3><div class="form">${numeric('max_followups','Seguimientos computables por expediente',0,20)}${numeric('window_days','Ventana de cálculo (días)',30,3650)}</div>
@@ -5385,14 +5392,17 @@ async function uploadIncidentCloseReports(row,housingLabel){
 
 function parkingScorePanel(row,all,ownerId,options={}){
  const home=all.filter(x=>row.ID_Vivienda&&x.ID_Vivienda===row.ID_Vivienda),owned=ownerId?all.filter(x=>x.ID_PropietarioAlHecho===ownerId):[];
- const rules=options.rules||parkingComplianceActiveRules();
+ const mode=state?.cache?.complianceV2Mode;
+ const rules=mode?.enabled
+  ? {...parkingComplianceActiveRules(),version:mode.version,window_days:mode.rules.window_days}
+  : options.rules||parkingComplianceActiveRules();
  const current=parkingScore(home,{rules}),person=ownerId?parkingScore(owned,{rules}):null;
  const prospective=options.action?parkingScore(home,{rules,closeId:row.ID_Incidencia,action:options.action}):null;
  const nextOwner=options.action&&ownerId?parkingScore(owned,{rules,closeId:row.ID_Incidencia,action:options.action}):null;
- const v2Current=window.ParkingComplianceV2.v2Score(home);
- const v2Owner=ownerId?window.ParkingComplianceV2.v2Score(owned):null;
- const v2After=options.action?window.ParkingComplianceV2.v2Score(home,{closeId:row.ID_Incidencia,action:options.action}):null;
- const v2OwnerAfter=options.action&&ownerId?window.ParkingComplianceV2.v2Score(owned,{closeId:row.ID_Incidencia,action:options.action}):null;
+ const v2Current=window.ParkingComplianceV2.v2Score(home,{rules:mode?.rules||{}});
+ const v2Owner=ownerId?window.ParkingComplianceV2.v2Score(owned,{rules:mode?.rules||{}}):null;
+ const v2After=options.action?window.ParkingComplianceV2.v2Score(home,{rules:mode?.rules||{},closeId:row.ID_Incidencia,action:options.action}):null;
+ const v2OwnerAfter=options.action&&ownerId?window.ParkingComplianceV2.v2Score(owned,{rules:mode?.rules||{},closeId:row.ID_Incidencia,action:options.action}):null;
  const result=(name,score,after)=>`<div class="card incident-stat-card" style="flex:1;min-width:220px">
    <span>${name}</span><b>${score?score.score+'/100':'Sin atribución verificada'}</b>
    <small>${score?`${score.open} abiertas · ${score.closed} confirmadas · ${score.excluded} excluidas · ${score.followups} seguimientos`:'Sin historial atribuible'}</small>
@@ -5401,10 +5411,10 @@ function parkingScorePanel(row,all,ownerId,options={}){
  </div>`;
  const entries=current.items.slice(0,12);
  return `<section class="card incident-compliance-panel" id="incident-compliance-panel" style="margin:1rem 0">
-   <div class="head"><h3>Antecedentes y puntuación de cumplimiento</h3><span class="system-pill ok">Reglas v${esc(rules.version||0)}</span></div>
+   <div class="head"><h3>Antecedentes y puntuación de cumplimiento</h3><span class="system-pill ok">Reglas ${mode?.enabled?"v2 · ":"v"}${esc(rules.version||0)}</span></div>
    <p class="muted">Índice explicable de ${esc(rules.window_days)} días. Las solicitudes no descuentan puntos. Los cierres anulados, infundados, sin actuación o con datos corregidos se excluyen.</p>
    <div style="display:flex;flex-wrap:wrap;gap:.75rem">${result('Vivienda',current,prospective)}${result('Propietario',person,nextOwner)}</div>
-   <div class="message"><b>Simulación v2 · NO ACTIVA</b>
+   <div class="message"><b>${mode?.enabled?"Índice v2 activo":"Simulación v2 · NO ACTIVA"}</b>
      <p class="muted">Comparativa de propuesta. No cambia el índice oficial ni los cierres históricos.</p>
      <p><b>Vivienda:</b> ${v2Current.score}/100 ${v2After?'→ '+v2After.score+'/100 (si se cierra)':''}
      · <b>Propietario:</b> ${v2Owner?v2Owner.score+'/100':'Sin atribución verificada'}
@@ -5412,8 +5422,8 @@ function parkingScorePanel(row,all,ownerId,options={}){
    </div>
    <p class="muted">Origen: reglas activas de la comunidad y fundamentos congelados al cerrar. Eventos vinculados se computan una sola vez (${current.duplicates} duplicado${current.duplicates===1?'':'s'} excluido${current.duplicates===1?'':'s'}).</p>
    <details><summary>Ver antecedentes y desglose</summary>
-   <ul>${entries.map(x=>`<li>${esc(shortDateTime(x.row.FechaHora))} · ${esc(x.row.Tipo)} · ${esc(x.row.Estado)} · ${x.attempts+1} intentos · ${x.loss?`−${x.loss}`:'0'} puntos · ${esc(x.origin)}${x.linked>1?` · ${x.linked} eventos vinculados`:''}</li>`).join('')||'<li>Sin antecedentes computables.</li>'}</ul>
-   ${current.recovery?`<p><b>Puntos recuperados:</b> +${current.recovery} tras ${current.daysWithoutDetection} días sin nuevas detecciones y sin casos abiertos.</p>`:''}
+   <ul>${entries.map(x=>`<li>${esc(shortDateTime(x.row.FechaHora))} · ${esc(x.row.Tipo)} · ${esc(x.row.Estado)} · ${mode?.enabled?x.evidenceCount+" seguimientos validados":(x.attempts+1)+" intentos"} · ${x.loss?`−${x.loss}`:'0'} puntos · ${esc(x.origin)}${x.linked>1?` · ${x.linked} eventos vinculados`:''}</li>`).join('')||'<li>Sin antecedentes computables.</li>'}</ul>
+   ${current.recovery?`<p><b>Puntos recuperados:</b> +${current.recovery} tras ${current.daysWithoutDetection} días sin nuevas detecciones${mode?.enabled?" confirmadas.":" y sin casos abiertos."}</p>`:''}
    </details>
  </section>`;
 }
@@ -6030,11 +6040,11 @@ async function ownerHome(){
     const available=Math.max(0,hs.length*2-withSlot.length);
     const v2HousingScores=hs.map(h=>({
       home:h,
-      result:window.ParkingComplianceV2.v2Score(incs.filter(x=>x.ID_Vivienda===h.ID_Vivienda))
+      result:window.ParkingComplianceV2.v2Score(incs.filter(x=>x.ID_Vivienda===h.ID_Vivienda),{rules:state?.cache?.complianceV2Mode?.rules||{}})
     }));
     const currentOwnerIds=new Set(hs.map(h=>h.ResponsableUserId).filter(Boolean));
     const v2OwnerScore=currentOwnerIds.size?
-      window.ParkingComplianceV2.v2Score(incs.filter(x=>currentOwnerIds.has(x.ID_PropietarioAlHecho))):null;
+      window.ParkingComplianceV2.v2Score(incs.filter(x=>currentOwnerIds.has(x.ID_PropietarioAlHecho)),{rules:state?.cache?.complianceV2Mode?.rules||{}}):null;
 
 
     const card=(value,label,detail='',action='',alert=false)=>`
@@ -6199,8 +6209,8 @@ async function ownerHome(){
       </section>
 
       <section class="summary-section">
-        <div class="head"><h2>Índice de cumplimiento · simulación v2</h2></div>
-        <p class="muted">Propuesta orientativa NO ACTIVA. Las puntuaciones oficiales siguen usando v1. Solo se calculan incidencias atribuidas a las viviendas visibles y sus responsables históricos identificados.</p>
+        <div class="head"><h2>${state?.cache?.complianceV2Mode?.enabled?'Índice de cumplimiento v2 · ACTIVO':'Índice de cumplimiento · simulación v2'}</h2></div>
+        <p class="muted">${state?.cache?.complianceV2Mode?.enabled?'Puntuaciones oficiales v2.':'Propuesta orientativa NO ACTIVA. Las puntuaciones oficiales siguen usando v1.'} Solo se calculan incidencias atribuidas a las viviendas visibles y sus responsables históricos identificados.</p>
         <div class="summary-grid">
           ${v2HousingScores.map(({home,result})=>card(
             result.score+'/100',
