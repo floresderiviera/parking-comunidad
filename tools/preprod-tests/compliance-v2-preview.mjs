@@ -40,6 +40,6 @@ assert.match(router,/case 'saveComplianceV2Draft'/);
 assert.match(settings,/parking_save_compliance_v2_draft/);
 assert.match(migration,/enable row level security/i);
 assert.match(migration,/grant execute on function public.parking_save_compliance_v2_draft/i);
-assert.doesNotMatch(migration,/update\\s+public\\.incidents/i,'Draft migration must not update incidents');
-assert.doesNotMatch(migration,/create\\s+trigger/i,'Draft migration must not activate scoring');
+assert.doesNotMatch(migration,/update\s+public\.incidents/i,'Draft migration must not update incidents');
+assert.doesNotMatch(migration,/create\s+trigger/i,'Draft migration must not activate scoring');
 console.log('OK compliance v2 parity: browser/CJS, historic snapshots, bundle and v2 preview');
