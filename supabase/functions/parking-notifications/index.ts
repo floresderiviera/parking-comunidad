@@ -10,6 +10,9 @@ const zone = 'Europe/Madrid';
 const bucket = 'parking-private-reports';
 
 // Gmail API configuration (OAuth2). No tokens are ever sent to the browser.
+// Deliberate release switch: operational emails are disabled, regardless of cron or secrets.
+// This does not affect Supabase Auth password recovery, which runs separately.
+const OPERATIONAL_EMAILS_DISABLED = true;
 const GMAIL_CLIENT_ID = Deno.env.get('GMAIL_CLIENT_ID') || '';
 const GMAIL_CLIENT_SECRET = Deno.env.get('GMAIL_CLIENT_SECRET') || '';
 const GMAIL_REFRESH_TOKEN = Deno.env.get('GMAIL_REFRESH_TOKEN') || '';
@@ -88,6 +91,7 @@ function gmailRawMessage(to:string,subject:string,textBody:string,
 }
 async function sendViaGmailApi(to:string, subject:string, textBody:string,
     attachments:Array<{filename:string;content:string}>, outboxId:string):Promise<string>{
+  if(OPERATIONAL_EMAILS_DISABLED) throw new Error('Operational email disabled (MANUAL_ONLY)');
   const raw=gmailRawMessage(to,subject,textBody,attachments,outboxId);
   const accessToken=await getGmailAccessToken();
   const resp=await fetch(GMAIL_SEND_URL,{
@@ -475,6 +479,7 @@ async function outboxBody(row:RecordRow,appUrl:string) {
   return {subject:label+' - '+(row.event_type.endsWith('.created')?'nuevo registro':'resolución'),body};
 }
 async function processOutbox(appUrl:string,limit=20) {
+  if(OPERATIONAL_EMAILS_DISABLED) return {sent:0,failed:0,blocked:0,mode:'MANUAL_ONLY'};
   const now=new Date();
   const data=assertData<RecordRow[]>(await service.from('parking_notification_outbox').select('*')
     .in('state',['pending','failed','sending']).order('created_at',{ascending:true}).limit(100),'outbox');
@@ -591,7 +596,7 @@ Deno.serve(async (req:Request)=>{
         for(const c of communities)try{reports.push(await saveReport(c,period,appUrl))}catch(e){reports.push({community:c.slug,error:String(e)})}
       }
       const outbox=await processOutbox(appUrl);
-      return jsonResponse(200,{ok:true,local,reports,outbox,dryRun:Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false'},origin);
+      return jsonResponse(200,{ok:true,local,reports,outbox,dryRun:OPERATIONAL_EMAILS_DISABLED||Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false'},origin);
     }
     // The official PDF is authorized by the incident and stored privately.
     // Historic incidents may legitimately have no notification recipients.
