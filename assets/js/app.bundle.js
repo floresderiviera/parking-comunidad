@@ -5969,6 +5969,14 @@ async function ownerHome(){
     const longstay=reqs.filter(r=>r.Tipo==='PERMANENCIA_PROLONGADA'&&r.Estado==='Aprobada');
 
     const available=Math.max(0,hs.length*2-withSlot.length);
+    const v2HousingScores=hs.map(h=>({
+      home:h,
+      result:window.ParkingComplianceV2.v2Score(incs.filter(x=>x.ID_Vivienda===h.ID_Vivienda))
+    }));
+    const currentOwnerIds=new Set(hs.map(h=>h.ResponsableUserId).filter(Boolean));
+    const v2OwnerScore=currentOwnerIds.size?
+      window.ParkingComplianceV2.v2Score(incs.filter(x=>currentOwnerIds.has(x.ID_PropietarioAlHecho))):null;
+
 
     const card=(value,label,detail='',action='',alert=false)=>`
       <article
@@ -6128,6 +6136,23 @@ async function ownerHome(){
             'Solicitudes aprobadas',
             'longstay'
           )}
+        </div>
+      </section>
+
+      <section class="summary-section">
+        <div class="head"><h2>Índice de cumplimiento · simulación v2</h2></div>
+        <p class="muted">Propuesta orientativa NO ACTIVA. Las puntuaciones oficiales siguen usando v1. Solo se calculan incidencias atribuidas a las viviendas visibles y sus responsables históricos identificados.</p>
+        <div class="summary-grid">
+          ${v2HousingScores.map(({home,result})=>card(
+            result.score+'/100',
+            'Vivienda · '+housingShort(home),
+            result.open+' abiertas · '+result.confirmed+' confirmadas'
+          )).join('')}
+          ${v2OwnerScore?card(
+            v2OwnerScore.score+'/100',
+            'Responsable actual · propuesta',
+            v2OwnerScore.recurrences+' reincidencias'
+          ):''}
         </div>
       </section>
 
