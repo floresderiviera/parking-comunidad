@@ -1,0 +1,30 @@
+name: Compliance v2 isolated regression
+on:
+  pull_request:
+    paths:
+      - 'assets/js/**'
+      - 'tools/compliance-v2/**'
+      - 'tools/preprod-tests/compliance-v2*'
+      - 'supabase/migrations/*compliance_v2*'
+      - 'package.json'
+      - '.github/workflows/compliance-v2.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compliance-v2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: V1 regression protection
+        run: node tools/preprod-tests/compliance-flow.mjs
+      - name: V2 engine and preview parity
+        run: npm run test:compliance:v2
+      - name: Frontend bundle integrity
+        run: node tools/frontend/build-bundle.mjs && git diff --exit-code -- assets/js/app.bundle.js
