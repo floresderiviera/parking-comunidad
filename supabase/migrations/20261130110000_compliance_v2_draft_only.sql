@@ -136,7 +136,7 @@ begin
   insert into public.audit_log(
     community_id,user_id,actor_email,action,entity,entity_id,observations,metadata
   ) values (
-    p_community_id,auth.uid(),actor_email,'CREATE','ComplianceV2Draft',latest.id,
+    p_community_id,auth.uid(),actor_email,'UPDATE','ComplianceV2Draft',latest.id,
     btrim(p_reason),jsonb_build_object('version',next_version,'rules',normalized,'draft',true)
   );
   return jsonb_build_object('id',latest.id,'version',latest.version,
