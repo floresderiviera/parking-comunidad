@@ -36,4 +36,7 @@ assert.equal(v2Score([incident('a')],{now,closeId:'a',action:'Aviso al propietar
 assert.equal(v2Score([incident('a')],{now,closeId:'a',action:'Sin actuación'}).score,100,'exclusion preview');
 assert.equal(v2Score([incident('a')],{now,excludeId:'a'}).score,100,'exclude current case');
 assert.equal(v2Rules({recovery_days:-5}).recovery_days,30,'invalid configuration falls back to default');
-console.log('OK compliance-v2-engine: 24 scenarios (isolated; no Supabase, no production activation)');
+assert.equal(score([c('a',100,{FechaCierre:new Date(now-DAY).toISOString()})]).score,88,'recovery waits from closure, not just occurrence');
+assert.equal(score([c('a',20,{ID_Evento:'same'}),c('b',20,{ID_Evento:'same'})]).score,88,'same event and same violation deduplicated');
+assert.equal(score([c('a',20,{ID_Evento:'same'}),c('b',20,{ID_Evento:'same',Tipo:'QR no presentado'})]).score,76,'same event with different violation types stays separate');
+console.log('OK compliance-v2-engine: 27 scenarios (isolated; no Supabase, no production activation)');

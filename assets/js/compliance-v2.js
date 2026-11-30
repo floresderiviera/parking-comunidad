@@ -76,10 +76,25 @@ function v2Score(rows,options={}) {
     const frozen=simulated?null:freezePoints(row);
     candidates.push({id,row,at,level,open,excluded,frozen});
   }
-  candidates.sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
+  const grouped=new Map();
+  for(const item of candidates){
+    const row=item.row, event=String(row.ID_Evento||'').trim();
+    const relation=[
+      row.ID_Vivienda||'',row.ID_PropietarioAlHecho||'',row.Tipo||'',
+      row.Situacion||'',row.MatriculaRelacionada||'',
+      row.MatriculaInfraccion||row.MatriculaObservada||'',row.ID_VehiculoRelacionado||''
+    ].join('|');
+    const key=event?'event:'+event+'|'+relation:'incident:'+item.id;
+    const previous=grouped.get(key);
+    const rank=x=>(x.open?1:x.excluded?0:2)*1000+
+      (x.level==='Crítica'?4:x.level==='Alta'?3:x.level==='Atención'?2:1);
+    if(!previous||rank(item)>rank(previous))grouped.set(key,item);
+  }
+  const unique=[...grouped.values()];
+  unique.sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
   const recentByActorType=new Map();
   const items=[];
-  for(const item of candidates) {
+  for(const item of unique) {
     const {row,level,open,excluded,frozen,at}=item;
     const confirmed=!open&&!excluded;
     const actor=String(row.ID_PropietarioAlHecho||'').trim();
@@ -109,7 +124,10 @@ function v2Score(rows,options={}) {
   }
   const raw=items.reduce((sum,x)=>sum+x.loss,0);
   const confirmedLoss=items.filter(x=>x.confirmed).reduce((sum,x)=>sum+x.loss,0);
-  const lastConfirmed=Math.max(0,...items.filter(x=>x.confirmed).map(x=>x.at));
+  const lastConfirmed=Math.max(0,...items.filter(x=>x.confirmed).map(x=>{
+    const closed=dateMs(x.row.FechaCierre);
+    return Number.isFinite(closed)&&closed<=now&&closed>=x.at?closed:x.at;
+  }));
   const cleanDays=lastConfirmed?Math.max(0,Math.floor((now-lastConfirmed)/DAY)):0;
   // Recovery offsets confirmed penalties only. Open provisional cost is never forgiven.
   const recovery=lastConfirmed?Math.min(confirmedLoss,Math.floor(cleanDays/rules.recovery_days)*rules.recovery_step):0;
