@@ -990,6 +990,11 @@ Object.assign(PARKING_UI_EN_EXACT,{
     'Rules shared across incidents, requests, properties and owners. v1 engine (reference):'
 });
 
+Object.assign(PARKING_UI_EN_EXACT,{
+  "Propuesta orientativa NO ACTIVA. Las puntuaciones oficiales siguen usando v1. Solo se calculan incidencias atribuidas a las viviendas visibles y sus responsables históricos identificados.":"Illustrative proposal, NOT ACTIVE. Official scores still use v1. Only incidents attributed to visible properties and their historically identified responsible users are counted.",
+  "Puntuaciones oficiales v2. Solo se calculan incidencias atribuidas a las viviendas visibles y sus responsables históricos identificados.":"Official v2 scores. Only incidents attributed to visible properties and their historically identified responsible users are counted.",
+});
+
 const PARKING_UI_EN_ATTRIBUTES={
   'Buscar vivienda...':'Search property...',
   'Matrícula, temporal o vivienda...':'Plate, temporary plate or property...',
