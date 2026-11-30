@@ -2513,8 +2513,12 @@ function v2Score(rows,options={}) {
     const actor=String(row.ID_PropietarioAlHecho||'').trim();
     const type=String(row.Tipo||'').trim();
     const key=actor&&type?JSON.stringify([actor,type]):null;
-    const earlier=key?recentByActorType.get(key):undefined;
-    const repeated=confirmed&&!!earlier&&(at-earlier)<=rules.recurrence_days*DAY;
+    const earlier=key?(recentByActorType.get(key)||[]):[];
+    const event=String(row.ID_Evento||'').trim();
+    const repeated=confirmed&&earlier.some(prior=>
+      at-prior.at<=rules.recurrence_days*DAY &&
+      (!event || prior.event!==event)
+    );
     const evidenceCount=validatedFollowups(row,rules);
     // V2 has no automatic follow-up penalty: evidence is displayed for review only.
     let loss=0,source='provisional';
@@ -2526,7 +2530,7 @@ function v2Score(rows,options={}) {
         loss=rules.confirmed[level]+(repeated?rules.recurrence[level]:0);
         source='v2-confirmed';
       }
-      if(key)recentByActorType.set(key,at);
+      if(key)recentByActorType.set(key,[...earlier,{at,event}]);
     } else if(open) {
       loss=rules.open[level];
     } else {

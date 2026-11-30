@@ -39,4 +39,6 @@ assert.equal(v2Rules({recovery_days:-5}).recovery_days,30,'invalid configuration
 assert.equal(score([c('a',100,{FechaCierre:new Date(now-DAY).toISOString()})]).score,88,'recovery waits from closure, not just occurrence');
 assert.equal(score([c('a',20,{ID_Evento:'same'}),c('b',20,{ID_Evento:'same'})]).score,88,'same event and same violation deduplicated');
 assert.equal(score([c('a',20,{ID_Evento:'same'}),c('b',20,{ID_Evento:'same',Tipo:'QR no presentado'})]).score,76,'same event with different violation types stays separate');
-console.log('OK compliance-v2-engine: 27 scenarios (isolated; no Supabase, no production activation)');
+assert.equal(score([c('a',20,{ID_Evento:'shared',MatriculaInfraccion:'1111AAA'}),c('b',1,{ID_Evento:'shared',MatriculaInfraccion:'2222BBB'})]).score,76,'two violations in one event are not recurrence');
+assert.equal(score([c('a',25,{ID_Evento:'old',MatriculaInfraccion:'1111AAA'}),c('b',20,{ID_Evento:'shared',MatriculaInfraccion:'2222BBB'}),c('c',1,{ID_Evento:'shared',MatriculaInfraccion:'3333CCC'})]).score,56,'prior separate event still enables recurrence');
+console.log('OK compliance-v2-engine: 29 scenarios (isolated; no Supabase, no production activation)');
