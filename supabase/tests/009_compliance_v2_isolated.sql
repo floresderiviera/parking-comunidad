@@ -27,9 +27,17 @@ select ok(not has_table_privilege('authenticated','public.compliance_v2_rule_ver
  'Policy drafts cannot be inserted outside audited RPC');
 select has_trigger('public','incidents','zz_incidents_capture_compliance_v2',
  'V2 close trigger installed but disabled by default');
+select set_config('request.jwt.claim.sub',
+ '81000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims',jsonb_build_object(
+ 'sub','81000000-0000-4000-8000-000000000001',
+ 'role','authenticated','iat',extract(epoch from now())::bigint
+)::text,true);
+set local role authenticated;
 select is((public.parking_get_compliance_v2_mode(
  '82000000-0000-4000-8000-000000000001')->>'enabled')::boolean,false,
  'New community defaults to V1; no activation');
+reset role;
 select is(private.compliance_v2_confirmed_points('Alta',false,private.default_compliance_rules_v2()),
  12,'Confirmed high is 12 points');
 select is(private.compliance_v2_confirmed_points('Alta',true,private.default_compliance_rules_v2()),
@@ -64,9 +72,11 @@ insert into public.compliance_v2_activation(
  '85000000-0000-4000-8000-000000000001',now(),
  '81000000-0000-4000-8000-000000000001'
 );
+set local role authenticated;
 select is((public.parking_get_compliance_v2_mode(
  '82000000-0000-4000-8000-000000000001')->>'enabled')::boolean,true,
  'V2 is active only when explicitly configured');
+reset role;
 
 insert into public.incidents(id,community_id,dwelling_id,type,description,priority,attempts)
 values ('84000000-0000-4000-8000-000000000002','82000000-0000-4000-8000-000000000001',
