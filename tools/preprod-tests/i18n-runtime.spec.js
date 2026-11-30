@@ -658,6 +658,7 @@ test('scanner standalone respeta parking_language y cambia en caliente', async (
         <button data-language="es">ES</button><button data-language="en">EN</button>
         <h1 id="scanner-title"></h1><p id="scanner-intro"></p>
         <div id="status"></div><div id="reader"></div>
+        <button id="torch" type="button" aria-pressed="false" hidden></button>
         <button id="fallback"></button><button id="back"></button>
       </body></html>`
     });
@@ -673,6 +674,7 @@ test('scanner standalone respeta parking_language y cambia en caliente', async (
 
   await expect(page.getByRole('heading', { name: 'Scan QR code' })).toBeVisible();
   await expect(page.locator('#fallback')).toHaveText('▣ OPEN CAMERA');
+  await expect(page.locator('#torch')).toBeHidden();
   await expect(page.locator('#scanner-intro')).toContainText('Point the camera');
 
   await page.getByRole('button', { name: 'ES' }).click();
