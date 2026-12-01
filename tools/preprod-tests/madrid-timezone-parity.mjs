@@ -24,6 +24,8 @@ assert.equal(ctx.auditDay('2026-12-31T23:30:00Z'),'2027-01-01');
 assert.equal(ctx.match('2026-12-31T23:30:00Z','custom','2027-01-01','2027-01-01'),true);
 assert.equal(ctx.match('2026-12-31T23:30:00Z','custom','2026-12-31','2026-12-31'),false);
 assert.ok(incidents.includes('const generated=parkingMadridDateTime(new Date())'));
+assert.ok(incidents.includes('const incidentExportRows='));
+assert.ok(incidents.includes('parkingMadridDateTime(value)'));
 assert.ok(audit.includes('FechaHora:shortDateTime(r.FechaHora)'));
 assert.ok(sup.includes("timeZone:'Europe/Madrid'"));
 assert.ok(bundle.includes('const PARKING_TIME_ZONE='));
