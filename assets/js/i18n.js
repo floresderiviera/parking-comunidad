@@ -1153,6 +1153,9 @@ Object.assign(PARKING_UI_EN_EXACT,{
 
 function uiTranslateDynamic(text){
   let value=String(text??'').replace(/＋/g,'+');
+  value=value.replace(/^Subiendo (\d+) de 5 fotografías…$/, 'Uploading $1 of 5 photos…');
+  value=value.replace(/^(\d+) de 5 fotografías listas para registrar\.$/, '$1 of 5 photos ready to submit.');
+  value=value.replace(/^Quitar foto (\d+)$/, 'Remove photo $1');
   value=value.replace(/^Reglas guardadas como versión (\d+)\.$/, 'Rules saved as version $1.');
 
   const exact=PARKING_UI_EN_EXACT[value.trim()];
