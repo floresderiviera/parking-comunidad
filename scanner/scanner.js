@@ -2,6 +2,32 @@ let scanner=null,done=false,starting=false;
 const status=document.getElementById('status');
 const fallback=document.getElementById('fallback');
 const back=document.getElementById('back');
+const torchButton=document.getElementById('torch');
+let torchOn=false,torchAvailable=false;
+function updateTorchButton(){
+  torchButton.hidden=!torchAvailable;
+  torchButton.disabled=!torchAvailable||!scanner;
+  torchButton.textContent=t(torchOn?'scanner.torchOff':'scanner.torchOn');
+  torchButton.setAttribute('aria-pressed',String(torchOn));
+}
+async function setTorch(enabled){
+  if(!scanner||!torchAvailable)return false;
+  try{
+    await scanner.applyVideoConstraints({advanced:[{torch:enabled}]});
+    torchOn=enabled;updateTorchButton();return true;
+  }catch(_err){
+    // Unsupported or denied on this browser: keep QR scanning usable.
+    if(enabled){torchAvailable=false;torchOn=false;updateTorchButton()}
+    return false;
+  }
+}
+async function initializeTorch(){
+  torchOn=false;torchAvailable=false;
+  try{torchAvailable=Boolean(scanner?.getRunningTrackCapabilities()?.torch)}catch(_err){}
+  updateTorchButton();
+  if(torchAvailable)await setTorch(true); // Attempt automatic illumination when camera starts.
+}
+
 const returnUrl=new URLSearchParams(location.search).get('return')||'';
 function renderScannerLanguage(){
   document.title=t('scanner.title');
@@ -9,6 +35,7 @@ function renderScannerLanguage(){
   document.getElementById('scanner-intro').textContent=t('scanner.intro');
   fallback.textContent=t('scanner.openCamera');
   back.textContent=t('scanner.back');
+  updateTorchButton();
   bindLanguageSelectors(document);
 }
 function show(msg,bad=false){status.textContent=msg;status.className='message'+(bad?' bad':'')}
@@ -21,7 +48,7 @@ function scanTarget(text){
   if(!returnUrl)return text;
   try{const target=new URL(returnUrl,location.href);target.searchParams.set('q',token);return target.href}catch(e){return returnUrl+(returnUrl.includes('?')?'&':'?')+'q='+encodeURIComponent(token)}
 }
-async function stop(){if(scanner){try{await scanner.stop()}catch(e){}try{scanner.clear()}catch(e){}scanner=null}}
+async function stop(){if(scanner){if(torchOn)await setTorch(false);try{await scanner.stop()}catch(e){}try{scanner.clear()}catch(e){}scanner=null}torchAvailable=false;torchOn=false;updateTorchButton()}
 async function start(){
   if(done||starting)return;
   starting=true;fallback.style.display='none';show(t('scanner.requesting'));
@@ -33,6 +60,7 @@ async function start(){
       if(!validParkingUrl(text)){show(t('scanner.invalidQr'),true);return}
       done=true;navigator.vibrate?.(100);show(t('scanner.detected'));await stop();window.location.href=scanTarget(text);
     },()=>{});
+    await initializeTorch();
     show(t('scanner.aiming'));
   }catch(e){
     await stop();
@@ -40,6 +68,7 @@ async function start(){
     fallback.style.display='block';
   }finally{starting=false}
 }
+torchButton.addEventListener('click',()=>setTorch(!torchOn));
 fallback.addEventListener('click',start);
 back.addEventListener('click',async()=>{done=true;await stop();if(returnUrl){window.location.href=returnUrl}else if(history.length>1){history.back()}else{window.location.href=new URL('../',location.href).href}});
 window.addEventListener('pagehide',()=>{stop()});
