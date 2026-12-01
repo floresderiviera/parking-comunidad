@@ -145,6 +145,22 @@ function madridMidnightUtc(date: string): string {
   const mins = sign*(Number(match[2])*60+Number(match[3]||0));
   return new Date(approx.getTime()-mins*60000).toISOString();
 }
+function madridExcelDate(value: string | Date): Date {
+  // Excel serial numbers contain no timezone: encode Madrid wall-clock explicitly.
+  const instant=value instanceof Date?value:new Date(value);
+  if(!Number.isFinite(instant.getTime()))throw new Error('Invalid XLSX timestamp');
+  const components=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{
+    timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',
+    hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'
+  }).formatToParts(instant).filter(part=>part.type!=='literal').map(part=>[part.type,part.value]));
+  return new Date(Date.UTC(Number(components.year),Number(components.month)-1,
+    Number(components.day),Number(components.hour),Number(components.minute),Number(components.second)));
+}
+function madridCalendarDays(start: string | Date,end: string | Date): number {
+  const day=(value: string | Date)=>localParts(value instanceof Date?value:new Date(value)).date;
+  const [a,b]=[day(start),day(end)].map(date=>Date.parse(date+'T00:00:00Z'));
+  return Math.max(0,Math.round((b-a)/86400000));
+}
 async function allRows(table: string, columns: string, community: string, filter?: (q:any)=>any): Promise<RecordRow[]> {
   const result: RecordRow[] = [];
   for (let first=0; first<100000; first+=500) {
@@ -178,15 +194,23 @@ function addSafe(sheet:ExcelJS.Worksheet, values:unknown[]) {
   return row;
 }
 async function buildWorkbook(community:RecordRow, period:{start:string;end:string}, appUrl:string) {
-  const [incidents,dwellings,profiles] = await Promise.all([
+  const [incidents,dwellings,profiles,followups] = await Promise.all([
     allRows('incidents','id,community_id,dwelling_id,responsible_at_event_user_id,occurred_at,created_at,state,closed_at,type,priority,observed_plate,infraction_plate,last_followup_at',community.id),
     allRows('dwellings','id,community_id,display_name,block,floor,apartment,responsible_user_id',community.id),
-    service.from('profiles').select('user_id,name,email').then(r=>assertData<RecordRow[]>(r,'profiles'))
+    service.from('profiles').select('user_id,name,email').then(r=>assertData<RecordRow[]>(r,'profiles')),
+    allRows('incident_followups','incident_id,occurred_at',community.id)
   ]);
   const ds=new Map(dwellings.map(r=>[r.id,r]));
   const ps=new Map(profiles.map(r=>[r.user_id,r]));
   const from=madridMidnightUtc(period.start),to=madridMidnightUtc(period.end);
   const toDate=new Date(to),periodStartDate=new Date(from);
+  // Never use current last_followup_at for a historical snapshot.
+  const lastFollowupBeforeCutoff=new Map<string,string>();
+  for(const item of followups){
+    if(!item.incident_id||!item.occurred_at||item.occurred_at>=to)continue;
+    const previous=lastFollowupBeforeCutoff.get(item.incident_id);
+    if(!previous||item.occurred_at>previous)lastFollowupBeforeCutoff.set(item.incident_id,item.occurred_at);
+  }
   // La foto histórica incluye exclusivamente registros existentes y hechos anteriores al corte.
   // No se reconstruyen reaperturas si no hay un historial de transiciones de estado.
   const historical=incidents.filter(r=>r.id && r.created_at && r.occurred_at && r.created_at<to && r.occurred_at<to);
@@ -214,7 +238,11 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
     for(const r of rows){const t=String(r.type||'Sin tipo');counts.set(t,(counts.get(t)||0)+1);}
     return [...counts].sort((a,b)=>b[1]-a[1]).map(([t,n])=>`${t}: ${n}`).join('; ');
   };
-  const lastDate=(rows:RecordRow[])=>rows.reduce((max,r)=>r.occurred_at>max?r.occurred_at:max,'');
+  const lastDate=(rows:RecordRow[])=>rows.reduce((max,r)=>{
+    const followup=lastFollowupBeforeCutoff.get(r.id)||'';
+    const last=followup>r.occurred_at?followup:r.occurred_at;
+    return last>max?last:max;
+  },'');
   const workbook=new ExcelJS.Workbook();
   workbook.creator='Parking Comunidad';
   workbook.created=new Date();
@@ -233,7 +261,7 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
     const closed=rows.filter(r=>r.closed_at && new Date(r.closed_at)>=periodStartDate && new Date(r.closed_at)<toDate);
     const prior=rows.filter(r=>r.created_at<from && openAtEnd(r));
     const row=addSafe(vivienda,[names(rows[0]),propertyOwner(rows[0]),rows.length,created.length,closed.length,
-      rows.filter(openAtEnd).length,prior.length,breakdown(rows),lastDate(rows)?new Date(lastDate(rows)):'',rows.map(r=>r.id).join('; ')]);
+      rows.filter(openAtEnd).length,prior.length,breakdown(rows),lastDate(rows)?madridExcelDate(lastDate(rows)):'',rows.map(r=>r.id).join('; ')]);
     if(lastDate(rows))row.getCell(9).numFmt='dd/mm/yyyy hh:mm';
   }
 
@@ -251,7 +279,7 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
       rows.filter(r=>r.created_at>=from).length,
       rows.filter(r=>r.closed_at && new Date(r.closed_at)>=periodStartDate && new Date(r.closed_at)<toDate).length,
       rows.filter(openAtEnd).length,rows.filter(r=>r.created_at<from && openAtEnd(r)).length,
-      breakdown(rows),lastDate(rows)?new Date(lastDate(rows)):'',rows.map(r=>r.id).join('; ')]);
+      breakdown(rows),lastDate(rows)?madridExcelDate(lastDate(rows)):'',rows.map(r=>r.id).join('; ')]);
     if(lastDate(rows))row.getCell(9).numFmt='dd/mm/yyyy hh:mm';
   }
 
@@ -262,12 +290,13 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
   for(const r of [...relevant].sort((a,b)=>a.occurred_at.localeCompare(b.occurred_at))){
     const occurred=new Date(r.occurred_at);
     const endRef=r.closed_at && new Date(r.closed_at)<toDate?new Date(r.closed_at):toDate;
-    const days=Math.max(0,Math.floor((endRef.getTime()-occurred.getTime())/86400000));
-    const row=addSafe(detailSheet,[r.id,occurred,names(r),owner(r),propertyOwner(r),r.infraction_plate||r.observed_plate||'',
+    const days=madridCalendarDays(occurred,endRef);
+    const followupAt=lastFollowupBeforeCutoff.get(r.id);
+    const row=addSafe(detailSheet,[r.id,madridExcelDate(occurred),names(r),owner(r),propertyOwner(r),r.infraction_plate||r.observed_plate||'',
       r.type||'',r.priority||'',openAtEnd(r)?'Abierta':'Cerrada',weekType(r),days,
-      r.last_followup_at && r.last_followup_at<to ? new Date(r.last_followup_at):'',link(r)]);
+      followupAt?madridExcelDate(followupAt):'',link(r)]);
     row.getCell(2).numFmt='dd/mm/yyyy hh:mm';
-    if(r.last_followup_at && r.last_followup_at<to)row.getCell(12).numFmt='dd/mm/yyyy hh:mm';
+    if(followupAt)row.getCell(12).numFmt='dd/mm/yyyy hh:mm';
     row.getCell(13).value={text:link(r),hyperlink:link(r)};
   }
 
@@ -276,8 +305,8 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
     ['Vivienda','Propietario atribuido','ID','Fecha del hecho','Tipo','Prioridad','Matrícula','Días al cierre','Enlace'],
     [29,38,39,24,42,16,20,17,54]);
   for(const r of [...previous].sort((a,b)=>names(a).localeCompare(names(b))||a.occurred_at.localeCompare(b.occurred_at))){
-    const row=addSafe(pending,[names(r),owner(r),r.id,new Date(r.occurred_at),r.type||'',r.priority||'',
-      r.infraction_plate||r.observed_plate||'',Math.max(0,Math.floor((toDate.getTime()-Date.parse(r.occurred_at))/86400000)),link(r)]);
+    const row=addSafe(pending,[names(r),owner(r),r.id,madridExcelDate(r.occurred_at),r.type||'',r.priority||'',
+      r.infraction_plate||r.observed_plate||'',madridCalendarDays(r.occurred_at,toDate),link(r)]);
     row.getCell(4).numFmt='dd/mm/yyyy hh:mm';
     row.getCell(9).value={text:link(r),hyperlink:link(r)};
   }
@@ -286,14 +315,14 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
   const repeat=makeSheet(workbook,'Reincidencias',
     ['Ámbito','Vivienda / propietario','Incidencias 365 días','Abiertas al cierre','Tipos','Último hecho','IDs de incidencias'],
     [19,43,24,20,69,24,80]);
-  const since=toDate.getTime()-365*86400000;
-  const trailing=historical.filter(r=>Date.parse(r.occurred_at)>=since);
+  const since=madridMidnightUtc(shiftDay(period.end,-365));
+  const trailing=historical.filter(r=>r.occurred_at>=since);
   const repeatGroup=(kind:'Vivienda'|'Propietario', key:(r:RecordRow)=>string, label:(r:RecordRow)=>string)=>{
     const groups=new Map<string,RecordRow[]>();
     for(const r of trailing){const id=key(r);groups.set(id,[...(groups.get(id)||[]),r]);}
     for(const [,rows] of [...groups].filter(([,rows])=>rows.length>=2).sort((a,b)=>b[1].length-a[1].length)){
       const row=addSafe(repeat,[kind,label(rows[0]),rows.length,rows.filter(openAtEnd).length,
-        breakdown(rows),new Date(lastDate(rows)),rows.map(r=>r.id).join('; ')]);
+        breakdown(rows),madridExcelDate(lastDate(rows)),rows.map(r=>r.id).join('; ')]);
       row.getCell(6).numFmt='dd/mm/yyyy hh:mm';
     }
   };
@@ -313,7 +342,10 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
     ['Pendientes anteriores',previous.length],
     ['Viviendas afectadas',byDwelling.size],
     ['Propietarios atribuidos (incluye pendiente)',byOwner.size],
-    ['Generado el (UTC)',new Date().toISOString()],
+    ['Zona horaria de las fechas','Europe/Madrid (CET/CEST)'],
+    ['Generado el (Madrid)',localParts(new Date()).date+' '+new Intl.DateTimeFormat('es-ES',{
+      timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+    }).format(new Date())],
     ['Criterio','Nuevas + cerradas + pendientes previas; cada ID cuenta una sola vez'],
     ['Nota histórica','Sin historial de reaperturas no es posible reconstruir transiciones intermedias']
   ];
