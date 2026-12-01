@@ -401,20 +401,37 @@ test.describe('PRE · ROOT', () => {
         '#main .config-tabs [data-config-tab="system"]'
       );
 
-    await expect(
-      systemTab
-    ).toBeVisible();
+    // Configuration may be replaced by a late async render while Playwright
+    // waits for a stable element. Retry only when the UI is genuinely replaced,
+    // and require the actual System panel heading before declaring success.
+    const systemHeading = page.getByRole(
+      'heading',
+      { name: 'Sistema' }
+    ).first();
 
-    await systemTab.click();
+    await expect.poll(
+      async () => {
+        if (await systemHeading.isVisible().catch(() => false)) {
+          return true;
+        }
+        try {
+          await systemTab.click({ timeout: 2500 });
+        } catch (error) {
+          if (!/detached|not stable|Timeout/i.test(String(error))) {
+            throw error;
+          }
+          return false;
+        }
+        return systemHeading.isVisible().catch(() => false);
+      },
+      {
+        message: 'ROOT should open the actual Sistema panel after config rerenders',
+        timeout: 20000,
+        intervals: [300, 600, 1000]
+      }
+    ).toBe(true);
 
-    await expect(
-      page.getByRole(
-        'heading',
-        { name: 'Sistema' }
-      ).first()
-    ).toBeVisible({
-      timeout: 15000
-    });
+    await expect(systemHeading).toBeVisible();
 
     await expect(
       page.locator(
