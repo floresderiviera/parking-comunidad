@@ -139,6 +139,7 @@
 
   const {
     evidenceUrl,
+    evidenceUrls,
     registerEvidence
   } = evidenceApi;
 
@@ -153,6 +154,7 @@
         (...args) =>
           joinedReferenceData(...args),
       evidenceUrl,
+      evidenceUrls,
       registerEvidence,
       appBootstrap
     });

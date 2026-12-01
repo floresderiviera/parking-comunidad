@@ -41,5 +41,10 @@ ok(!pdf.includes('Norma o criterio'), 'PDF excludes rule placeholder');
 ok(!pdf.includes('Penalización'), 'PDF excludes duplicated penalty block');
 ok(!pdf.includes('Observaciones'), 'PDF excludes redundant observations section');
 
+ok(pdf.includes("heading('Impacto en el índice de cumplimiento'"),'PDF shows compliance impact');
+ok(pdf.includes("Imagen no disponible"),'PDF reports missing evidence explicitly');
+ok(!pdf.includes("if(options.audience==='OWNER')"),'PDF has unified template');
+ok(admin.includes("function incidentPdfFilename(row)"),'PDF canonical filename');
+ok(admin.includes("anchor.download=incidentPdfFilename(row)"),'Official PDF uses canonical name');
 if(process.exitCode) process.exit(process.exitCode);
 console.log('Incident audit visibility/PDF: OK');

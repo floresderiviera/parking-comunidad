@@ -49,6 +49,7 @@ const NAV = {
 
 function monitorBrowser(page) {
   const errors = [];
+  const reported429 = new Set();
 
   page.on('pageerror', error => {
     errors.push(
@@ -63,6 +64,19 @@ function monitorBrowser(page) {
   });
 
   page.on('response', response => {
+    if (response.status() === 429) {
+      const request = response.request();
+      const url = new URL(response.url());
+      // Diagnostic only: omit query, fragment, credentials and response content.
+      const path = url.pathname.startsWith('/storage/v1/object/sign/')
+        ? '/storage/v1/object/sign/:bucket/:object'
+        : url.pathname;
+      const endpoint = `${request.method()} ${url.origin}${path}`;
+      if (!reported429.has(endpoint)) {
+        reported429.add(endpoint);
+        console.log(`[PRE regression] HTTP 429 endpoint: ${endpoint}`);
+      }
+    }
     if (response.status() === 401) {
       errors.push(
         `http 401: ${response.request().method()} ${response.url()}`
@@ -184,6 +198,11 @@ async function waitViewReady(page) {
   await expect(
     page.locator('#main')
   ).toBeVisible();
+
+  // A loading view has non-empty text; do not treat it as a ready view.
+  await expect(
+    page.locator('#main .loading-state')
+  ).toHaveCount(0, { timeout: 15000 });
 
   await expect(
     page.locator('#main .retry-state')
@@ -371,25 +390,48 @@ test.describe('PRE · ROOT', () => {
 
     await waitViewReady(page);
 
+    // Configuration replaces the loading view after fetching settings.
+    // Wait for its actual tabset before interacting with a tab.
+    await expect(
+      page.locator('#main .config-tabs')
+    ).toBeVisible({ timeout: 15000 });
+
     const systemTab =
       page.locator(
-        '[data-config-tab="system"]'
+        '#main .config-tabs [data-config-tab="system"]'
       );
 
-    await expect(
-      systemTab
-    ).toBeVisible();
+    // Configuration may be replaced by a late async render while Playwright
+    // waits for a stable element. Retry only when the UI is genuinely replaced,
+    // and require the actual System panel heading before declaring success.
+    const systemHeading = page.getByRole(
+      'heading',
+      { name: 'Sistema' }
+    ).first();
 
-    await systemTab.click();
+    await expect.poll(
+      async () => {
+        if (await systemHeading.isVisible().catch(() => false)) {
+          return true;
+        }
+        try {
+          await systemTab.click({ timeout: 2500 });
+        } catch (error) {
+          if (!/detached|not stable|Timeout/i.test(String(error))) {
+            throw error;
+          }
+          return false;
+        }
+        return systemHeading.isVisible().catch(() => false);
+      },
+      {
+        message: 'ROOT should open the actual Sistema panel after config rerenders',
+        timeout: 20000,
+        intervals: [300, 600, 1000]
+      }
+    ).toBe(true);
 
-    await expect(
-      page.getByRole(
-        'heading',
-        { name: 'Sistema' }
-      ).first()
-    ).toBeVisible({
-      timeout: 15000
-    });
+    await expect(systemHeading).toBeVisible();
 
     await expect(
       page.locator(

@@ -9,6 +9,7 @@
     normalizePlate,
     joinedReferenceData,
     evidenceUrl,
+    evidenceUrls,
     registerEvidence,
     appBootstrap
   }) => {
@@ -20,6 +21,7 @@
       !normalizePlate ||
       !joinedReferenceData ||
       !evidenceUrl ||
+      !evidenceUrls ||
       !registerEvidence ||
       !appBootstrap
     ) {
@@ -272,11 +274,7 @@
       ...fileRows.map(storagePath)
     ].filter(Boolean);
 
-    const uniquePaths = [...new Set(paths)];
-    const urlPairs = await Promise.all(
-      uniquePaths.map(async (path) => [path, await evidenceUrl(path)])
-    );
-    const urls = new Map(urlPairs);
+    const urls = await evidenceUrls(paths);
     const incidentPhotos = new Map();
     const followupPhotos = new Map();
 
@@ -422,8 +420,8 @@
       return false;
     };
     const brief = (row) => {
-      const createdToday = asDate(row.FechaHora) === today;
-      const followedToday = (row.Seguimientos || []).some((f) => asDate(f.FechaHora) === today);
+      const createdToday = new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(row.FechaHora)) === today;
+      const followedToday = (row.Seguimientos || []).some((f) => new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(f.FechaHora)) === today);
       const linkedQr = isLinkedQr(row);
       return {
         ...row,

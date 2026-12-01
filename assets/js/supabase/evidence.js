@@ -32,6 +32,34 @@
       return result.error ? '' : result.data.signedUrl;
     }
 
+
+    // Reduce rate-limit bursts by signing private evidence in sequential batches.
+    async function evidenceUrls(paths) {
+      const urls = new Map();
+      const unique = [...new Set((paths || []).filter(Boolean))];
+      const privatePaths = [];
+      unique.forEach(path => {
+        if (!String(path).startsWith('storage:')) {
+          urls.set(path, path);
+        } else {
+          privatePaths.push([path, String(path).slice('storage:'.length)]);
+        }
+      });
+      const storage = sb.storage.from('parking-private');
+      const batchSize = 20;
+      for (let start = 0; start < privatePaths.length; start += batchSize) {
+        const batch = privatePaths.slice(start, start + batchSize);
+        const objectPaths = batch.map(([, objectPath]) => objectPath);
+        const result = await storage.createSignedUrls(objectPaths, 900);
+        batch.forEach(([originalPath, objectPath], index) => {
+          const item = result.error ? null : result.data?.[index];
+          urls.set(originalPath, item && !item.error && item.path === objectPath
+            ? item.signedUrl || '' : '');
+        });
+      }
+      return urls;
+    }
+
     async function uploadPhoto(payload) {
       const boot = await appBootstrap();
       const { blob, mime } = dataUrlBlob(payload.dataUrl);
@@ -105,6 +133,7 @@
 
     return {
       evidenceUrl,
+      evidenceUrls,
       uploadPhoto,
       registerEvidence
     };

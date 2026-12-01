@@ -1,0 +1,69 @@
+// Offline behavior tests for PDF naming, official downloads and report privacy.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const source=fs.readFileSync(new URL('../../assets/js/admin/incidents.js',import.meta.url),'utf8');
+const begin=source.indexOf('function incidentPdfFilename(row){');
+const end=source.indexOf('async function generateIncidentPdf(',begin);
+assert.ok(begin>=0&&end>begin,'Canonical PDF filename/download functions must exist');
+
+const clicked=[],revoked=[];
+const fakeBlob={type:'application/pdf',size:256};
+let responseOk=true,responseType='application/pdf';
+const context={
+  fetch:async(url,options)=>{
+    assert.equal(url,'https://signed.example.invalid/report');
+    assert.equal(options.cache,'no-store');
+    return {ok:responseOk,blob:async()=>({...fakeBlob,type:responseType})};
+  },
+  document:{
+    createElement:tag=>{
+      assert.equal(tag,'a');
+      return {download:'',href:'',click(){clicked.push({href:this.href,download:this.download})},remove(){}};
+    },
+    body:{appendChild(){}}
+  },
+  URL:{
+    createObjectURL:blob=>{assert.equal(blob.size,256);return 'blob:local/pdf';},
+    revokeObjectURL:url=>revoked.push(url)
+  },
+  setTimeout:fn=>{fn();}
+};
+vm.createContext(context);
+vm.runInContext(source.slice(begin,end)+'\nthis.testPdf={incidentPdfFilename,downloadIncidentPdfFile}',context);
+const {incidentPdfFilename,downloadIncidentPdfFile}=context.testPdf;
+assert.equal(
+  incidentPdfFilename({ID_Incidencia:'fea01339-3744a347',MatriculaObservada:'1537KXD',Estado:'Abierta'}),
+  'Incidencia_FEA01339-3744A347_1537KXD_Provisional.pdf'
+);
+assert.equal(
+  incidentPdfFilename({ID_Incidencia:'ba2f42fd-79dd1540',MatriculaObservada:'GOCHRIS',Estado:'Cerrada'}),
+  'Incidencia_BA2F42FD-79DD1540_GOCHRIS_Final.pdf'
+);
+assert.equal(incidentPdfFilename({ID_Incidencia:'safe',Estado:'Abierta'}),
+  'Incidencia_SAFE_SIN_MATRICULA_Provisional.pdf');
+assert.equal(incidentPdfFilename({ID_Incidencia:'ABC/../../secret',MatriculaObservada:'  á-b #123  ',Estado:'Abierta'}),
+  'Incidencia_ABCSECRET_A-B123_Provisional.pdf');
+
+await downloadIncidentPdfFile('https://signed.example.invalid/report',
+  {ID_Incidencia:'case1',MatriculaObservada:'1537KXD',Estado:'Cerrada'});
+assert.equal(clicked.length,1);
+assert.equal(clicked[0].href,'blob:local/pdf');
+assert.equal(clicked[0].download,'Incidencia_CASE1_1537KXD_Final.pdf');
+assert.equal(revoked.length,1);
+
+responseOk=false;
+await assert.rejects(downloadIncidentPdfFile('https://signed.example.invalid/report',{}),
+  /No se pudo descargar el PDF oficial/);
+responseOk=true;
+responseType='text/html';
+await assert.rejects(downloadIncidentPdfFile('https://signed.example.invalid/report',{}),
+  /no es un PDF/);
+
+const generator=source.slice(end,source.indexOf('async function uploadIncidentCloseReports(',end));
+assert.doesNotMatch(generator,/options\.audience|NombreUsuario|UsuarioCierre/);
+assert.match(generator,/heading\('Hechos registrados'/);
+assert.match(generator,/heading\('Impacto en el índice de cumplimiento'/);
+assert.match(generator,/TRAZABILIDAD DEL EXPEDIENTE/);
+console.log('Incident PDF contract: OK (filenames, downloads, failures, unified template)');

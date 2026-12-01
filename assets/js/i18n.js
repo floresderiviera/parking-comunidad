@@ -396,6 +396,32 @@ const PARKING_UI_EN_EXACT={
   "Bandeja de gestión agrupada por vivienda o vehículo/matrícula. Expedientes y lista comparten los mismos filtros.": "Management inbox grouped by property or vehicle/plate. Cases and list share the same filters.",
   "PDFs preparados para notificación a administración y propietario.": "PDFs prepared for notification to administration and owner.",
   "Incidencia cerrada. Preparando notificaciones.": "Incident closed. Preparing notifications.",
+  "Incidencia cerrada. Preparando informe oficial.": "Incident closed. Preparing the official report.",
+  "Informe oficial de cierre preparado.": "Official closure report prepared.",
+  "Descargar PDF final": "Download final PDF",
+  "Descargar ZIP (0)": "Download ZIP (0)",
+  "Seleccionar todos los filtrados": "Select all filtered incidents",
+  "Limpiar selección": "Clear selection",
+  "Seleccionar incidencias de esta página": "Select incidents on this page",
+  "Seleccionar": "Select",
+  "Selecciona al menos una incidencia.": "Select at least one incident.",
+  "No se pudo preparar ningún informe del lote.": "No reports could be prepared for this batch.",
+  "No se pudo descargar el ZIP.": "Could not download the ZIP.",
+  "El PDF oficial todavía no está preparado.": "The official PDF is not ready yet.",
+  "El PDF oficial no está disponible.": "The official PDF is unavailable.",
+  "No se pudo descargar el PDF oficial.": "The official PDF could not be downloaded.",
+  "Cierre guardado, pero falta preparar el PDF oficial:": "Closure saved, but the official PDF could not be prepared:",
+  "Imagen no disponible": "Image unavailable",
+  "Sacar foto": "Take photo",
+  "Elegir de galería": "Choose from gallery",
+  "Puedes sacar varias fotos seguidas. Se acumulan hasta 5 fotografías y puedes quitar cualquiera antes de registrar.": "You can take several photos in a row. Up to 5 photos are kept, and you can remove any before submitting.",
+  "Fotos seleccionadas": "Selected photos",
+  "Quitar": "Remove",
+  "Las fotografías seleccionadas ya están añadidas.": "The selected photos have already been added.",
+  "Cada foto debe ser una imagen de 12 MB como máximo.": "Each photo must be an image no larger than 12 MB.",
+  "No se pudo guardar la fotografía.": "The photo could not be saved.",
+  "Termina de subir las fotografías antes de registrar.": "Finish uploading the photos before submitting.",
+  "Subiendo fotografías…": "Uploading photos…",
   "Informes de cierre preparados para notificación.": "Closure reports prepared for notification.",
   "Generar Excel semanal": "Generate weekly Excel",
   "Historial y reincidencias": "History and repeat incidents",
@@ -1135,6 +1161,14 @@ Object.assign(PARKING_UI_EN_EXACT,{
 
 function uiTranslateDynamic(text){
   let value=String(text??'').replace(/＋/g,'+');
+  value=value.replace(/^Descargar ZIP \((\d+)\)$/, 'Download ZIP ($1)');
+  value=value.replace(/^Seleccionar incidencia (.+)$/, 'Select incident $1');
+  value=value.replace(/^Preparando (\d+)\/(\d+)…$/, 'Preparing $1/$2…');
+  value=value.replace(/^¿Descargar (\d+) informes seleccionados en un ZIP\?$/, 'Download $1 selected reports in a ZIP?');
+  value=value.replace(/^ZIP preparado: (\d+) informes; (\d+) no disponibles\.$/, 'ZIP ready: $1 reports; $2 unavailable.');
+  value=value.replace(/^Subiendo (\d+) de 5 fotografías…$/, 'Uploading $1 of 5 photos…');
+  value=value.replace(/^(\d+) de 5 fotografías listas para registrar\.$/, '$1 of 5 photos ready to submit.');
+  value=value.replace(/^Quitar foto (\d+)$/, 'Remove photo $1');
   value=value.replace(/^Reglas guardadas como versión (\d+)\.$/, 'Rules saved as version $1.');
 
   const exact=PARKING_UI_EN_EXACT[value.trim()];

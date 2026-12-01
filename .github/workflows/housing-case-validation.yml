@@ -23,7 +23,9 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Install Playwright Chromium for i18n browser tests
-        run: npx playwright install --with-deps chromium
+        # Avoid apt system package fetches in CI: Ubuntu mirror timeouts previously blocked all frontend checks.
+        # The runner image provides browser system libraries; Playwright installs its pinned Chromium binary.
+        run: npx playwright install chromium
       - name: Syntax assets/js/admin/advanced.js
         run: node --check assets/js/admin/advanced.js
       - name: Syntax assets/js/admin/incidents.js
