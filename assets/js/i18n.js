@@ -398,7 +398,7 @@ const PARKING_UI_EN_EXACT={
   "Incidencia cerrada. Preparando notificaciones.": "Incident closed. Preparing notifications.",
   "Incidencia cerrada. Preparando informe oficial.": "Incident closed. Preparing the official report.",
   "Informe oficial de cierre preparado.": "Official closure report prepared.",
-  "Cierre guardado, pero falta preparar el PDF oficial: ": "Closure saved, but the official PDF could not be prepared: ",
+  "Cierre guardado, pero falta preparar el PDF oficial:": "Closure saved, but the official PDF could not be prepared:",
   "Imagen no disponible": "Image unavailable",
   "Informes de cierre preparados para notificación.": "Closure reports prepared for notification.",
   "Generar Excel semanal": "Generate weekly Excel",
