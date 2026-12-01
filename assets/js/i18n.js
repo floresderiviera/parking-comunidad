@@ -399,6 +399,13 @@ const PARKING_UI_EN_EXACT={
   "Incidencia cerrada. Preparando informe oficial.": "Incident closed. Preparing the official report.",
   "Informe oficial de cierre preparado.": "Official closure report prepared.",
   "Descargar PDF final": "Download final PDF",
+  "Descargar ZIP (0)": "Download ZIP (0)",
+  "Seleccionar incidencias de esta página": "Select incidents on this page",
+  "Seleccionar": "Select",
+  "Puedes descargar un máximo de 20 informes por ZIP.": "You can download up to 20 reports per ZIP.",
+  "Selecciona al menos una incidencia.": "Select at least one incident.",
+  "No se pudo preparar ningún informe del lote.": "No reports could be prepared for this batch.",
+  "No se pudo descargar el ZIP.": "Could not download the ZIP.",
   "El PDF oficial todavía no está preparado.": "The official PDF is not ready yet.",
   "El PDF oficial no está disponible.": "The official PDF is unavailable.",
   "No se pudo descargar el PDF oficial.": "The official PDF could not be downloaded.",
@@ -1153,6 +1160,10 @@ Object.assign(PARKING_UI_EN_EXACT,{
 
 function uiTranslateDynamic(text){
   let value=String(text??'').replace(/＋/g,'+');
+  value=value.replace(/^Descargar ZIP \((\d+)\)$/, 'Download ZIP ($1)');
+  value=value.replace(/^Preparando (\d+)\/(\d+)…$/, 'Preparing $1/$2…');
+  value=value.replace(/^¿Descargar (\d+) informes seleccionados en un ZIP\?$/, 'Download $1 selected reports in a ZIP?');
+  value=value.replace(/^ZIP preparado: (\d+) informes; (\d+) no disponibles\.$/, 'ZIP ready: $1 reports; $2 unavailable.');
   value=value.replace(/^Subiendo (\d+) de 5 fotografías…$/, 'Uploading $1 of 5 photos…');
   value=value.replace(/^(\d+) de 5 fotografías listas para registrar\.$/, '$1 of 5 photos ready to submit.');
   value=value.replace(/^Quitar foto (\d+)$/, 'Remove photo $1');
