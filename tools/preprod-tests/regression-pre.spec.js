@@ -199,6 +199,11 @@ async function waitViewReady(page) {
     page.locator('#main')
   ).toBeVisible();
 
+  // A loading view has non-empty text; do not treat it as a ready view.
+  await expect(
+    page.locator('#main .loading-state')
+  ).toHaveCount(0, { timeout: 15000 });
+
   await expect(
     page.locator('#main .retry-state')
   ).toHaveCount(0);
@@ -385,9 +390,15 @@ test.describe('PRE · ROOT', () => {
 
     await waitViewReady(page);
 
+    // Configuration replaces the loading view after fetching settings.
+    // Wait for its actual tabset before interacting with a tab.
+    await expect(
+      page.locator('#main .config-tabs')
+    ).toBeVisible({ timeout: 15000 });
+
     const systemTab =
       page.locator(
-        '[data-config-tab="system"]'
+        '#main .config-tabs [data-config-tab="system"]'
       );
 
     await expect(
