@@ -4791,20 +4791,33 @@ async function incidentPdfImage(url){
     });
   }catch(_){return ''}
 }
+function incidentPdfFilename(row){
+  const token=v=>String(v??'').trim().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g,'').toUpperCase()
+    .replace(/[^A-Z0-9_-]/g,'').slice(0,100);
+  const id=token(row?.ID_Incidencia)||'SIN_ID';
+  const plate=token(row?.MatriculaObservada||row?.MatriculaInfraccion||
+    row?.MatriculaHabitualOrigen||row?.MatriculaHabitualVehiculo)||'SIN_MATRICULA';
+  return `Incidencia_${id}_${plate}_${row?.Estado==='Cerrada'?'Final':'Provisional'}.pdf`;
+}
+async function downloadIncidentPdfFile(url,row){
+  const response=await fetch(url,{cache:'no-store'});
+  if(!response.ok)throw new Error('No se pudo descargar el PDF oficial.');
+  const blob=await response.blob();
+  if(blob.type&&!/pdf|octet-stream/i.test(blob.type))throw new Error('El archivo recibido no es un PDF.');
+  const objectUrl=URL.createObjectURL(blob);
+  try{
+    const anchor=document.createElement('a');
+    anchor.href=objectUrl;
+    anchor.download=incidentPdfFilename(row);
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  }finally{setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);}
+}
 async function generateIncidentPdf(row,housingLabel='',options={}){
   // parking_pdf_pre_restauracion_v1: conservar el formato documental PRE.
-  if(options.audience==='OWNER'){
-    // Never include evidence, third-party plates or uncontrolled free-text in owner attachments.
-    row={...row,
-      Descripcion:'El detalle confidencial y las evidencias se conservan en el expediente administrativo.',
-      Situacion:'',Causa:'',MatriculaObservada:'',MatriculaInfraccion:'',
-      ComentarioCierre:'La incidencia ha sido cerrada. Contacta con administración para obtener información adicional.',
-      Foto:'',Fotos:[],MatriculaAutorizada:'',MatriculaRelacionada:'',
-      MatriculaHabitualOrigen:'',MatriculaHabitualVehiculo:'',EstadoVehiculoOrigen:'',
-      Seguimientos:(row.Seguimientos||[]).map(f=>({...f,Foto:'',Fotos:[],
-        Observacion:'Seguimiento registrado.',MatriculaAutorizada:'',MatriculaObservada:''}))
-    };
-  }
+  // Un único documento; autorización a destinatarios se gestiona en servidor.
   const lib=await loadExternal(
     'jspdf',
     [
@@ -4923,14 +4936,17 @@ async function generateIncidentPdf(row,housingLabel='',options={}){
         const x=left+j*(w+gap);
         doc.setFillColor(250,251,252);doc.setDrawColor(...line);
         doc.roundedRect(x,y,w,height,2,2,'FD');
+        let rendered=false;
         if(data){
           try{
             const prop=doc.getImageProperties(data);
             const scale=Math.min((w-2)/prop.width,(height-2)/prop.height);
             const rw=prop.width*scale,rh=prop.height*scale;
             doc.addImage(data,prop.fileType||'JPEG',x+(w-rw)/2,y+(height-rh)/2,rw,rh,undefined,'FAST');
+            rendered=true;
           }catch(_){}
         }
+        if(!rendered){doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...muted);doc.text('Imagen no disponible',x+w/2,y+height/2,{align:'center'});}
         doc.setFont('helvetica','bold');doc.setFontSize(7);doc.setTextColor(...muted);
         doc.text(`${captionPrefix} ${i+j+1}`,x,y+height+4);
       });
@@ -5016,6 +5032,10 @@ async function generateIncidentPdf(row,housingLabel='',options={}){
   heading('Hechos registrados',shortDateTime(row.FechaHora));
   narrativeBox(row.Descripcion||'Sin descripción.',{size:8.8,textWidth:158,space:6});
 
+  if(row.MatriculaAutorizada||row.MatriculaRelacionada){
+    heading('Identificación y vehículos relacionados');
+    fields([['Matrícula asociada al QR',row.MatriculaAutorizada||''],['Matrícula relacionada',row.MatriculaRelacionada||'']]);
+  }
   const initial=incidentPhotoUrls(row);
   if(initial.length){
     heading('Evidencias iniciales',`${initial.length} archivo${initial.length===1?'':'s'}`);
@@ -5049,6 +5069,18 @@ async function generateIncidentPdf(row,housingLabel='',options={}){
     newPage('Resolución del expediente');
   }
 
+  heading('Impacto en el índice de cumplimiento');
+  const persistedPoints=Number(row.CompliancePoints);
+  if(row.Estado==='Cerrada'&&row.CompliancePoints!==null&&row.CompliancePoints!==undefined&&row.CompliancePoints!==''&&Number.isFinite(persistedPoints)){
+    fields([['Resultado registrado',row.ComplianceOutcome||'Cierre registrado'],
+      ['Descuento del expediente',`${persistedPoints} puntos`],
+      ['Versión de reglas',row.ComplianceRuleVersion||'No informada'],
+      ['Fecha del cálculo',row.ComplianceScoredAt?shortDateTime(row.ComplianceScoredAt):'No informada']]);
+  }else if(row.Estado!=='Cerrada'){
+    const preview=parkingScore([row],{rules:parkingComplianceActiveRules()});
+    fields([['Descuento estimado del expediente',`${preview.raw} puntos`],
+      ['Estado del cálculo','Provisional · no consolidado']]);
+  }else{paragraph('No consta un resultado de cumplimiento consolidado para este cierre.');}
   if(row.Estado==='Cerrada'){
     resolutionBox();
   }else{
@@ -5091,9 +5123,8 @@ async function generateIncidentPdf(row,housingLabel='',options={}){
     doc.text(`Página ${p} de ${total}`,pageW-right,pageH-7,{align:'right'});
   }
 
-  const plate=normalizePlateClient(row.MatriculaObservada||row.MatriculaInfraccion||row.MatriculaHabitualOrigen||'SIN_MATRICULA');
   if(options.asBlob)return doc.output('blob');
-  doc.save(`Informe_Incidencia_${plate}_${shortId}.pdf`);
+  doc.save(incidentPdfFilename(row));
 }
 async function uploadIncidentCloseReports(row,housingLabel){
   const to64=blob=>new Promise((resolve,reject)=>{
@@ -5344,13 +5375,7 @@ async function incidents(openId=''){
             return;
           }
           if(!result?.url)throw new Error('No se encontró el PDF oficial del expediente.');
-          const anchor=document.createElement('a');
-          anchor.href=result.url;
-          anchor.target='_blank';
-          anchor.rel='noopener noreferrer';
-          document.body.appendChild(anchor);
-          anchor.click();
-          anchor.remove();
+          await downloadIncidentPdfFile(result.url,r);
         }catch(e){toast(e.message||'No se pudo preparar o abrir el PDF oficial.',true)}
         finally{busy(officialPdf,false)}
       };
@@ -5363,15 +5388,15 @@ async function incidents(openId=''){
         actionSel.onchange=()=>{refreshAction();updateCompliancePreview(actionSel.value)};refreshAction();
         $('#cancel-close-inc').onclick=()=>{$('#incident-close-editor').innerHTML='';updateCompliancePreview('')};
         $('#incident-close-form').onsubmit=async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target)),action=data.AccionCierre;if(!action){toast('Selecciona la acción realizada.',true);return}if(!String(data.ComentarioCierre||'').trim()){toast('El comentario de cierre es obligatorio.',true);return}const mutating=['Revocar QR','Renovar QR','Suspender vehículo','Dar de baja'].includes(action),mismatch=r.Tipo==='QR no corresponde con matrícula',effects={'Revocar QR':mismatch?`Se revocará únicamente el QR presentado de ${qrOwnerPlate}.`:'El vehículo seguirá activo y su QR quedará revocado.','Renovar QR':'Se invalidará el QR anterior y se generará uno nuevo.','Suspender vehículo':mismatch?`Se suspenderá únicamente el vehículo observado ${observedPlate}.`:(isMoto?'La moto quedará suspendida.':'El vehículo quedará suspendido, liberará su slot y quedará sin QR asignado.'),'Dar de baja':isMoto?'La moto quedará de baja.':'El vehículo quedará de baja, liberará el slot y quedará sin QR asignado.'},target=action==='Revocar QR'&&mismatch?qrOwnerPlate:observedPlate;if(mutating&&!confirm(`${actionLabel(action)}.\n\n${effects[action]||''}\n\nObjetivo: ${target}.\n\n¿Confirmar y cerrar la incidencia?`))return;const b=e.submitter;busy(b);try{await call('closeIncident',Object.assign({id:r.ID_Incidencia},data));
-      toast('Incidencia cerrada. Preparando notificaciones.');
+      toast('Incidencia cerrada. Preparando informe oficial.');
       try{
         const refreshed=await call('listIncidentsPayload');
         const closed=(refreshed.rows||[]).find(x=>x.ID_Incidencia===r.ID_Incidencia);
         if(!closed||closed.Estado!=='Cerrada')throw new Error('No se pudo recuperar el informe final.');
         await uploadIncidentCloseReports(closed,recordHousingLabel(closed,housingMap[closed.ID_Vivienda]));
-        toast('Informes de cierre preparados para notificación.');
+        toast('Informe oficial de cierre preparado.');
       }catch(pdfError){
-        toast('Cierre guardado, pero falta preparar el PDF para email: '+(pdfError.message||pdfError),true);
+        toast('Cierre guardado, pero falta preparar el PDF oficial: '+(pdfError.message||pdfError),true);
       }
       invalidateClientParkingData();incidents()}catch(x){toast(x.message,true);busy(b,false)}};
       };
