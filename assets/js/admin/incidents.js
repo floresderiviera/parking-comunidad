@@ -389,7 +389,7 @@ async function generateIncidentPdf(row,housingLabel='',options={}){
   y+=1.5;
 
   const total=doc.getNumberOfPages();
-  const generated=new Date().toLocaleString('es-ES');
+  const generated=parkingMadridDateTime(new Date());
   for(let p=1;p<=total;p++){
     doc.setPage(p);doc.setDrawColor(...line);doc.line(left,pageH-12,pageW-right,pageH-12);
     doc.setFont('helvetica','normal');doc.setFontSize(6.7);doc.setTextColor(...muted);
@@ -461,7 +461,7 @@ async function incidentBulkPdfZip(selected,houseLabel,onProgress=()=>{}){
   return {blob:output,added,failed};
 }
 function saveIncidentBulkZip(blob){
-  const filename='Informes_Incidencias_'+new Date().toISOString().slice(0,10)+'.zip';
+  const filename='Informes_Incidencias_'+parkingMadridDateOnly(new Date())+'.zip';
   const objectUrl=URL.createObjectURL(blob);
   try{
     const anchor=document.createElement('a');
@@ -803,7 +803,7 @@ async function incidents(openId=''){
             const opt = document.createElement('option');
             opt.value = r.period_start;
             opt.dataset.periodEnd = r.period_end;
-            opt.textContent = `${r.period_start} → ${r.period_end} (${r.generated_at ? new Date(r.generated_at).toLocaleDateString('es-ES') : 'sin fecha'})`;
+            opt.textContent = `${r.period_start} → ${r.period_end} (${r.generated_at ? parkingMadridDateOnly(r.generated_at).split('-').reverse().join('/') : 'sin fecha'})`;
             select.appendChild(opt);
           }
         }
@@ -930,7 +930,11 @@ async function incidents(openId=''){
         }
       }catch(e){toast(e.message||'No se pudo descargar el informe.',true)}
     };
-    $('#incidents-export-xlsx').onclick=()=>downloadXlsx(`incidencias_${new Date().toISOString().slice(0,10)}.xlsx`,state.cache.incidentsFiltered||filtered(),null,'Incidencias').catch(err);$('#incidents-export-csv').onclick=()=>downloadCsv(`incidencias_${new Date().toISOString().slice(0,10)}.csv`,state.cache.incidentsFiltered||filtered());
+    const incidentExportRows=()=> (state.cache.incidentsFiltered||filtered()).map(row=>Object.fromEntries(Object.entries(row).map(([key,value])=>[
+      key,/^(FechaHora|FechaCierre|UltimoSeguimiento|FechaResolucion)$/.test(key)&&value?parkingMadridDateTime(value):value
+    ])));
+    $('#incidents-export-xlsx').onclick=()=>downloadXlsx(`incidencias_${parkingMadridDateOnly(new Date())}.xlsx`,incidentExportRows(),null,'Incidencias').catch(err);
+    $('#incidents-export-csv').onclick=()=>downloadCsv(`incidencias_${parkingMadridDateOnly(new Date())}.csv`,incidentExportRows());
     const clearForSummary=navPreset?.resetFilters===true;$('#incident-search').value=clearForSummary?'':(navPreset?.search||ui.q||'');$('#incident-state').value=clearForSummary?'':(navPreset?.status!==undefined?navPreset.status:(ui.status===undefined?'Abierta':ui.status));$('#incident-priority').value=clearForSummary?'':(ui.priority||'');$('#incident-type').value=clearForSummary?'':(ui.type||'');$('#incident-origin').value=clearForSummary?'':(ui.origin||'');$('#incident-period').value=clearForSummary?(navPreset.period||'30'):(ui.period||'');$('#incident-from').value=clearForSummary?'':(ui.from||'');$('#incident-to').value=clearForSummary?'':(ui.to||'');bindPeriodVisibility('incident');
     const reset=()=>{page=1;$('#incident-dossier').innerHTML='';render()};$('#incident-search').oninput=reset;['incident-state','incident-priority','incident-type','incident-origin','incident-period','incident-from','incident-to'].forEach(id=>$("#"+id).onchange=reset);
     $('#incident-view-dossiers').onclick=()=>{groupByHousing=false;groupByOwner=false;viewMode='dossiers';page=1;$('#incident-detail').innerHTML='';render()};$('#incident-view-housing').onclick=()=>{groupByHousing=true;groupByOwner=false;viewMode='dossiers';page=1;$('#incident-detail').innerHTML='';render()};$('#incident-view-owner').onclick=()=>{groupByHousing=false;groupByOwner=true;viewMode='dossiers';page=1;$('#incident-detail').innerHTML='';render()};$('#incident-view-list').onclick=()=>{viewMode='list';page=1;$('#incident-dossier').innerHTML='';render()};

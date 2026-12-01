@@ -260,8 +260,44 @@ function defaultViewForRole(role){return role==='ADMIN'?'dashboard':role==='CONT
 
 // 1.2.12 - utilidades UX compartidas + exportación Excel
 function actionMenuHtml(inner,label='Acciones'){return `<details class="action-menu"><summary>${esc(label)}</summary><div class="action-menu-panel" onclick="this.closest('details.action-menu').removeAttribute('open')">${inner}</div></details>`}
-function clientDateOnly(value){const m=String(value||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[1]}-${m[2]}-${m[3]}`:''}
-function periodMatches(value,period,from='',to=''){if(!period)return true;const d=clientDateOnly(value);if(!d)return false;const now=new Date(),today=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;const dateAgo=n=>{const x=new Date(now.getFullYear(),now.getMonth(),now.getDate()-n);return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`};if(period==='today')return d===today;if(period==='7')return d>=dateAgo(6)&&d<=today;if(period==='30')return d>=dateAgo(29)&&d<=today;if(period==='month'){const p=today.slice(0,7);return d.slice(0,7)===p}if(period==='prevmonth'){const x=new Date(now.getFullYear(),now.getMonth()-1,1),p=`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}`;return d.slice(0,7)===p}if(period==='custom')return (!from||d>=from)&&(!to||d<=to);return true}
+// Canonical display timezone for the community. UTC instants remain untouched in storage.
+const PARKING_TIME_ZONE='Europe/Madrid';
+function parkingMadridParts(value){
+  const instant=value instanceof Date?value:new Date(value);
+  if(!Number.isFinite(instant.getTime()))return null;
+  const items=new Intl.DateTimeFormat('en-GB',{
+    timeZone:PARKING_TIME_ZONE,year:'numeric',month:'2-digit',day:'2-digit',
+    hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+  }).formatToParts(instant);
+  return Object.fromEntries(items.filter(p=>p.type!=='literal').map(p=>[p.type,p.value]));
+}
+function parkingMadridDateOnly(value){
+  if(value===null||value===undefined||value==='')return '';
+  const text=String(value);
+  // Calendar dates are not timestamps and must not be shifted by timezone.
+  if(/^\d{4}-\d{2}-\d{2}$/.test(text))return text;
+  const parts=parkingMadridParts(value);
+  return parts?`${parts.year}-${parts.month}-${parts.day}`:'';
+}
+function parkingMadridDateTime(value){
+  const parts=parkingMadridParts(value);
+  return parts?`${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`:'';
+}
+function clientDateOnly(value){return parkingMadridDateOnly(value)}
+function periodMatches(value,period,from='',to=''){
+  if(!period)return true;
+  const day=clientDateOnly(value);
+  if(!day)return false;
+  const today=parkingMadridDateOnly(new Date());
+  const dateAgo=n=>{const [year,month,date]=today.split('-').map(Number);const d=new Date(Date.UTC(year,month-1,date-n));return d.toISOString().slice(0,10)};
+  if(period==='today')return day===today;
+  if(period==='7')return day>=dateAgo(6)&&day<=today;
+  if(period==='30')return day>=dateAgo(29)&&day<=today;
+  if(period==='month')return day.startsWith(today.slice(0,7));
+  if(period==='prevmonth')return day.startsWith(dateAgo(Number(today.slice(8))-1).slice(0,7));
+  if(period==='custom')return (!from||day>=from)&&(!to||day<=to);
+  return true;
+}
 function periodFilterFields(prefix){return `<div class="field"><label>Período</label><select id="${prefix}-period"><option value="">Todo</option><option value="today">Hoy</option><option value="7">7 días</option><option value="30">30 días</option><option value="month">Mes actual</option><option value="prevmonth">Mes anterior</option><option value="custom">Personalizado</option></select></div><div class="field period-custom hide" id="${prefix}-from-wrap"><label>Desde</label><input type="date" id="${prefix}-from"></div><div class="field period-custom hide" id="${prefix}-to-wrap"><label>Hasta</label><input type="date" id="${prefix}-to"></div>`}
 function bindPeriodVisibility(prefix){const p=$(`#${prefix}-period`),a=$(`#${prefix}-from-wrap`),b=$(`#${prefix}-to-wrap`);const refresh=()=>{const show=p&&p.value==='custom';a&&a.classList.toggle('hide',!show);b&&b.classList.toggle('hide',!show)};if(p)p.addEventListener('change',refresh);refresh()}
 

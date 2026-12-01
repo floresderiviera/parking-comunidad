@@ -1,6 +1,6 @@
 function requestTypeLabel(v){return v==='REACTIVACION_VEHICULO'?'Activación de vehículo':v==='RENOVACION_QR'?'Renovación de QR':v==='PERMANENCIA_PROLONGADA'?'Permanencia prolongada':v}
 const PAGE_SIZE=20;
-function shortDateTime(v){if(!v)return '—';const x=String(v);const d=x.slice(0,10),t=x.length>=16?x.slice(11,16):'';return `${dateEs(d)}${t?' '+t:''}`}
+function shortDateTime(v){if(!v)return '—';return parkingMadridDateTime(v)||'—'}
 function recordHousingLabel(r,h=null){if(h)return housingShort(h);if(r&&r.Bloque)return `Bloque ${r.Bloque}, ${r.Planta||''} ${r.Apartamento||''}`.replace(/\s+/g,' ').trim();return r?.ID_Vivienda||'—'}
 function requestSummaryForVehicle(id){const rows=(state.cache.adminRequests||[]).filter(r=>r.ID_Vehiculo===id&&['Abierta','Pendiente'].includes(r.Estado));if(!rows.length)return '<span class="request-chip none">—</span>';const labels=[...new Set(rows.map(r=>r.Tipo==='REACTIVACION_VEHICULO'?'Activación':r.Tipo==='RENOVACION_QR'?'Renovación QR':'Permanencia'))],first=rows[0];return `<button type="button" class="request-chip request-chip-btn" data-request-id="${esc(first.ID_Solicitud)}" title="Abrir solicitud">● ${rows.length} · ${esc(labels.join(' + '))}</button>`}
 function incidentSummaryForVehicle(id){const rows=(state.cache.adminIncidents||[]).filter(r=>r.ID_Vehiculo===id&&r.Estado!=='Cerrada');if(!rows.length)return '<span class="request-chip none">—</span>';const first=rows[0];return `<button type="button" class="request-chip request-chip-btn incident-chip-btn" data-incident-id="${esc(first.ID_Incidencia)}" title="Abrir incidencia">● ${rows.length} pendiente${rows.length===1?'':'s'}</button>`}
@@ -12,7 +12,7 @@ function pagerHtml(id,page,total){const pages=Math.max(1,Math.ceil(total/PAGE_SI
 
 async function temporaryPeriodsPanel(vehicle,backFn){
   try{
-    const rows=await call('listTemporaryPeriods',{ID_Vehiculo:vehicle.ID_Vehiculo}),today=new Date().toISOString().slice(0,10);
+    const rows=await call('listTemporaryPeriods',{ID_Vehiculo:vehicle.ID_Vehiculo}),today=parkingMadridDateOnly(new Date());
     const situation=p=>p.Estado==='Anulado'?'Anulado':today<p.Desde?'Próximo':today>p.Hasta?'Histórico':'Vigente';
     const groups=[['Vigente',rows.filter(p=>situation(p)==='Vigente')],['Próximos',rows.filter(p=>situation(p)==='Próximo')],['Históricos',rows.filter(p=>situation(p)==='Histórico')],['Anulados',rows.filter(p=>situation(p)==='Anulado')]];
     const renderGroup=([label,list])=>`<section class="card" style="margin-top:1rem"><div class="head"><h2>${label}</h2><span class="muted">${list.length}</span></div>${list.length?`<div class="tablebox"><table class="table"><thead><tr><th>Matrícula</th><th>Desde</th><th>Hasta</th><th>Observaciones</th><th>Acciones</th></tr></thead><tbody>${list.map(p=>{const i=rows.indexOf(p);return `<tr><td><b>${esc(p.MatriculaTemporal)}</b></td><td>${esc(dateEs(p.Desde))}</td><td>${esc(dateEs(p.Hasta))}</td><td>${esc(p.Observaciones||'—')}</td><td><div class="actions">${p.Estado!=='Anulado'&&vehicle.Estado==='Activo'?`<button class="secondary tmp-edit" data-i="${i}">Editar</button><button class="secondary tmp-extend" data-i="${i}">Prorrogar</button><button class="danger tmp-delete" data-i="${i}">Anular</button>`:''}</div></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">Sin períodos.</div>'}</section>`;
