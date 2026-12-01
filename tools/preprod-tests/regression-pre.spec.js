@@ -68,7 +68,10 @@ function monitorBrowser(page) {
       const request = response.request();
       const url = new URL(response.url());
       // Diagnostic only: omit query, fragment, credentials and response content.
-      const endpoint = `${request.method()} ${url.origin}${url.pathname}`;
+      const path = url.pathname.startsWith('/storage/v1/object/sign/')
+        ? '/storage/v1/object/sign/:bucket/:object'
+        : url.pathname;
+      const endpoint = `${request.method()} ${url.origin}${path}`;
       if (!reported429.has(endpoint)) {
         reported429.add(endpoint);
         console.log(`[PRE regression] HTTP 429 endpoint: ${endpoint}`);

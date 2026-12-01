@@ -9,6 +9,7 @@
     normalizePlate,
     joinedReferenceData,
     evidenceUrl,
+    evidenceUrls,
     registerEvidence,
     appBootstrap
   }) => {
@@ -20,6 +21,7 @@
       !normalizePlate ||
       !joinedReferenceData ||
       !evidenceUrl ||
+      !evidenceUrls ||
       !registerEvidence ||
       !appBootstrap
     ) {
@@ -272,11 +274,7 @@
       ...fileRows.map(storagePath)
     ].filter(Boolean);
 
-    const uniquePaths = [...new Set(paths)];
-    const urlPairs = await Promise.all(
-      uniquePaths.map(async (path) => [path, await evidenceUrl(path)])
-    );
-    const urls = new Map(urlPairs);
+    const urls = await evidenceUrls(paths);
     const incidentPhotos = new Map();
     const followupPhotos = new Map();
 
