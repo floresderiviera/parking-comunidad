@@ -917,14 +917,27 @@ async function incidents(openId=''){
       try{
         const result=await call('downloadWeeklyReport',{period_start:periodStart,period_end:periodEnd});
         if(result?.url){
-          const anchor=document.createElement('a');
-          anchor.href=result.url;
-          anchor.target='_blank';
-          anchor.rel='noopener noreferrer';
-          document.body.appendChild(anchor);
-          anchor.click();
-          anchor.remove();
-          toast('Descargando informe semanal...');
+          // The signed Storage URL has a generic object name (informe.xlsx for
+          // versions). Fetch it as a Blob to control the browser download name.
+          const response=await fetch(result.url,{cache:'no-store'});
+          if(!response.ok)throw new Error('No se pudo recuperar el Excel semanal.');
+          const blob=await response.blob();
+          if(!blob.size)throw new Error('El Excel semanal está vacío.');
+          const [y,m,d]=periodEnd.split('-').map(Number);
+          const inclusiveEnd=new Date(Date.UTC(y,m-1,d-1)).toISOString().slice(0,10);
+          const filename=`Informe_Incidencias_${periodStart}_al_${inclusiveEnd}.xlsx`;
+          const objectUrl=URL.createObjectURL(blob);
+          try{
+            const anchor=document.createElement('a');
+            anchor.href=objectUrl;
+            anchor.download=filename;
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+          }finally{
+            setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);
+          }
+          toast('Excel semanal descargado.');
         }else{
           toast('No se encontró el informe para el periodo seleccionado.',true);
         }
