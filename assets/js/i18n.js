@@ -400,6 +400,8 @@ const PARKING_UI_EN_EXACT={
   "Informe oficial de cierre preparado.": "Official closure report prepared.",
   "Descargar PDF final": "Download final PDF",
   "Descargar ZIP (0)": "Download ZIP (0)",
+  "Seleccionar todos los filtrados": "Select all filtered incidents",
+  "Limpiar selección": "Clear selection",
   "Seleccionar incidencias de esta página": "Select incidents on this page",
   "Seleccionar": "Select",
   "Puedes descargar un máximo de 20 informes por ZIP.": "You can download up to 20 reports per ZIP.",
@@ -1161,6 +1163,7 @@ Object.assign(PARKING_UI_EN_EXACT,{
 function uiTranslateDynamic(text){
   let value=String(text??'').replace(/＋/g,'+');
   value=value.replace(/^Descargar ZIP \((\d+)\)$/, 'Download ZIP ($1)');
+  value=value.replace(/^Seleccionar incidencia (.+)$/, 'Select incident $1');
   value=value.replace(/^Preparando (\d+)\/(\d+)…$/, 'Preparing $1/$2…');
   value=value.replace(/^¿Descargar (\d+) informes seleccionados en un ZIP\?$/, 'Download $1 selected reports in a ZIP?');
   value=value.replace(/^ZIP preparado: (\d+) informes; (\d+) no disponibles\.$/, 'ZIP ready: $1 reports; $2 unavailable.');
