@@ -575,6 +575,26 @@ async function authenticatedAdmin(req:Request, communityId:string) {
   if(membership.state!=='Activo'||!(membership.roles||[]).includes('ADMIN'))throw new Error('ADMIN required');
   return id;
 }
+// Official document authorization always evaluates the current session and property.
+async function authenticatedOfficialPdfReader(req:Request, incident:RecordRow) {
+  const token=(req.headers.get('authorization')||'').replace(/^Bearer\s+/i,'');
+  if(!token)throw new Error('Missing authorization');
+  const auth=await service.auth.getUser(token);
+  if(auth.error||!auth.data.user)throw new Error('Invalid session');
+  const id=auth.data.user.id;
+  const profile=assertData<RecordRow>(await service.from('profiles').select('is_root,state').eq('user_id',id).single(),'profile');
+  if(profile.state!=='Activo')throw new Error('Inactive profile');
+  if(profile.is_root)return id;
+  const membership=assertData<RecordRow>(await service.from('community_members').select('roles,state').eq('community_id',incident.community_id).eq('user_id',id).single(),'membership');
+  if(membership.state!=='Activo')throw new Error('Inactive membership');
+  const roles=Array.isArray(membership.roles)?membership.roles:[];
+  if(roles.includes('ADMIN'))return id;
+  if(!roles.includes('PROPIETARIO'))throw new Error('Not authorized to read official incident PDF');
+  if(!incident.dwelling_id)throw new Error('Incident has no attributable dwelling');
+  const dwelling=assertData<RecordRow[]>(await service.from('dwellings').select('id').eq('id',incident.dwelling_id).eq('community_id',incident.community_id).eq('responsible_user_id',id).limit(1),'authorized dwelling');
+  if(!dwelling.length)throw new Error('Incident dwelling is not assigned to owner');
+  return id;
+}
 Deno.serve(async (req:Request)=>{
   const origin=req.headers.get('origin');
   if(req.method==='OPTIONS')return optionsResponse(origin);
@@ -604,8 +624,8 @@ Deno.serve(async (req:Request)=>{
       const incidentId=String(body.incident_id||'');
       if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(incidentId))throw new Error('Invalid incident id');
       const incident=assertData<RecordRow>(await service.from('incidents')
-        .select('id,community_id,state').eq('id',incidentId).single(),'incident');
-      await authenticatedAdmin(req,incident.community_id);
+        .select('id,community_id,dwelling_id,state').eq('id',incidentId).single(),'incident');
+      await authenticatedOfficialPdfReader(req,incident);
       if(incident.state!=='Cerrada')throw new Error('Official PDF requires a closed case');
       const expected=incident.community_id+'/incidents/'+incident.id+'/informe-oficial.pdf';
       if(!await privateObjectExists(expected)){

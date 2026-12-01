@@ -360,7 +360,7 @@ export function createRouter({
         // parking_official_pdf_single_button_v1: issue a short-lived signed URL via server-side authorization.
         case 'downloadIncidentPdf': {
           const boot=await appBootstrap();
-          if(!boot.user.IsRoot&&!boot.roles.includes('ADMIN'))throw new Error('ADMIN requerido.');
+          if(!boot.user.IsRoot&&!boot.roles.some(role=>['ADMIN','PROPIETARIO'].includes(role)))throw new Error('No autorizado para descargar el PDF oficial.');
           const response=await sb.functions.invoke('parking-notifications',{
             body:{action:'download-official-pdf',incident_id:payload.id}
           });
