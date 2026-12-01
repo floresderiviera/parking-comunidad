@@ -389,7 +389,7 @@ async function generateIncidentPdf(row,housingLabel='',options={}){
   y+=1.5;
 
   const total=doc.getNumberOfPages();
-  const generated=new Date().toLocaleString('es-ES');
+  const generated=parkingMadridDateTime(new Date());
   for(let p=1;p<=total;p++){
     doc.setPage(p);doc.setDrawColor(...line);doc.line(left,pageH-12,pageW-right,pageH-12);
     doc.setFont('helvetica','normal');doc.setFontSize(6.7);doc.setTextColor(...muted);
@@ -461,7 +461,7 @@ async function incidentBulkPdfZip(selected,houseLabel,onProgress=()=>{}){
   return {blob:output,added,failed};
 }
 function saveIncidentBulkZip(blob){
-  const filename='Informes_Incidencias_'+new Date().toISOString().slice(0,10)+'.zip';
+  const filename='Informes_Incidencias_'+parkingMadridDateOnly(new Date())+'.zip';
   const objectUrl=URL.createObjectURL(blob);
   try{
     const anchor=document.createElement('a');
@@ -803,7 +803,7 @@ async function incidents(openId=''){
             const opt = document.createElement('option');
             opt.value = r.period_start;
             opt.dataset.periodEnd = r.period_end;
-            opt.textContent = `${r.period_start} → ${r.period_end} (${r.generated_at ? new Date(r.generated_at).toLocaleDateString('es-ES') : 'sin fecha'})`;
+            opt.textContent = `${r.period_start} → ${r.period_end} (${r.generated_at ? parkingMadridDateOnly(r.generated_at).split('-').reverse().join('/') : 'sin fecha'})`;
             select.appendChild(opt);
           }
         }

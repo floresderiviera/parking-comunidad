@@ -2183,8 +2183,44 @@ function defaultViewForRole(role){return role==='ADMIN'?'dashboard':role==='CONT
 
 // 1.2.12 - utilidades UX compartidas + exportación Excel
 function actionMenuHtml(inner,label='Acciones'){return `<details class="action-menu"><summary>${esc(label)}</summary><div class="action-menu-panel" onclick="this.closest('details.action-menu').removeAttribute('open')">${inner}</div></details>`}
-function clientDateOnly(value){const m=String(value||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[1]}-${m[2]}-${m[3]}`:''}
-function periodMatches(value,period,from='',to=''){if(!period)return true;const d=clientDateOnly(value);if(!d)return false;const now=new Date(),today=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;const dateAgo=n=>{const x=new Date(now.getFullYear(),now.getMonth(),now.getDate()-n);return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`};if(period==='today')return d===today;if(period==='7')return d>=dateAgo(6)&&d<=today;if(period==='30')return d>=dateAgo(29)&&d<=today;if(period==='month'){const p=today.slice(0,7);return d.slice(0,7)===p}if(period==='prevmonth'){const x=new Date(now.getFullYear(),now.getMonth()-1,1),p=`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}`;return d.slice(0,7)===p}if(period==='custom')return (!from||d>=from)&&(!to||d<=to);return true}
+// Canonical display timezone for the community. UTC instants remain untouched in storage.
+const PARKING_TIME_ZONE='Europe/Madrid';
+function parkingMadridParts(value){
+  const instant=value instanceof Date?value:new Date(value);
+  if(!Number.isFinite(instant.getTime()))return null;
+  const items=new Intl.DateTimeFormat('en-GB',{
+    timeZone:PARKING_TIME_ZONE,year:'numeric',month:'2-digit',day:'2-digit',
+    hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+  }).formatToParts(instant);
+  return Object.fromEntries(items.filter(p=>p.type!=='literal').map(p=>[p.type,p.value]));
+}
+function parkingMadridDateOnly(value){
+  if(value===null||value===undefined||value==='')return '';
+  const text=String(value);
+  // Calendar dates are not timestamps and must not be shifted by timezone.
+  if(/^\d{4}-\d{2}-\d{2}$/.test(text))return text;
+  const parts=parkingMadridParts(value);
+  return parts?`${parts.year}-${parts.month}-${parts.day}`:'';
+}
+function parkingMadridDateTime(value){
+  const parts=parkingMadridParts(value);
+  return parts?`${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`:'';
+}
+function clientDateOnly(value){return parkingMadridDateOnly(value)}
+function periodMatches(value,period,from='',to=''){
+  if(!period)return true;
+  const day=clientDateOnly(value);
+  if(!day)return false;
+  const today=parkingMadridDateOnly(new Date());
+  const dateAgo=n=>{const [year,month,date]=today.split('-').map(Number);const d=new Date(Date.UTC(year,month-1,date-n));return d.toISOString().slice(0,10)};
+  if(period==='today')return day===today;
+  if(period==='7')return day>=dateAgo(6)&&day<=today;
+  if(period==='30')return day>=dateAgo(29)&&day<=today;
+  if(period==='month')return day.startsWith(today.slice(0,7));
+  if(period==='prevmonth')return day.startsWith(dateAgo(Number(today.slice(8))-1).slice(0,7));
+  if(period==='custom')return (!from||day>=from)&&(!to||day<=to);
+  return true;
+}
 function periodFilterFields(prefix){return `<div class="field"><label>Período</label><select id="${prefix}-period"><option value="">Todo</option><option value="today">Hoy</option><option value="7">7 días</option><option value="30">30 días</option><option value="month">Mes actual</option><option value="prevmonth">Mes anterior</option><option value="custom">Personalizado</option></select></div><div class="field period-custom hide" id="${prefix}-from-wrap"><label>Desde</label><input type="date" id="${prefix}-from"></div><div class="field period-custom hide" id="${prefix}-to-wrap"><label>Hasta</label><input type="date" id="${prefix}-to"></div>`}
 function bindPeriodVisibility(prefix){const p=$(`#${prefix}-period`),a=$(`#${prefix}-from-wrap`),b=$(`#${prefix}-to-wrap`);const refresh=()=>{const show=p&&p.value==='custom';a&&a.classList.toggle('hide',!show);b&&b.classList.toggle('hide',!show)};if(p)p.addEventListener('change',refresh);refresh()}
 
@@ -2386,7 +2422,7 @@ function parkingComplianceScore(rows,currentId,options={}){
 }
 function requestTypeLabel(v){return v==='REACTIVACION_VEHICULO'?'Activación de vehículo':v==='RENOVACION_QR'?'Renovación de QR':v==='PERMANENCIA_PROLONGADA'?'Permanencia prolongada':v}
 const PAGE_SIZE=20;
-function shortDateTime(v){if(!v)return '—';const x=String(v);const d=x.slice(0,10),t=x.length>=16?x.slice(11,16):'';return `${dateEs(d)}${t?' '+t:''}`}
+function shortDateTime(v){if(!v)return '—';return parkingMadridDateTime(v)||'—'}
 function recordHousingLabel(r,h=null){if(h)return housingShort(h);if(r&&r.Bloque)return `Bloque ${r.Bloque}, ${r.Planta||''} ${r.Apartamento||''}`.replace(/\s+/g,' ').trim();return r?.ID_Vivienda||'—'}
 function requestSummaryForVehicle(id){const rows=(state.cache.adminRequests||[]).filter(r=>r.ID_Vehiculo===id&&['Abierta','Pendiente'].includes(r.Estado));if(!rows.length)return '<span class="request-chip none">—</span>';const labels=[...new Set(rows.map(r=>r.Tipo==='REACTIVACION_VEHICULO'?'Activación':r.Tipo==='RENOVACION_QR'?'Renovación QR':'Permanencia'))],first=rows[0];return `<button type="button" class="request-chip request-chip-btn" data-request-id="${esc(first.ID_Solicitud)}" title="Abrir solicitud">● ${rows.length} · ${esc(labels.join(' + '))}</button>`}
 function incidentSummaryForVehicle(id){const rows=(state.cache.adminIncidents||[]).filter(r=>r.ID_Vehiculo===id&&r.Estado!=='Cerrada');if(!rows.length)return '<span class="request-chip none">—</span>';const first=rows[0];return `<button type="button" class="request-chip request-chip-btn incident-chip-btn" data-incident-id="${esc(first.ID_Incidencia)}" title="Abrir incidencia">● ${rows.length} pendiente${rows.length===1?'':'s'}</button>`}
@@ -2398,7 +2434,7 @@ function pagerHtml(id,page,total){const pages=Math.max(1,Math.ceil(total/PAGE_SI
 
 async function temporaryPeriodsPanel(vehicle,backFn){
   try{
-    const rows=await call('listTemporaryPeriods',{ID_Vehiculo:vehicle.ID_Vehiculo}),today=new Date().toISOString().slice(0,10);
+    const rows=await call('listTemporaryPeriods',{ID_Vehiculo:vehicle.ID_Vehiculo}),today=parkingMadridDateOnly(new Date());
     const situation=p=>p.Estado==='Anulado'?'Anulado':today<p.Desde?'Próximo':today>p.Hasta?'Histórico':'Vigente';
     const groups=[['Vigente',rows.filter(p=>situation(p)==='Vigente')],['Próximos',rows.filter(p=>situation(p)==='Próximo')],['Históricos',rows.filter(p=>situation(p)==='Histórico')],['Anulados',rows.filter(p=>situation(p)==='Anulado')]];
     const renderGroup=([label,list])=>`<section class="card" style="margin-top:1rem"><div class="head"><h2>${label}</h2><span class="muted">${list.length}</span></div>${list.length?`<div class="tablebox"><table class="table"><thead><tr><th>Matrícula</th><th>Desde</th><th>Hasta</th><th>Observaciones</th><th>Acciones</th></tr></thead><tbody>${list.map(p=>{const i=rows.indexOf(p);return `<tr><td><b>${esc(p.MatriculaTemporal)}</b></td><td>${esc(dateEs(p.Desde))}</td><td>${esc(dateEs(p.Hasta))}</td><td>${esc(p.Observaciones||'—')}</td><td><div class="actions">${p.Estado!=='Anulado'&&vehicle.Estado==='Activo'?`<button class="secondary tmp-edit" data-i="${i}">Editar</button><button class="secondary tmp-extend" data-i="${i}">Prorrogar</button><button class="danger tmp-delete" data-i="${i}">Anular</button>`:''}</div></td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">Sin períodos.</div>'}</section>`;
@@ -5149,7 +5185,7 @@ async function generateIncidentPdf(row,housingLabel='',options={}){
   y+=1.5;
 
   const total=doc.getNumberOfPages();
-  const generated=new Date().toLocaleString('es-ES');
+  const generated=parkingMadridDateTime(new Date());
   for(let p=1;p<=total;p++){
     doc.setPage(p);doc.setDrawColor(...line);doc.line(left,pageH-12,pageW-right,pageH-12);
     doc.setFont('helvetica','normal');doc.setFontSize(6.7);doc.setTextColor(...muted);
@@ -5221,7 +5257,7 @@ async function incidentBulkPdfZip(selected,houseLabel,onProgress=()=>{}){
   return {blob:output,added,failed};
 }
 function saveIncidentBulkZip(blob){
-  const filename='Informes_Incidencias_'+new Date().toISOString().slice(0,10)+'.zip';
+  const filename='Informes_Incidencias_'+parkingMadridDateOnly(new Date())+'.zip';
   const objectUrl=URL.createObjectURL(blob);
   try{
     const anchor=document.createElement('a');
@@ -5563,7 +5599,7 @@ async function incidents(openId=''){
             const opt = document.createElement('option');
             opt.value = r.period_start;
             opt.dataset.periodEnd = r.period_end;
-            opt.textContent = `${r.period_start} → ${r.period_end} (${r.generated_at ? new Date(r.generated_at).toLocaleDateString('es-ES') : 'sin fecha'})`;
+            opt.textContent = `${r.period_start} → ${r.period_end} (${r.generated_at ? parkingMadridDateOnly(r.generated_at).split('-').reverse().join('/') : 'sin fecha'})`;
             select.appendChild(opt);
           }
         }
@@ -5803,14 +5839,20 @@ function incidentForm(prefill=state.scanResult){
 function fileData(file){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file)})}
 async function optimizedImageData(file){try{const bitmap=await createImageBitmap(file),scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);if(bitmap.close)bitmap.close();return canvas.toDataURL('image/jpeg',.82)}catch(e){return fileData(file)}}
 function auditValue(value,name){if(value===null||value===undefined||value==='')return '—';return name?`<b>${esc(name)}</b><span class="subtle">${esc(value)}</span>`:esc(value)}
-function auditDateOnly(v){return String(v||'').slice(0,10)}
+function auditDateOnly(v){return parkingMadridDateOnly(v)}
 function auditPresetRange(preset){
-  const now=new Date(),local=d=>{const x=new Date(d.getTime()-d.getTimezoneOffset()*60000);return x.toISOString().slice(0,10)},today=local(now);
+  const today=parkingMadridDateOnly(new Date());
+  const [year,month,day]=today.split('-').map(Number);
+  const fromDaysAgo=n=>new Date(Date.UTC(year,month-1,day-n)).toISOString().slice(0,10);
   if(preset==='today')return [today,today];
-  if(preset==='7'){const d=new Date(now);d.setDate(d.getDate()-6);return [local(d),today]}
-  if(preset==='30'){const d=new Date(now);d.setDate(d.getDate()-29);return [local(d),today]}
-  if(preset==='month'){return [local(new Date(now.getFullYear(),now.getMonth(),1)),today]}
-  if(preset==='prevmonth'){const a=new Date(now.getFullYear(),now.getMonth()-1,1),b=new Date(now.getFullYear(),now.getMonth(),0);return [local(a),local(b)]}
+  if(preset==='7')return [fromDaysAgo(6),today];
+  if(preset==='30')return [fromDaysAgo(29),today];
+  if(preset==='month')return [today.slice(0,7)+'-01',today];
+  if(preset==='prevmonth'){
+    const first=new Date(Date.UTC(year,month-2,1));
+    const last=new Date(Date.UTC(year,month-1,0));
+    return [first.toISOString().slice(0,10),last.toISOString().slice(0,10)];
+  }
   return ['',''];
 }
 async function audit(){
@@ -5861,7 +5903,7 @@ async function audit(){
     let auditSortDir='desc',auditPage=1,auditPageSize=25;const render=()=>{const filtered=[...filteredRows()].sort((a,b)=>{const av=new Date(a.FechaHora||0).getTime(),bv=new Date(b.FechaHora||0).getTime();return auditSortDir==='asc'?av-bv:bv-av});const totalPages=Math.max(1,Math.ceil(filtered.length/auditPageSize));if(auditPage>totalPages)auditPage=totalPages;if(auditPage<1)auditPage=1;const start=(auditPage-1)*auditPageSize,pageRows=filtered.slice(start,start+auditPageSize);$('#audit-count').textContent=`Mostrando ${filtered.length} de ${rows.length}`;$('#audit-body').innerHTML=pageRows.map(r=>`<tr><td data-label="Fecha">${esc(shortDateTime(r.FechaHora))}</td><td data-label="Usuario"><b>${esc(r.UsuarioNombre||r.Usuario)}</b>${r.UsuarioNombre&&r.Usuario?`<span class="subtle">${esc(r.Usuario)}</span>`:''}</td><td data-label="Acción">${esc(r.Accion)}</td><td data-label="Entidad">${esc(r.Entidad)} · ${esc(r.ID_Entidad)}</td><td data-label="Campo">${esc(r.Campo)}</td><td data-label="Antes">${auditValue(r.ValorAnterior,r.ValorAnteriorNombre)}</td><td data-label="Después">${auditValue(r.ValorNuevo,r.ValorNuevoNombre)}</td></tr>`).join('');$('#audit-empty').classList.toggle('hide',!!filtered.length);const info=$('#audit-page-info'),prev=$('#audit-prev'),next=$('#audit-next');if(info)info.textContent=filtered.length?`Página ${auditPage} de ${totalPages} · ${start+1}-${Math.min(start+auditPageSize,filtered.length)} de ${filtered.length}`:'0 registros';if(prev)prev.disabled=auditPage<=1;if(next)next.disabled=auditPage>=totalPages};
     const sortDate=$('#audit-sort-date');if(sortDate){sortDate.onclick=()=>{auditSortDir=auditSortDir==='desc'?'asc':'desc';sortDate.dataset.dir=auditSortDir;auditPage=1;render()}};period.onchange=()=>{auditPage=1;applyPreset()};from.onchange=()=>{period.value='custom';auditPage=1;render()};to.onchange=()=>{period.value='custom';auditPage=1;render()};['#audit-search','#audit-user','#audit-entity','#audit-action'].forEach(id=>{const el=$(id);el[el.tagName==='INPUT'?'oninput':'onchange']=()=>{auditPage=1;render()}});const pageSize=$('#audit-page-size');if(pageSize)pageSize.onchange=()=>{auditPageSize=Number(pageSize.value)||25;auditPage=1;render()};const prev=$('#audit-prev'),next=$('#audit-next');if(prev)prev.onclick=()=>{if(auditPage>1){auditPage--;render()}};if(next)next.onclick=()=>{auditPage++;render()};
     $('#audit-clear').onclick=()=>{$('#audit-search').value='';$('#audit-user').value='';$('#audit-entity').value='';$('#audit-action').value='';period.value='30';auditPage=1;applyPreset()};
-    $('#audit-export-xlsx').onclick=()=>{const filtered=filteredRows();if(!filtered.length){toast('No hay registros para exportar.',true);return}const suffix=[from.value||'inicio',to.value||'hoy'].join('_'),cols=['FechaHora','UsuarioNombre','Usuario','Accion','Entidad','ID_Entidad','Campo','ValorAnterior','ValorNuevo','Observaciones'];downloadXlsx(`auditoria_${suffix}.xlsx`,filtered,cols,'Auditoria').catch(err)};$('#audit-export-csv').onclick=()=>{const filtered=filteredRows();if(!filtered.length){toast('No hay registros para exportar.',true);return}const suffix=[from.value||'inicio',to.value||'hoy'].join('_');downloadCsv(`auditoria_${suffix}.csv`,filtered,['FechaHora','UsuarioNombre','Usuario','Accion','Entidad','ID_Entidad','Campo','ValorAnterior','ValorNuevo','Observaciones'])};
+    $('#audit-export-xlsx').onclick=()=>{const filtered=filteredRows();if(!filtered.length){toast('No hay registros para exportar.',true);return}const suffix=[from.value||'inicio',to.value||'hoy'].join('_'),cols=['FechaHora','UsuarioNombre','Usuario','Accion','Entidad','ID_Entidad','Campo','ValorAnterior','ValorNuevo','Observaciones'];downloadXlsx(`auditoria_${suffix}.xlsx`,filtered.map(r=>({...r,FechaHora:shortDateTime(r.FechaHora)})),cols,'Auditoria').catch(err)};$('#audit-export-csv').onclick=()=>{const filtered=filteredRows();if(!filtered.length){toast('No hay registros para exportar.',true);return}const suffix=[from.value||'inicio',to.value||'hoy'].join('_');downloadCsv(`auditoria_${suffix}.csv`,filtered.map(r=>({...r,FechaHora:shortDateTime(r.FechaHora)})),['FechaHora','UsuarioNombre','Usuario','Accion','Entidad','ID_Entidad','Campo','ValorAnterior','ValorNuevo','Observaciones'])};
     applyPreset();
   }catch(e){err(e)}
 }
