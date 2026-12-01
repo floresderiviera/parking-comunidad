@@ -414,11 +414,8 @@ async function uploadIncidentCloseReports(row,housingLabel){
   await call('uploadIncidentPdf',{id:row.ID_Incidencia,audience:'ADMIN',pdfBase64:await to64(pdf)});
 }
 
-const INCIDENT_BULK_PDF_LIMIT=20;
-const INCIDENT_BULK_ZIP_MAX_BYTES=100*1024*1024;
 async function incidentBulkPdfZip(selected,houseLabel,onProgress=()=>{}){
   if(!Array.isArray(selected)||!selected.length)throw new Error('Selecciona al menos una incidencia.');
-  if(selected.length>INCIDENT_BULK_PDF_LIMIT)throw new Error('Puedes descargar un máximo de 20 informes por ZIP.');
   const lib=await loadExternal('jszip',[
     'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',
     'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
@@ -426,7 +423,6 @@ async function incidentBulkPdfZip(selected,houseLabel,onProgress=()=>{}){
   const zip=new lib();
   const failed=[];
   const names=new Set();
-  let totalBytes=0;
   let added=0;
   for(let i=0;i<selected.length;i++){
     const row=selected[i];
@@ -445,8 +441,6 @@ async function incidentBulkPdfZip(selected,houseLabel,onProgress=()=>{}){
         pdf=await generateIncidentPdf(row,houseLabel(row),{asBlob:true});
       }
       if(!pdf||!pdf.size)throw new Error('PDF vacío');
-      if(totalBytes+pdf.size>INCIDENT_BULK_ZIP_MAX_BYTES)throw new Error('Límite de 100 MB alcanzado');
-      totalBytes+=pdf.size;
       const base=incidentPdfFilename(row);
       let name=base;
       for(let suffix=2;names.has(name);suffix++)name=base.replace(/\.pdf$/i,'_'+suffix+'.pdf');
@@ -772,7 +766,6 @@ async function incidents(openId=''){
     const selectAllFiltered=$('#incident-bulk-select-filtered');
     if(selectAllFiltered)selectAllFiltered.onclick=()=>{
       const available=filtered();
-      if(available.length>INCIDENT_BULK_PDF_LIMIT){toast('Puedes descargar un máximo de 20 informes por ZIP.',true);return}
       available.forEach(row=>bulkSelection.add(String(row.ID_Incidencia)));
       render();
     };
@@ -782,7 +775,6 @@ async function incidents(openId=''){
       const eligible=new Set(filtered().map(r=>String(r.ID_Incidencia)));
       const selection=bulkSelectedRows().filter(r=>eligible.has(String(r.ID_Incidencia)));
       if(!selection.length)return;
-      if(selection.length>INCIDENT_BULK_PDF_LIMIT){toast('Puedes descargar un máximo de 20 informes por ZIP.',true);return}
       if(!confirm(`¿Descargar ${selection.length} informes seleccionados en un ZIP?`))return;
       bulkButton.disabled=true;
       try{

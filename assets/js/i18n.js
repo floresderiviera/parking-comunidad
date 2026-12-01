@@ -404,7 +404,6 @@ const PARKING_UI_EN_EXACT={
   "Limpiar selección": "Clear selection",
   "Seleccionar incidencias de esta página": "Select incidents on this page",
   "Seleccionar": "Select",
-  "Puedes descargar un máximo de 20 informes por ZIP.": "You can download up to 20 reports per ZIP.",
   "Selecciona al menos una incidencia.": "Select at least one incident.",
   "No se pudo preparar ningún informe del lote.": "No reports could be prepared for this batch.",
   "No se pudo descargar el ZIP.": "Could not download the ZIP.",
