@@ -37,8 +37,10 @@ const version='98765432-1234-4123-8123-123456789abc';
 const period='2026-11-16';
 function gmailHarness(){
   const calls=[];
+  const guard=extract('const OPERATIONAL_EMAILS_DISABLED', 'const GMAIL_CLIENT_ID');
+  assert.match(guard,/const OPERATIONAL_EMAILS_DISABLED\s*=\s*true\s*;/,'La política de bloqueo operativo debe permanecer activa');
   const block=extract('function gmailMimeHeader(', 'function safeText(');
-  const f=executeTs(block,{
+  const f=executeTs(guard+'\n'+block,{
     Buffer,TextEncoder,Uint8Array,crypto:{randomUUID:()=>version},
     GMAIL_SENDER_EMAIL:'parkinggestioncomunidad@gmail.com',
     GMAIL_SEND_URL:'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
@@ -71,15 +73,13 @@ test('Gmail rejects CRLF injection in subject and invalid recipients/attachments
   assert.throws(()=>f.gmailRawMessage('a@example.org,evil@example.org','Hi','x',[],uuid),/Invalid destination/);
   assert.throws(()=>f.gmailRawMessage('a@example.org','Hi','x',[{filename:'../secret.pdf',content:'aGVsbG8='}],uuid),/Invalid attachment/);
 });
-test('Gmail send uses JSON raw and only fake fetch',async()=>{
+test('Gmail operational send is blocked before any network request',async()=>{
   const {f,calls}=gmailHarness();
-  const res=await f.sendViaGmailApi('prueba@example.org','Asunto','Texto',[],uuid);
-  assert.equal(res,'fake-message-id');
-  assert.equal(calls.length,1);
-  assert.equal(calls[0].url,'https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
-  assert.equal(calls[0].options.headers['content-type'],'application/json');
-  assert.match(calls[0].options.headers.authorization,/^Bearer FAKE_/);
-  assert.match(JSON.parse(calls[0].options.body).raw,/^[A-Za-z0-9_-]+$/);
+  await assert.rejects(
+    f.sendViaGmailApi('prueba@example.org','Asunto','Texto',[],uuid),
+    /Operational email disabled \(MANUAL_ONLY\)/
+  );
+  assert.equal(calls.length,0,'El bloqueo debe impedir cualquier petición a Gmail');
 });
 
 test('Report paths isolate community, week and immutable version',()=>{
