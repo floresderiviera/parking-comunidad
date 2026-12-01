@@ -14,7 +14,7 @@ assert.equal(fmt(ctx.excel('2026-12-31T23:30:00Z')),'2027-01-01T00:30:00');
 assert.equal(fmt(ctx.excel('2026-03-29T01:30:00Z')),'2026-03-29T03:30:00');
 assert.equal(fmt(ctx.excel('2026-10-25T01:30:00Z')),'2026-10-25T02:30:00');
 assert.equal(ctx.days('2026-03-28T22:30:00Z','2026-03-29T22:00:00Z'),2);
-assert.equal(ctx.days('2026-10-24T21:30:00Z','2026-10-25T22:00:00Z'),2);
+assert.equal(ctx.days('2026-10-24T21:30:00Z','2026-10-25T23:00:00Z'),2);
 assert.match(src,/allRows\('incident_followups','incident_id,occurred_at',community.id\)/);
 assert.match(src,/lastFollowupBeforeCutoff\.get\(r.id\)/);
 assert.match(src,/item\.occurred_at>=to\)continue/);
