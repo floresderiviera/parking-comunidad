@@ -49,6 +49,7 @@ const NAV = {
 
 function monitorBrowser(page) {
   const errors = [];
+  const reported429 = new Set();
 
   page.on('pageerror', error => {
     errors.push(
@@ -63,6 +64,16 @@ function monitorBrowser(page) {
   });
 
   page.on('response', response => {
+    if (response.status() === 429) {
+      const request = response.request();
+      const url = new URL(response.url());
+      // Diagnostic only: omit query, fragment, credentials and response content.
+      const endpoint = `${request.method()} ${url.origin}${url.pathname}`;
+      if (!reported429.has(endpoint)) {
+        reported429.add(endpoint);
+        console.log(`[PRE regression] HTTP 429 endpoint: ${endpoint}`);
+      }
+    }
     if (response.status() === 401) {
       errors.push(
         `http 401: ${response.request().method()} ${response.url()}`
