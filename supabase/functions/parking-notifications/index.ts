@@ -756,7 +756,7 @@ Deno.serve(async (req:Request)=>{
         status:200,
         headers:{
           ...corsHeaders(origin),
-          'content-type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'content-type':'application/octet-stream',
           'content-disposition':'attachment; filename="'+filename+'"',
           'cache-control':'no-store',
           'x-content-type-options':'nosniff'
