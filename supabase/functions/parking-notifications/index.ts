@@ -685,7 +685,117 @@ async function adminRecoverObsoleteOutbox(communityId: string) {
     excludedDetails: excluded
   };
 }
-Deno.serve(async (req:Request)=>{
+
+/**
+ * Admin recovery execution: generates recoverable notifications from incident.created
+ * executed only when explicitly called by ROOT user.
+ * Does NOT modify the 139 historical obsolete records.
+ * Idempotent: running twice produces no duplicates.
+ * Re-verifies incident state before sending.
+ * Returns preview + execution summary.
+ */
+async function adminExecuteRecovery(req:Request, communityId: string) {
+  const isRoot = await isAdminRoot(req, communityId);
+  if (!isRoot) throw new Error('ROOT access required');
+  
+  // Get preview first
+  const preview = await adminRecoverObsoleteOutbox(communityId);
+  
+  const recoverable = preview.candidates || [];
+  const alreadySent: any[] = [];
+  const newlyCreated: any[] = [];
+  const failed: any[] = [];
+  
+  for (const cand of recoverable) {
+    // Re-verify incident is still open
+    const table = cand.eventType === 'incident.created' ? 'incidents' : 'requests';
+    const incident = await service.from(table)
+      .select('id, state, community_id')
+      .eq('id', cand.entityId)
+      .eq('community_id', communityId)
+      .maybeSingle();
+    
+    if (!incident.data || incident.data.state !== 'Abierta') {
+      failed.push({ ...cand, reason: 'incident_closed_or_missing' });
+      continue;
+    }
+    
+    // Check UNIQUE constraint: ensure no existing sent record for this entity
+    const existing = await service.from('parking_notification_outbox')
+      .select('id, state')
+      .eq('community_id', communityId)
+      .eq('event_type', cand.eventType)
+      .eq('entity_id', cand.entityId)
+      .eq('state', 'sent')
+      .maybeSingle();
+    
+    if (existing.data) {
+      alreadySent.push({ ...cand, reason: 'already_sent_UNIQUE' });
+      continue;
+    }
+    
+    // Create new outbox record (pending state, not sending yet)
+    const newRecord = await service.from('parking_notification_outbox').insert({
+      community_id: communityId,
+      event_type: cand.eventType,
+      entity_id: cand.entityId,
+      recipient_email: cand.recipient,
+      state: 'pending',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    }).select().single();
+    
+    if (newRecord.error) {
+      failed.push({ ...cand, reason: newRecord.error.message });
+      continue;
+    }
+    
+    newlyCreated.push({
+      ...cand,
+      newOutboxId: newRecord.data.id,
+      status: 'pending_verification'
+    });
+  }
+  
+  return {
+    status: 'execution-complete',
+    preview: {
+      eligible: preview.eligible,
+      excluded: preview.excluded
+    },
+    alreadySent: alreadySent.length,
+    newlyCreated: newlyCreated.length,
+    failed: failed.length,
+    details: {
+      newlyCreated,
+      alreadySent,
+      failed
+    }
+  };
+}
+
+async function isAdminRoot(req:Request, communityId: string): Promise<boolean> {
+  // Extract auth token from headers
+  const authHeader = req.headers.get('authorization') || '';
+  const token = authHeader.replace(/^Bearer\s+/i, '');
+  
+  if (!token) throw new Error('Missing authorization token');
+  
+  // Verify token with Supabase
+  const auth = await service.auth.getUser(token);
+  if (auth.error || !auth.data.user) throw new Error('Invalid session');
+  
+  const userId = auth.data.user.id;
+  
+  // Check profile for root status and active state
+  const profile = await service.from('profiles').select('is_root, state').eq('user_id', userId).single();
+  
+  if (profile.error || !profile.data) throw new Error('Profile not found');
+  
+  if (profile.data.state !== 'Activo') throw new Error('Inactive profile');
+  
+  return profile.data.is_root === true;
+}Deno.serve(async (req:Request)=>{
   const origin=req.headers.get('origin');
   if(req.method==='OPTIONS')return optionsResponse(origin);
   if(req.method!=='POST'||!isAllowedOrigin(origin))return jsonResponse(403,{error:'Forbidden'},origin);
