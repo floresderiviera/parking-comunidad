@@ -391,6 +391,18 @@ export function createRouter({
           return response.data;
         }
 
+        case 'downloadCurrentWeeklyReport': {
+          const boot=await appBootstrap();
+          if(!boot.user.IsRoot&&!boot.roles.includes('ADMIN'))throw new Error('ADMIN requerido.');
+          const response=await sb.functions.invoke('parking-notifications',{
+            body:{action:'download-current-weekly-report',community_id:boot.communityId}
+          });
+          if(response.error)throw new Error(await edgeFunctionError(response.error,'No se pudo generar el Excel vigente.'));
+          if(!(response.data instanceof Blob)||!response.data.size)
+            throw new Error('El servidor no devolvió un Excel válido.');
+          return {blob:response.data};
+        }
+
         case 'weeklyManualReport': {
           const boot=await appBootstrap();
           if(!boot.user.IsRoot&&!boot.roles.includes('ADMIN'))throw new Error('ADMIN requerido.');
