@@ -15,6 +15,8 @@ assert.match(action,/currentWeek\(now\)/);
 assert.match(action,/buildWorkbook\(community,period,appUrl,now\)/);
 assert.match(action,/new Response\(result.bytes/);
 assert.match(action,/cache-control':'no-store'/);
+// Supabase JS SDK requires 'application/octet-stream' for binary responses to return a Blob.
+assert.match(action,/'content-type':'application\/octet-stream'/);
 // Ignore comments: the endpoint explicitly documents that it does NOT write to Storage/outbox.
 const executableAction=action.replace(/\/\/[^\n]*/g,'');
 assert.doesNotMatch(executableAction,/\.storage\b|\boutbox\b|\bsaveReport\s*\(|\bqueue\w*\s*\(|\.(?:update|insert|upsert)\s*\(/i);
