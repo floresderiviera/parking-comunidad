@@ -4,10 +4,11 @@
  * Este archivo NO sustituye doGet(). Añade doPost() firmado para:
  * - backup Supabase -> Google Drive.
  * - comandos documentales Drive / Docs.
+ * - envío de correos mediante MailApp (mail.outbox.send).
  *
  * El correo de acceso ya se gestiona exclusivamente mediante Supabase Auth.
  */
-const PARKING_BRIDGE_VERSION='1.1.0';
+const PARKING_BRIDGE_VERSION='1.2.0';
 const PARKING_BRIDGE_SECRET_PROP='PARKING_BRIDGE_SECRET';
 const PARKING_BRIDGE_DOC_QUEUE_PROP='PARKING_BRIDGE_DOC_COMMANDS';
 const PARKING_BRIDGE_RESULT_INDEX_PROP='PARKING_BRIDGE_RESULT_INDEX';
@@ -65,8 +66,35 @@ function parkingBridgeHandlePost_(e){
     if(action==='backup.runNow')return parkingBridgeJson_(200,{ok:true,data:runSupabaseManualBackupBridge()});
     if(action==='command.enqueue')return parkingBridgeJson_(200,{ok:true,data:parkingBridgeEnqueue_(payload)});
     if(action==='command.status')return parkingBridgeJson_(200,{ok:true,data:parkingBridgeCommandStatus_(parkingBridgeText_(payload.id))});
+    if(action==='mail.outbox.send')return parkingBridgeJson_(200,{ok:true,data:parkingBridgeHandleMailOutbox_(payload)});
     throw new Error('Acción bridge no soportada.');
   }catch(err){return parkingBridgeJson_(400,{ok:false,error:String((err&&err.message)||err)})}
+}
+
+/**
+ * Handler for mail.outbox.send action.
+ * Delegates to Notifications.js processOutboxMessage()
+ * after validating the executing account identity.
+ */
+function parkingBridgeHandleMailOutbox_(payload){
+  const outboxId=parkingBridgeText_(payload.outboxId),recipient=parkingBridgeText_(payload.recipient),message=parkingBridgeParseJson_(parkingBridgeText_(payload.message),{});
+  if(!outboxId||!recipient||!message.subject||!message.htmlBody||!message.textBody){
+    throw new Error('Payload mail.outbox.send incompleto: se requieren outboxId, recipient y message (con subject, htmlBody, textBody).');
+  }
+  // Validate execution identity before processing
+  parkingBridgeValidateExecutionIdentity_();
+  return processOutboxMessage(outboxId,recipient,message);
+}
+
+/**
+ * Validates that the executing account is the authorized sender.
+ */
+function parkingBridgeValidateExecutionIdentity_(){
+  const identity=parkingBridgeExecutionIdentity_(),email=identity.email||'';
+  if(!email || email.toLowerCase()!=='parkinggestioncomunidad@gmail.com'){
+    throw new Error('Cuenta ejecutora no autorizada para envío de correos.');
+  }
+  return true;
 }
 
 function parkingBridgeQueueProp_(domain){
@@ -226,4 +254,3 @@ function configureParkingLegacyBridgeSecretUi(){
   const out={ok:configured,secretConfigured:configured,instructions:'Configura PARKING_BRIDGE_SECRET en Configuracion del proyecto > Propiedades del script. El valor debe coincidir con LEGACY_BRIDGE_SECRET de Supabase.'};
   console.log(JSON.stringify(out));return out;
 }
-

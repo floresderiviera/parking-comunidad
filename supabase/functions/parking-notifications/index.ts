@@ -8,98 +8,62 @@ const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 const service = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 const zone = 'Europe/Madrid';
 const bucket = 'parking-private-reports';
-
-// Gmail API configuration (OAuth2). No tokens are ever sent to the browser.
-// Deliberate release switch: operational emails are disabled, regardless of cron or secrets.
-// This does not affect Supabase Auth password recovery, which runs separately.
 const OPERATIONAL_EMAILS_DISABLED = true;
-const GMAIL_CLIENT_ID = Deno.env.get('GMAIL_CLIENT_ID') || '';
-const GMAIL_CLIENT_SECRET = Deno.env.get('GMAIL_CLIENT_SECRET') || '';
-const GMAIL_REFRESH_TOKEN = Deno.env.get('GMAIL_REFRESH_TOKEN') || '';
-const GMAIL_SENDER_EMAIL = Deno.env.get('GMAIL_SENDER_EMAIL') || 'parkinggestioncomunidad@gmail.com';
-const GMAIL_TOKEN_URL = 'https://oauth2.googleapis.com/token';
-const GMAIL_SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
-let gmailAccessToken: { token: string; expiresAt: number } | null = null;
 
-async function getGmailAccessToken(): Promise<string> {
-  const now = Date.now();
-  if (gmailAccessToken && gmailAccessToken.expiresAt > now + 60000) return gmailAccessToken.token;
-  if (!GMAIL_CLIENT_ID || !GMAIL_CLIENT_SECRET || !GMAIL_REFRESH_TOKEN)
-    throw new Error('Gmail OAuth2 credentials not configured');
-  const params = new URLSearchParams({
-    client_id:GMAIL_CLIENT_ID,client_secret:GMAIL_CLIENT_SECRET,
-    refresh_token:GMAIL_REFRESH_TOKEN,grant_type:'refresh_token'
-  });
-  const resp = await fetch(GMAIL_TOKEN_URL, {
-    method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:params.toString()
-  });
-  const data = await resp.json().catch(() => ({}));
-  if (!resp.ok || !data.access_token) throw new Error('Gmail OAuth2 token request rejected: '+resp.status);
-  gmailAccessToken = {token:data.access_token,expiresAt:now+Math.max(1,Number(data.expires_in)||3600)*1000};
-  return gmailAccessToken.token;
+
+// Bridge transport function for MailApp via Apps Script
+interface AppsScriptMessage {
+  outboxId: string;
+  recipient: string;
+  message: {
+    subject: string;
+    htmlBody: string;
+    textBody: string;
+  };
+  attachments?: Array<{filename: string; content: string}>;
 }
 
-function gmailMimeHeader(value:string):string {
-  if (/[\r\n]/.test(value)) throw new Error('Invalid MIME header');
-  return value;
-}
-function gmailBase64Utf8(text:string):string {
-  return encode64(new TextEncoder().encode(text));
-}
-function gmailFoldBase64(text:string):string {
-  return (text.match(/.{1,76}/g)||[]).join('\r\n');
-}
-function gmailSubject(text:string):string {
-  gmailMimeHeader(text);
-  // RFC 2047 encoded-words must remain under 75 characters.
-  const chars=[...text];let parts:string[]=[],chunk='';
-  for(const char of chars){
-    if(chunk && gmailBase64Utf8(chunk+char).length>56){
-      parts.push('=?UTF-8?B?'+gmailBase64Utf8(chunk)+'?=');chunk='';
-    }
-    chunk+=char;
+async function sendViaAppsScriptBridge(message: AppsScriptMessage): Promise<{ success: boolean; messageId?: string }> {
+  const secret = Deno.env.get('LEGACY_BRIDGE_SECRET') || '';
+  if (!secret) {
+    throw new Error('LEGACY_BRIDGE_SECRET not configured');
   }
-  if(chunk)parts.push('=?UTF-8?B?'+gmailBase64Utf8(chunk)+'?=');
-  return parts.join('\r\n ');
-}
-function gmailRawMessage(to:string,subject:string,textBody:string,
-    attachments:Array<{filename:string;content:string}>, outboxId:string):string {
-  if(!/^[^\s@,;<>]+@[^\s@,;<>]+$/.test(to)) throw new Error('Invalid destination email');
-  if(!/^[0-9a-f-]{36}$/i.test(outboxId)) throw new Error('Invalid outbox id');
-  gmailMimeHeader(GMAIL_SENDER_EMAIL);
-  const boundary='parking_'+crypto.randomUUID();
-  const lines=[
-    'From: '+GMAIL_SENDER_EMAIL,'To: '+to,'Subject: '+gmailSubject(subject),
-    'MIME-Version: 1.0','X-Parking-Outbox-ID: '+outboxId,
-    'Content-Type: multipart/mixed; boundary="'+boundary+'"','',
-    '--'+boundary,'Content-Type: text/plain; charset="UTF-8"',
-    'Content-Transfer-Encoding: base64','',gmailFoldBase64(gmailBase64Utf8(textBody)),'',
-  ];
-  for(const att of attachments){
-    const file=String(att.filename||'');
-    if(!/^[A-Za-z0-9._-]{1,100}$/.test(file))throw new Error('Invalid attachment filename');
-    const base=String(att.content||'').replace(/\s+/g,'');
-    if(!/^[A-Za-z0-9+/]*={0,2}$/.test(base)||base.length%4)throw new Error('Invalid attachment encoding');
-    lines.push('--'+boundary,
-      'Content-Type: application/octet-stream; name="'+file+'"',
-      'Content-Transfer-Encoding: base64',
-      'Content-Disposition: attachment; filename="'+file+'"','',gmailFoldBase64(base),'');
-  }
-  lines.push('--'+boundary+'--','');
-  const bytes=new TextEncoder().encode(lines.join('\r\n'));
-  return encode64(bytes).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-}
-async function sendViaGmailApi(to:string, subject:string, textBody:string,
-    attachments:Array<{filename:string;content:string}>, outboxId:string):Promise<string>{
-  if(OPERATIONAL_EMAILS_DISABLED) throw new Error('Operational email disabled (MANUAL_ONLY)');
-  const raw=gmailRawMessage(to,subject,textBody,attachments,outboxId);
-  const accessToken=await getGmailAccessToken();
-  const resp=await fetch(GMAIL_SEND_URL,{
-    method:'POST',headers:{authorization:'Bearer '+accessToken,'content-type':'application/json'},
-    body:JSON.stringify({raw})
+
+  const messageData = {
+    outboxId: message.outboxId,
+    recipient: message.recipient,
+    message: message.message,
+  };
+  const payloadJson = JSON.stringify(messageData);
+  const ts = Math.floor(Date.now() / 1000);
+  const nonce = crypto.randomUUID();
+  const action = 'mail.outbox.send';
+  const signatureBase = [ts, nonce, action, payloadJson].join('\n');
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.sign(
+    'HMAC',
+    await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: { name: 'SHA-256' } }, false, ['sign']),
+    enc.encode(signatureBase)
+  );
+  const signature = Array.from(new Uint8Array(key)).map(b => b.toString(16).padStart(2, '0')).join('');
+
+  const bridgeUrl = Deno.env.get('LEGACY_APPS_SCRIPT_URL') || '';
+  const response = await fetch(bridgeUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ts, nonce, action, payloadJson, signature }),
   });
-  const result=await resp.json().catch(()=>({}));
-  if(!resp.ok||!result.id)throw new Error('Gmail API rejected message: HTTP '+resp.status);
+
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    return { success: false, messageId: 'bridge-error:' + (err.error || 'Unknown') };
+  }
+
+  const result = await response.json().catch(() => ({}));
+  if (result.status === 'accepted') return { success: true, messageId: 'bridge-' + message.outboxId };
+  if (result.status === 'rejected') return { success: false, messageId: 'bridge-rejected:' + message.outboxId };
+  return { success: false, messageId: 'bridge-pending-manual-review:' + message.outboxId };
+}
   return String(result.id);
 }
 
@@ -497,10 +461,14 @@ async function privateObjectExists(objectPath:string) {
   return (listed.data||[]).some((entry:any)=>entry.name===objectName);
 }
 async function outboxBody(row:RecordRow,appUrl:string) {
-  if(row.event_type==='weekly.report')return {
-    subject:'Informe semanal de incidencias - Parking Comunidad',
-    body:'Se adjunta el informe semanal en Excel. Su contenido es confidencial.'
-  };
+  if(row.event_type==='weekly.report'){
+    const textBody='Informe semanal de incidencias\n\nSe adjunta el informe semanal en Excel. Su contenido es confidencial.';
+    return {
+      subject: 'Informe semanal de incidencias - Parking Comunidad',
+      htmlBody: '<p>Informe semanal de incidencias<br>Se adjunta el informe semanal en Excel. Su contenido es confidencial.</p>',
+      textBody
+    };
+  }
   const table=row.event_type.startsWith('incident.')?'incidents':'requests';
   // case_missing_obsolete_v1: only obsolete creation notifications may be retired.
   const res=await service.from(table).select('*').eq('id',row.entity_id).eq('community_id',row.community_id).maybeSingle();
@@ -519,7 +487,7 @@ async function outboxBody(row:RecordRow,appUrl:string) {
   // Do not expose internal close comments or third-party vehicle information.
   const body=[text,'Identificador: '+e.id,'Tipo: '+e.type,
     'Estado: '+e.state,'Abrir expediente (requiere iniciar sesión): '+link].join('\n');
-  return {subject:label+' - '+(row.event_type.endsWith('.created')?'nuevo registro':'resolución'),body};
+  return {subject: label + ' - ' + (row.event_type.endsWith('.created') ? 'nuevo registro' : 'resolución'), htmlBody: body || '', textBody: text || ''};
 }
 async function processOutbox(appUrl:string,limit=20) {
   if(OPERATIONAL_EMAILS_DISABLED) return {sent:0,failed:0,blocked:0,mode:'MANUAL_ONLY'};
@@ -554,7 +522,7 @@ async function processOutbox(appUrl:string,limit=20) {
         blocked++;
         continue;
       }
-      const {subject,body}=message;
+      const {subject, htmlBody, textBody}=message;
       const attachments:any[]=[];
       if(row.attachment_path){
         const download=await service.storage.from(bucket).download(row.attachment_path);
@@ -571,19 +539,31 @@ async function processOutbox(appUrl:string,limit=20) {
         blocked++;
         continue;
       }
-      if(!GMAIL_CLIENT_ID || !GMAIL_CLIENT_SECRET || !GMAIL_REFRESH_TOKEN)
-        throw new Error('Gmail OAuth2 credentials not configured');
-      // Gmail send has no equivalent of Resend's Idempotency-Key. Fail closed:
-      // before the network send, lock for manual reconciliation if delivery is ambiguous.
-      const manualHold='2099-12-31T00:00:00.000Z';
-      const reserved=await service.from('parking_notification_outbox')
-        .update({locked_until:manualHold,next_attempt_at:manualHold})
-        .eq('id',row.id).eq('state','sending').select('id').maybeSingle();
-      if(reserved.error||!reserved.data)throw reserved.error||new Error('Send lock not acquired');
-      sendAttempted=true;
-      const providerMessageId = await sendViaGmailApi(row.recipient_email,subject,body,attachments,row.id);
+      // Use Apps Script bridge for sending (no Gmail API fallback)
+      const bridgeResult = await sendViaAppsScriptBridge({
+        outboxId: row.id,
+        recipient: row.recipient_email||'',
+        message: {
+          subject: subject||'',
+          htmlBody: htmlBody||'',
+          textBody: textBody||''
+        },
+        attachments: attachments.length > 0 ? attachments : undefined
+      });
+      if (!bridgeResult.success) {
+        // Marcar como ambiguo para revisión manual, no reintentar automáticamente
+        const manualHold='2099-12-31T00:00:00.000Z';
+        await service.from('parking_notification_outbox').update({
+          state:'failed',locked_until:null,
+          last_error:'Bridge delivery failed: manual review required',
+          next_attempt_at:manualHold
+        }).eq('id',row.id).eq('state','sending');
+        blocked++;
+        continue;
+      }
+      // Marcar como enviado solo cuando hay confirmación explícita del bridge
       const saved=await service.from('parking_notification_outbox').update({
-        state:'sent',provider_message_id:providerMessageId,locked_until:null,next_attempt_at:null,
+        state:'sent',provider_message_id:bridgeResult.messageId,locked_until:null,next_attempt_at:null,
         sent_at:new Date().toISOString(),last_error:null
       }).eq('id',row.id).eq('state','sending');
       if(saved.error)throw saved.error;
