@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import ExcelJS from 'npm:exceljs@4.4.0';
-import { isAllowedOrigin, jsonResponse, optionsResponse } from '../_shared/http.ts';
+import { isAllowedOrigin, jsonResponse, optionsResponse, corsHeaders } from '../_shared/http.ts';
 
 type RecordRow = Record<string, any>;
 const url = Deno.env.get('SUPABASE_URL') || '';
@@ -128,11 +128,15 @@ function shiftDay(day: string, delta: number): string {
   d.setUTCDate(d.getUTCDate()+delta);
   return d.toISOString().slice(0,10);
 }
-function previousWeek(at = new Date()) {
+function currentWeek(at = new Date()) {
   const current = localParts(at).date;
   const dow = new Date(current+'T12:00:00Z').getUTCDay();
-  const thisMonday = shiftDay(current,-((dow+6)%7));
-  return { start:shiftDay(thisMonday,-7), end:thisMonday };
+  const monday = shiftDay(current,-((dow+6)%7));
+  return {start:monday,end:shiftDay(monday,7)};
+}
+function previousWeek(at = new Date()) {
+  const current=currentWeek(at);
+  return {start:shiftDay(current.start,-7),end:current.start};
 }
 function madridMidnightUtc(date: string): string {
   const parts = date.split('-').map(Number);
@@ -193,7 +197,8 @@ function addSafe(sheet:ExcelJS.Worksheet, values:unknown[]) {
   }
   return row;
 }
-async function buildWorkbook(community:RecordRow, period:{start:string;end:string}, appUrl:string) {
+async function buildWorkbook(community:RecordRow, period:{start:string;end:string}, appUrl:string,
+    provisionalCutoff?:Date) {
   const [incidents,dwellings,profiles,followups] = await Promise.all([
     allRows('incidents','id,community_id,dwelling_id,responsible_at_event_user_id,occurred_at,created_at,state,closed_at,type,priority,observed_plate,infraction_plate,last_followup_at',community.id),
     allRows('dwellings','id,community_id,display_name,block,floor,apartment,responsible_user_id',community.id),
@@ -202,7 +207,11 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
   ]);
   const ds=new Map(dwellings.map(r=>[r.id,r]));
   const ps=new Map(profiles.map(r=>[r.user_id,r]));
-  const from=madridMidnightUtc(period.start),to=madridMidnightUtc(period.end);
+  const from=madridMidnightUtc(period.start);
+  const weekEnd=madridMidnightUtc(period.end);
+  // Current-week previews end at the request instant, not next Monday.
+  const to=provisionalCutoff?provisionalCutoff.toISOString():weekEnd;
+  if(to<from||to>weekEnd)throw new Error('Invalid provisional weekly cut-off');
   const toDate=new Date(to),periodStartDate=new Date(from);
   // Never use current last_followup_at for a historical snapshot.
   const lastFollowupBeforeCutoff=new Map<string,string>();
@@ -316,7 +325,8 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
     ['Ámbito','Vivienda / propietario','Incidencias 365 días','Abiertas al cierre','Tipos','Último hecho','IDs de incidencias'],
     [19,43,24,20,69,24,80]);
   const since=madridMidnightUtc(shiftDay(period.end,-365));
-  const trailing=historical.filter(r=>r.occurred_at>=since);
+  const effectiveSince=provisionalCutoff?madridMidnightUtc(shiftDay(localParts(toDate).date,-365)):since;
+  const trailing=historical.filter(r=>r.occurred_at>=effectiveSince);
   const repeatGroup=(kind:'Vivienda'|'Propietario', key:(r:RecordRow)=>string, label:(r:RecordRow)=>string)=>{
     const groups=new Map<string,RecordRow[]>();
     for(const r of trailing){const id=key(r);groups.set(id,[...(groups.get(id)||[]),r]);}
@@ -334,7 +344,8 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
   const summaryRows=[
     ['Comunidad',community.name],['Semana desde (Europe/Madrid)',period.start],
     ['Semana hasta (inclusive, Europe/Madrid)',shiftDay(period.end,-1)],
-    ['Límite técnico exclusivo',period.end],
+    ['Límite técnico exclusivo',provisionalCutoff?'Corte provisional: '+to:period.end],
+    ['Estado del informe',provisionalCutoff?'PROVISIONAL · semana vigente · no constituye cierre semanal':'Semana cerrada'],
     ['Casos relevantes (IDs únicos)',relevant.length],
     ['Incidencias creadas',createdInPeriod.length],
     ['Creadas que siguen abiertas',openNew.length],
@@ -729,6 +740,28 @@ Deno.serve(async (req:Request)=>{
         historical:targets.length===0,
         recipientCount:targets.length
       },origin);
+    }
+    if(action==='download-current-weekly-report') {
+      const communityId=String(body.community_id||'');
+      if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(communityId))throw new Error('Invalid community id');
+      await authenticatedAdmin(req,communityId);
+      const community=assertData<RecordRow>(await service.from('communities')
+        .select('id,name,slug').eq('id',communityId).single(),'community');
+      const now=new Date();
+      const period=currentWeek(now);
+      // Direct binary response: no Storage write, no official version, no outbox.
+      const result=await buildWorkbook(community,period,appUrl,now);
+      const filename='Informe_Incidencias_PROVISIONAL_'+period.start+'_al_'+shiftDay(period.end,-1)+'.xlsx';
+      return new Response(result.bytes,{
+        status:200,
+        headers:{
+          ...corsHeaders(origin),
+          'content-type':'application/octet-stream',
+          'content-disposition':'attachment; filename="'+filename+'"',
+          'cache-control':'no-store',
+          'x-content-type-options':'nosniff'
+        }
+      });
     }
     if(action==='weekly-manual') {
       const communityId=String(body.community_id||'');
