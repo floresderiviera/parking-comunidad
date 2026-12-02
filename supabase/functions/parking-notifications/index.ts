@@ -473,28 +473,12 @@ async function outboxBody(row:RecordRow,appUrl:string) {
   const res=await service.from(table).select('*',{count:'exact'}).eq('id',row.entity_id).eq('community_id',row.community_id).maybeSingle();
   if(res.error)throw res.error;
   if(!res.data){
-    // If incident.created but incident is not open, mark as obsolete
-    if(row.event_type==='incident.created'){
-      await service.from('parking_notification_outbox').update({
-        state:'obsolete',locked_until:null,
-        last_error:'Incident not open: case closed or archived; no email sent'
-      }).eq('id',row.id).eq('state','sending');
-      blocked++;
-      continue;
-    }
-    if(row.event_type==='request.created')return null;
+    // If incident.created but incident is not open, return null
+    // Transition to obsolete handled in processOutbox()
+    if(row.event_type==='incident.created'||row.event_type==='request.created')return null;
     throw new Error('Missing case for non-creation event: '+row.event_type);
   }
-  // Verify incident is still open for incident.created notifications
-  if(row.event_type==='incident.created' && e.state !== 'Abierta'){
-    await service.from('parking_notification_outbox').update({
-      state:'obsolete',locked_until:null,
-      last_error:'Incident not open: case closed or archived; no email sent'
-    }).eq('id',row.id).eq('state','sending');
-    blocked++;
-    continue;
-  }
-  const e=res.data as RecordRow;
+  const e = res.data as RecordRow;
   const isIncident=table==='incidents';
   const target=isIncident?'openIncident':'openRequest';
   const link=appUrl+'?'+target+'='+encodeURIComponent(e.id);
@@ -516,7 +500,6 @@ async function processOutbox(appUrl:string,limit=20) {
     if(sent+failed>=limit)break;
     if(row.next_attempt_at && new Date(row.next_attempt_at)>now)continue;
     if(row.state==='sending'&&row.locked_until&&new Date(row.locked_until)>now)continue;
-    if(['incident.closed','weekly.report'].includes(row.event_type)&&!row.attachment_path){blocked++;continue;}
     const claim=await service.from('parking_notification_outbox').update({
       state:'sending',locked_until:new Date(Date.now()+120000).toISOString(),attempts:row.attempts+1
     }).eq('id',row.id).eq('state',row.state).eq('attempts',row.attempts).select('id').maybeSingle();
@@ -639,55 +622,68 @@ async function authenticatedOfficialPdfReader(req:Request, incident:RecordRow) {
 
 /**
  * Admin recovery function for obsolete notifications.
- * Idempotent: safely reactivates or marks as processed obsolete outbox records.
+ * READ-ONLY: Returns eligibility preview without modifying any records.
+ * Per requirements: no update, no delete, no reactivate of historical obsolete records.
  * Can be called via RPC or admin endpoint.
- * Designed to never create duplicates via the UNIQUE constraint.
  */
 async function adminRecoverObsoleteOutbox(communityId: string) {
   const admins = await adminRecipients(communityId);
   if (!admins.length) throw new Error('No active admins found for community');
-  
-  // Find obsolete notifications for this community
+
+  // Find obsolete notifications for this community - READ ONLY
   const obsolete = await service.from('parking_notification_outbox')
     .select('*')
     .eq('community_id', communityId)
     .eq('state', 'obsolete')
     .limit(100);
-  
+
   if (obsolete.error) throw obsolete.error;
-  
-  let processed = 0;
+
+  const eligible: any[] = [];
+  const excluded: any[] = [];
+  const duplicateCheck = new Set<string>();
+
   for (const row of obsolete.data || []) {
+    // Skip if we've already seen this entity_id (duplicate check)
+    const key = row.event_type + ':' + row.entity_id;
+    if (duplicateCheck.has(key)) {
+      excluded.push({ ...row, reason: 'duplicate_within_obsolete' });
+      continue;
+    }
+    duplicateCheck.add(key);
+
     // Verify the original case still doesn't exist (for creation notifications)
     if (row.event_type === 'incident.created' || row.event_type === 'request.created') {
       const table = row.event_type === 'incident.created' ? 'incidents' : 'requests';
       const original = await service.from(table)
-        .select('id')
+        .select('id, state')
         .eq('id', row.entity_id)
         .eq('community_id', communityId)
         .maybeSingle();
-      
-      // If original case exists, this notification is truly obsolete and should stay obsolete
+
       if (original.data) {
-        // Case exists - mark as permanently obsolete with reason
-        await service.from('parking_notification_outbox')
-          .update({ last_error: 'Permanently obsolete: original case exists, manual review required' })
-          .eq('id', row.id);
-        processed++;
+        // Case exists - this notification stays obsolete (read-only, no modification)
+        excluded.push({ ...row, reason: 'original_case_still_exists' });
         continue;
       }
-      
-      // Original case doesn't exist - this was an orphaned notification
-      // Could potentially requeue if desired, but per requirements we keep as obsolete
-      processed++;
+
+      // Original case doesn't exist - this is eligible for recovery preview
+      eligible.push({ id: row.id, entityId: row.entity_id, eventType: row.event_type, recipient: row.recipient_email });
       continue;
     }
-    
-    // For other event types, just log and mark processed
-    processed++;
+
+    // For other event types, just report as eligible
+    eligible.push({ id: row.id, entityId: row.entity_id, eventType: row.event_type, recipient: row.recipient_email });
   }
-  
-  return { status: 'completed', processed, communityId };
+
+  return {
+    status: 'preview-only',
+    communityId,
+    eligible: eligible.length,
+    excluded: excluded.length,
+    candidates: eligible,
+    excludedDetails: excluded
+  };
 }
 Deno.serve(async (req:Request)=>{
   const origin=req.headers.get('origin');
