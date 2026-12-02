@@ -5705,7 +5705,7 @@ async function incidents(openId=''){
       for(const version of [{id:'original',generated_at:'',active:response.original?.active},...(response.versions||[])]){
         const option=document.createElement('option');
         option.value=version.id;
-        option.textContent=(version.id==='original'?'Original':version.generated_at||version.id)+(version.active?' · ACTIVA':'');
+        option.textContent=(version.id==='original'?'Original':parkingMadridDateTime(version.generated_at)||version.id)+(version.active?' · ACTIVA':'');
         weeklyVersionsSelect.appendChild(option);
       }
       weeklyVersionPanel.hidden=false;
