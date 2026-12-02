@@ -15,7 +15,9 @@ assert.match(action,/currentWeek\(now\)/);
 assert.match(action,/buildWorkbook\(community,period,appUrl,now\)/);
 assert.match(action,/new Response\(result.bytes/);
 assert.match(action,/cache-control':'no-store'/);
-assert.doesNotMatch(action,/storage|outbox|saveReport|queue|update\(|insert\(/i);
+// Ignore comments: the endpoint explicitly documents that it does NOT write to Storage/outbox.
+const executableAction=action.replace(/\/\/[^\n]*/g,'');
+assert.doesNotMatch(executableAction,/\.storage\b|\boutbox\b|\bsaveReport\s*\(|\bqueue\w*\s*\(|\.(?:update|insert|upsert)\s*\(/i);
 assert.match(edge,/provisionalCutoff\?provisionalCutoff.toISOString\(\):weekEnd/);
 assert.match(edge,/Estado del informe.*PROVISIONAL/);
 assert.match(edge,/const OPERATIONAL_EMAILS_DISABLED = true/);
