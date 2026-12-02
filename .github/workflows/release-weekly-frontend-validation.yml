@@ -27,4 +27,4 @@ jobs:
       - run: npm run check:frontend
       - run: npm run build:vite
       - run: node --check assets/js/admin/incidents.js
-      - run: node --check assets/js/supabase/router.js
+      - run: node --input-type=module --check < assets/js/supabase/router.js
