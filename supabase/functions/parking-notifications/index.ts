@@ -324,8 +324,9 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
   const repeat=makeSheet(workbook,'Reincidencias',
     ['Ámbito','Vivienda / propietario','Incidencias 365 días','Abiertas al cierre','Tipos','Último hecho','IDs de incidencias'],
     [19,43,24,20,69,24,80]);
-  const since=madridMidnightUtc(shiftDay(localParts(toDate).date,-365));
-  const trailing=historical.filter(r=>r.occurred_at>=since);
+  const since=madridMidnightUtc(shiftDay(period.end,-365));
+  const effectiveSince=provisionalCutoff?madridMidnightUtc(shiftDay(localParts(toDate).date,-365)):since;
+  const trailing=historical.filter(r=>r.occurred_at>=effectiveSince);
   const repeatGroup=(kind:'Vivienda'|'Propietario', key:(r:RecordRow)=>string, label:(r:RecordRow)=>string)=>{
     const groups=new Map<string,RecordRow[]>();
     for(const r of trailing){const id=key(r);groups.set(id,[...(groups.get(id)||[]),r]);}
