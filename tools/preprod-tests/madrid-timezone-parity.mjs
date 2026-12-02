@@ -28,5 +28,8 @@ assert.ok(incidents.includes('const incidentExportRows='));
 assert.ok(incidents.includes('parkingMadridDateTime(value)'));
 assert.ok(audit.includes('FechaHora:shortDateTime(r.FechaHora)'));
 assert.ok(sup.includes("timeZone:'Europe/Madrid'"));
+assert.ok(incidents.includes('parkingMadridDateTime(version.generated_at)||version.id'));
+assert.ok(bundle.includes('parkingMadridDateTime(version.generated_at)||version.id'));
+assert.ok(!incidents.includes('version.generated_at||version.id'));
 assert.ok(bundle.includes('const PARKING_TIME_ZONE='));
 console.log('Madrid time zone rendering, boundary days, audit and export parity: OK');
