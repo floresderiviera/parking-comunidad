@@ -285,6 +285,7 @@ Object.assign(PARKING_I18N.en,{
 
 
 const PARKING_UI_EN_EXACT={
+  'Acciones rápidas': 'Quick actions',
   'Vehículo temporal': 'Temporary vehicle',
   'Usá otro vehículo temporalmente sin perder tu QR actual.': 'Use another vehicle temporarily without losing your current QR.',
   'Asignar vehículo temporal': 'Assign temporary vehicle',
