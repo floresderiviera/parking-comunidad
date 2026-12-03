@@ -45,10 +45,12 @@ jobs:
             node "$f"
           done
 
+          # Regenerate PRE's derived legacy bundle from current source before Vite.
+          npm run build:frontend
           npm run build:vite
 
           cmp -s assets/js/app.bundle.js dist/assets/js/app.bundle.js
-          echo "Vite bundle matches committed frontend bundle"
+          echo "PRE Vite bundle matches regenerated frontend bundle"
 
           node --check dist/assets/js/app.bundle.js
           node --check assets/js/core.js
