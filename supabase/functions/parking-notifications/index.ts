@@ -917,7 +917,7 @@ async function processRecoveryQueue(appUrl: string, limit = 20) {
     try {
       // Re-verify incident is still open before sending
       const incident = await service.from('incidents')
-        .select('id, state, community_id, plate, type, priority, description, dwelling_id, occurred_at')
+        .select('id, state, community_id, observed_plate, type, priority, description, dwelling_id, occurred_at')
         .eq('id', row.incident_id)
         .eq('community_id', row.community_id)
         .maybeSingle();
@@ -956,7 +956,7 @@ async function processRecoveryQueue(appUrl: string, limit = 20) {
         'Identificador: ' + e.id,
         'Tipo: ' + e.type,
         'Estado: ' + e.state,
-        'Matrícula: ' + (e.plate || '--'),
+        'Matrícula: ' + (e.observed_plate || '--'),
         'Prioridad: ' + (e.priority || 'Normal'),
         'Descripción: ' + (e.description || 'Sin descripción'),
         'Abrir expediente (requiere iniciar sesión): ' + link
@@ -989,7 +989,7 @@ async function processRecoveryQueue(appUrl: string, limit = 20) {
         entity: {
           id: row.incident_id,
           community_id: row.community_id,
-          plate: e.plate,
+          plate: e.observed_plate,
           type: e.type,
           priority: e.priority,
           description: e.description,
