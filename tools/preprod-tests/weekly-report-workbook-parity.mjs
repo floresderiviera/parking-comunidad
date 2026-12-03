@@ -39,7 +39,7 @@ assert.equal(housing({block:'',floor:'2',apartment:'A',display_name:'Nombre exis
 assert.equal(housing(undefined),'Sin vivienda identificada');
 assert.match(src,/const names=\(r:RecordRow\)=>weeklyDwellingLabel\(ds\.get\(r\.dwelling_id\)\)/);
 assert.match(src,/const id=r\.dwelling_id\|\|'SIN_VIVIENDA'/);
-assert.match(src,/repeatGroup\('Vivienda',r=>r\.dwelling_id\|\|r\.id,names\)/);
+assert.match(src,/recurrenceByDwelling\.set\(r\.dwelling_id/);
 // One repeat row per historical dwelling; current owner is explicitly referential.
 const repeatStart=src.indexOf("const repeat=makeSheet(workbook,'Reincidencias'");
 const repeatEnd=src.indexOf('// 6. Completar la primera hoja',repeatStart);
