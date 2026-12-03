@@ -382,6 +382,9 @@ test('MailApp receives required Excel attachments for weekly reports', () => {
 test('OWNER messages copy active admins from the server through the bridge', async () => {
   const outboxId = '00000000-0000-4000-8000-000000000022';
   const supabase = createSupabaseStub({
+    // The Edge worker builds its real body from incidents; provide the case fixture.
+    incidents: [{ id: 'incident', community_id: 'community', state: 'Abierta',
+      type: 'QR no presentado', occurred_at: '2026-12-02T00:00:00Z' }],
     parking_notification_outbox: [{
       id: outboxId, community_id: 'community', entity_id: 'incident', recipient_email: 'owner@example.com',
       recipient_kind: 'OWNER', recipient_user_id: 'owner', event_type: 'incident.created',
