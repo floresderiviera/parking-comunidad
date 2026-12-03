@@ -5414,7 +5414,7 @@ async function incidents(openId=''){
         ['Matrícula asociada al QR',qrAssociatedPlate],
         ['Causa',r.Causa||''],
         ['Situación detectada',r.EstadoOrigen||r.Situacion||''],
-        ['Vehículo vinculado',linked?(r.MatriculaHabitualVehiculo||r.MatriculaHabitualOrigen||r.MatriculaAutorizada||''):(r.ID_VehiculoRegularizado?'Registrado posteriormente: '+r.MatriculaRegularizada:'')],
+        ['Vehículo vinculado',linked?(r.MatriculaHabitualVehiculo||r.MatriculaHabitualOrigen||r.MatriculaAutorizada||''):(r.ID_VehiculoRegularizado?'Coincidencia actual (sin atribución histórica): '+r.MatriculaRegularizada:r.EstadoAsociacionPosterior?.startsWith('Revisión manual')?r.EstadoAsociacionPosterior:'')],
         ['Tipo vehículo',linked?(isMoto?'Moto':r.TipoVehiculo||r.TipoVehiculoOrigen||'Vehículo'):''],
         ['Estado actual',linked?r.EstadoVehiculo||'':''],
         ['Estado al crear',linked?r.EstadoVehiculoOrigen||'':''],
@@ -5494,7 +5494,7 @@ async function incidents(openId=''){
           <div class="parking-case-overview">
             <div><small>Vivienda</small><b>${esc(recordHousingLabel(r,h))}</b></div>
             <div><small>Fecha de registro</small><b>${esc(shortDateTime(r.FechaHora))}</b></div>
-            <div><small>Vehículo</small><b>${esc(incidentPlate(r))} · ${esc(linked?r.EstadoVehiculo||'No informado':r.ID_VehiculoRegularizado?'Regularizado · '+r.EstadoVehiculoRegularizado:'No informado')}</b></div>
+            <div><small>Vehículo</small><b>${esc(incidentPlate(r))} · ${esc(linked?r.EstadoVehiculo||'No informado':r.ID_VehiculoRegularizado?'Coincidencia actual · '+r.EstadoVehiculoRegularizado:r.EstadoAsociacionPosterior?.startsWith('Revisión manual')?'Revisión manual':'No informado')}</b></div>
           </div>
           <div class="parking-case-columns">
             <div class="parking-case-column parking-case-main">
