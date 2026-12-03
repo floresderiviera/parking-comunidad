@@ -43,6 +43,8 @@ assert.equal(
 );
 assert.equal(incidentPdfFilename({ID_Incidencia:'safe',Estado:'Abierta'}),
   'Informe_SIN_VIVIENDA_SIN_MATRICULA_SAFE.pdf');
+assert.equal(incidentPdfFilename({ID_Incidencia:'case1',Bloque:'B',Planta:'2',Apartamento:'A',MatriculaObservada:'1234ABC'}),
+  'Informe_B_2_A_1234ABC_CASE1.pdf');
 assert.equal(incidentPdfFilename({ID_Incidencia:'ABC/../../secret',MatriculaObservada:'  á-b #123  ',Estado:'Abierta'}),
   'Informe_SIN_VIVIENDA_A-B123_ABCSECRET.pdf');
 
