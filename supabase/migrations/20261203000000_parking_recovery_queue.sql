@@ -63,19 +63,23 @@ begin
 
   insert into public.parking_recovery_queue
     (community_id, incident_id, recipient_email, recipient_kind)
-  select target_community, target_incident, lower(trim(target_recipient_email)), 'ADMIN'
-    from public.profiles p
-   where p.user_id = (
-     select cm.user_id from public.community_members cm
-     where cm.community_id = target_community
-       and cm.user_id = p.user_id
-       and cm.state = 'Activo'
-       and 'ADMIN' = any(cm.roles)
-     limit 1
-   )
+  select target_community, target_incident, lower(trim(p.email)), 'ADMIN'
+    from public.community_members cm
+    join public.profiles p on p.user_id = cm.user_id
+   where cm.community_id = target_community
+     and cm.state = 'Activo'
+     and 'ADMIN' = any(cm.roles)
      and p.state = 'Activo'
      and lower(trim(p.email)) = lower(trim(target_recipient_email))
      and p.email ~* '^[^ @]+@[^ @]+[.][^ @]+$'
+     and not exists (
+       select 1 from public.parking_notification_outbox o
+        where o.community_id = target_community
+          and o.entity_id = target_incident
+          and o.event_type = 'incident.created'
+          and lower(trim(o.recipient_email)) = lower(trim(p.email))
+          and o.state <> 'obsolete'
+     )
   on conflict (community_id, incident_id, recipient_email) do nothing;
 end;
 $$;

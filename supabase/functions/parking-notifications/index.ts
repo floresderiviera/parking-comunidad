@@ -933,7 +933,22 @@ async function processRecoveryQueue(appUrl: string, limit = 20) {
         continue;
       }
 
+      // Recheck active ADMIN membership immediately before delivery.
+      const currentAdmins = await adminRecipients(row.community_id);
+      if (!currentAdmins.some((admin: RecordRow) =>
+        String(admin.email || '').trim().toLowerCase() ===
+        String(row.recipient_email || '').trim().toLowerCase())) {
+        await service.from('parking_recovery_queue').update({
+          state: 'failed', locked_until: null,
+          last_error: 'Recipient no longer an active ADMIN; manual review required',
+          next_attempt_at: '2099-12-31T00:00:00.000Z'
+        }).eq('id', row.id).eq('state', 'sending');
+        blocked++;
+        continue;
+      }
+
       // Build message using existing outboxBody logic but adapted for recovery
+      
       const e = incident.data;
       const link = appUrl + '?openIncident=' + encodeURIComponent(e.id);
       const bodyText = [
@@ -956,6 +971,15 @@ async function processRecoveryQueue(appUrl: string, limit = 20) {
         const bytes = new Uint8Array(await download.data.arrayBuffer());
         if (bytes.length > 12 * 1024 * 1024) throw new Error('Attachment exceeds size limit');
         attachments.push({ filename: 'Informe_incidencia.pdf', content: encode64(bytes) });
+      }
+
+      // Honour the same dry-run setting as the primary outbox.
+      if (Deno.env.get('PARKING_EMAIL_DRY_RUN') !== 'false') {
+        await service.from('parking_recovery_queue').update({
+          state: 'pending', locked_until: null, attempts: row.attempts
+        }).eq('id', row.id).eq('state', 'sending');
+        blocked++;
+        continue;
       }
 
       const bridgeResult = await sendViaAppsScriptBridge({

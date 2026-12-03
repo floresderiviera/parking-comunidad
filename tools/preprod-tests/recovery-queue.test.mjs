@@ -154,6 +154,9 @@ const checks = [
   ['SQL function validates cutoff date', migration.includes('2026-12-01T00:00:00+01:00')],
   ['SQL function validates recipient email', migration.includes('lower(trim(p.email)) = lower(trim(target_recipient_email))')],
   
+  ['SQL recovery targets exact ADMIN', migration.includes('join public.profiles p on p.user_id = cm.user_id') && !migration.includes('limit 1')],
+  ['SQL recovery excludes existing non-obsolete outbox', migration.includes("o.state <> 'obsolete'")],
+
   // Edge Function checks - adminRecoverObsoleteOutbox (preview)
   ['adminRecoverObsoleteOutbox is READ-ONLY', edgeFunction.includes('READ-ONLY')],
   ['adminRecoverObsoleteOutbox filters by cutoff 2026-12-01', edgeFunction.includes('2026-11-30T23:00:00.000Z')],
@@ -186,6 +189,9 @@ const checks = [
   ['processRecoveryQueue handles ambiguous bridge responses', edgeFunction.includes('bridge-pending-manual-review')],
   ['processRecoveryQueue blocks on bridge failure', edgeFunction.includes('manual review required')],
   
+  ['Recovery worker validates current ADMIN before sending', edgeFunction.includes('Recipient no longer an active ADMIN')],
+  ['Recovery worker respects dry run', edgeFunction.includes("Deno.env.get('PARKING_EMAIL_DRY_RUN') !== 'false'")],
+
   // Notifications.js checks
   ['Notifications.js renders templates by event_type', notifications.includes('eventType === \'incident.created\'')],
   ['Notifications.js uses incident-created.html template', notifications.includes('sendIncidentCreatedNotification')],
@@ -452,6 +458,8 @@ test('Recovery worker completes sending transition without violating NOT NULL', 
       original_obsolete_id: 'obsolete', created_at: '2026-12-02T00:00:00Z',
     }],
     incidents: [{ id: 'incident', community_id: 'community', state: 'Abierta' }],
+    profiles: [{ user_id: 'admin', email: 'admin@example.com', state: 'Activo' }],
+    community_members: [{ user_id: 'admin', community_id: 'community', state: 'Activo', roles: ['ADMIN'] }],
   });
   const workers = loadEdgeWorkers(supabase.service);
   const result = await workers.processRecoveryQueue('https://app.example');
