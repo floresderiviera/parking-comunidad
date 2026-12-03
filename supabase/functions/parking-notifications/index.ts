@@ -9,6 +9,7 @@ const service = createClient(url, serviceKey, { auth: { persistSession: false, a
 const zone = 'Europe/Madrid';
 const bucket = 'parking-private-reports';
 const OPERATIONAL_EMAILS_DISABLED = true;
+const PARKING_ADMIN_COPY_EMAIL = 'parkinggestioncomunidad@gmail.com';
 
 
 // Bridge transport function for MailApp via Apps Script
@@ -389,13 +390,18 @@ async function saveReport(community:RecordRow, period:{start:string;end:string},
     // RPC is private; use a restricted public wrapper if supported by schema exposure.
     if(queued.error) {
       const admins=await adminRecipients(community.id);
-      for(const admin of admins){
-        const result=await service.from('parking_notification_outbox').upsert({
-          community_id:community.id,event_type:'weekly.report',entity_id:record.id,
-          recipient_user_id:admin.user_id,recipient_email:admin.email,recipient_kind:'ADMIN',attachment_path:path
-        },{onConflict:'community_id,event_type,entity_id,recipient_email',ignoreDuplicates:true});
-        if(result.error)throw result.error;
-      }
+      const primary=admins.sort((a,b)=>{
+        const ak=String(a.email||'').trim().toLowerCase();
+        const bk=String(b.email||'').trim().toLowerCase();
+        return Number(ak===PARKING_ADMIN_COPY_EMAIL)-Number(bk===PARKING_ADMIN_COPY_EMAIL) ||
+          ak.localeCompare(bk);
+      })[0];
+      if(!primary)throw new Error('Weekly report requires an active primary ADMIN');
+      const result=await service.from('parking_notification_outbox').upsert({
+        community_id:community.id,event_type:'weekly.report',entity_id:record.id,
+        recipient_user_id:primary.user_id,recipient_email:primary.email,recipient_kind:'ADMIN',attachment_path:path
+      },{onConflict:'community_id,event_type,entity_id,recipient_email',ignoreDuplicates:true});
+      if(result.error)throw result.error;
     }
     return {status:'ready',community:community.slug,...generated};
   }catch(e){
@@ -570,12 +576,24 @@ async function processOutbox(appUrl:string,limit=20) {
         continue;
       }
       // Resolve active admins server-side. Owner notifications require admin copies.
-      const ownerCopies = row.recipient_kind === 'OWNER'
-        ? (await adminRecipients(row.community_id)).map((admin: RecordRow) => String(admin.email || '').trim().toLowerCase())
-            .filter((email: string) => email !== String(row.recipient_email || '').trim().toLowerCase())
-        : [];
-      if (row.recipient_kind === 'OWNER' && !ownerCopies.length) {
-        throw new Error('OWNER notification requires at least one active ADMIN in CC');
+      // Every event has exactly one primary recipient. Only the designated
+      // active ADMIN mailbox is copied; never CC all admins individually.
+      const ownerEvent = ['incident.created', 'incident.closed', 'request.resolved'].includes(row.event_type);
+      const adminEvent = ['request.created', 'weekly.report'].includes(row.event_type);
+      if ((ownerEvent && row.recipient_kind !== 'OWNER') ||
+          (adminEvent && row.recipient_kind !== 'ADMIN') ||
+          (!ownerEvent && !adminEvent)) {
+        throw new Error('Legacy recipient routing detected; manual review required');
+      }
+      const activeAdmins = await adminRecipients(row.community_id);
+      const copyIsActive = activeAdmins.some((admin: RecordRow) =>
+        String(admin.email || '').trim().toLowerCase() === PARKING_ADMIN_COPY_EMAIL);
+      if (!copyIsActive) throw new Error('Mandatory admin CC inactive; sending blocked');
+      const targetEmail = String(row.recipient_email || '').trim().toLowerCase();
+      const ownerCopies = targetEmail === PARKING_ADMIN_COPY_EMAIL ? [] : [PARKING_ADMIN_COPY_EMAIL];
+      if (adminEvent && !activeAdmins.some((admin: RecordRow) =>
+        String(admin.email || '').trim().toLowerCase() === targetEmail)) {
+        throw new Error('Primary ADMIN no longer active');
       }
       // Use Apps Script bridge for sending (no Gmail API fallback)
       sendAttempted=true;
@@ -765,116 +783,19 @@ async function adminRecoverObsoleteOutbox(communityId: string) {
  * Returns preview + execution summary.
  */
 async function adminExecuteRecovery(req:Request, communityId: string, body:Record<string, unknown>) {
-  const isRoot = await isAdminRoot(req, communityId);
-  if (!isRoot) throw new Error('ROOT access required');
-
-  // Check for explicit confirmation parameter
-  const confirm = body.confirm === true;
-
-  if (!confirm) {
-    // Return preview only if no confirmation
-    const preview = await adminRecoverObsoleteOutbox(communityId);
-    return {
-      status: 'preview-only-confirmation-required',
-      preview,
-      message: 'Preview only. Set confirm=true to execute recovery.'
-    };
-  }
-
-  // Get preview first
-  const preview = await adminRecoverObsoleteOutbox(communityId);
-
-  const recoverable = preview.candidates || [];
-  const alreadyInQueue: any[] = [];
-  const newlyCreated: any[] = [];
-  const failed: any[] = [];
-
-  for (const cand of recoverable) {
-    // Re-verify incident is still open (double-check)
-    const incident = await service.from('incidents')
-      .select('id, state, community_id, created_at')
-      .eq('id', cand.entityId)
-      .eq('community_id', communityId)
-      .maybeSingle();
-
-    if (!incident.data || incident.data.state !== 'Abierta') {
-      failed.push({ ...cand, reason: 'incident_closed_or_missing' });
-      continue;
-    }
-
-    // Check cutoff date again
-    const cutoff = new Date('2026-12-01T00:00:00+01:00');
-    const createdAt = new Date(incident.data.created_at);
-    if (createdAt < cutoff) {
-      failed.push({ ...cand, reason: 'before_cutoff_date' });
-      continue;
-    }
-
-    // Recipients may lose ADMIN membership between preview and confirmation.
-    const activeAdmins = await adminRecipients(communityId);
-    if (!activeAdmins.some(a => String(a.email || '').trim().toLowerCase() === cand.recipient)) {
-      failed.push({ ...cand, reason: 'recipient_no_longer_admin' });
-      continue;
-    }
-
-    // Check if already in recovery queue (should be caught in preview but double-check)
-    const existingRecovery = await service.from('parking_recovery_queue')
-      .select('id, state')
-      .eq('community_id', communityId)
-      .eq('incident_id', cand.entityId)
-      .eq('recipient_email', cand.recipient)
-      .maybeSingle();
-
-    if (existingRecovery.data) {
-      alreadyInQueue.push({ ...cand, reason: 'already_in_recovery_queue', recovery_id: existingRecovery.data.id });
-      continue;
-    }
-
-    // Create new recovery queue record
-    const newRecord = await service.from('parking_recovery_queue').insert({
-      community_id: communityId,
-      incident_id: cand.entityId,
-      recipient_email: cand.recipient,
-      recipient_kind: 'ADMIN',
-      state: 'pending',
-      original_obsolete_id: cand.obsoleteId,
-      created_at: new Date().toISOString()
-    }).select().single();
-
-    if (newRecord.error) {
-      failed.push({ ...cand, reason: newRecord.error.message });
-      continue;
-    }
-
-    newlyCreated.push({
-      ...cand,
-      newRecoveryId: newRecord.data.id,
-      status: 'pending'
-    });
-  }
-
-  return {
-    status: 'execution-complete',
-    preview: {
-      eligible: preview.eligible,
-      excluded: preview.excluded
-    },
-    alreadyInQueue: alreadyInQueue.length,
-    newlyCreated: newlyCreated.length,
-    failed: failed.length,
-    details: {
-      newlyCreated,
-      alreadyInQueue,
-      failed
-    }
-  };
+  if (!await isAdminRoot(req, communityId)) throw new Error('ROOT access required');
+  // Superseded: legacy recovery would send one incident email PER ADMIN.
+  // Never create messages from that contract after switching to owner + CC.
+  return {status:'disabled-routing-migration',
+    message:'La recuperación antigua por ADMIN queda deshabilitada. Reconciliar destinatarios OWNER y deduplicación antes de recuperar.'};
 }
 
 /**
- * Process the recovery queue - called by the tick worker
- * Similar to processOutbox but for recovery queue
+ * Legacy recovery worker retained for audit only; sending is blocked below.
  */
 async function processRecoveryQueue(appUrl: string, limit = 20) {
+  // Old queue models ADMIN as the primary recipient; incompatible with new routing.
+  return {sent:0, failed:0, blocked:0, mode:'SUPERSEDED_OWNER_CC'};
   if (OPERATIONAL_EMAILS_DISABLED) return { sent: 0, failed: 0, blocked: 0, mode: 'MANUAL_ONLY' };
 
   const now = new Date();

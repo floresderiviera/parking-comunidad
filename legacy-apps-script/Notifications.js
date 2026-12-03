@@ -266,17 +266,18 @@ function processOutboxMessage(outboxId, recipient, message) {
     throw new Error('Destinatario no autorizado: ' + email);
   }
 
-  // CC is restricted to owner emails and to explicitly allowlisted admins.
+  // Only the designated admin management mailbox is allowed as CC.
   const rawCc = message.cc == null ? [] : message.cc;
   if (!Array.isArray(rawCc) || rawCc.length > 10) throw new Error('Lista CC no válida');
   const cc = rawCc.map(function (item) { return String(item || '').trim().toLowerCase(); });
   const distinctCc = Array.from(new Set(cc));
   const allowlist = String(props.getProperty('PARKING_MAILAPP_ALLOWED_EMAILS') || '')
     .split(',').map(function (item) { return item.trim().toLowerCase(); }).filter(Boolean);
-  if (message.recipient_kind === 'OWNER' && distinctCc.length === 0)
-    throw new Error('El correo al propietario requiere administradores activos en CC');
-  if (message.recipient_kind !== 'OWNER' && distinctCc.length)
-    throw new Error('CC solo permitido para notificaciones a propietarios');
+  const copyEmail = 'parkinggestioncomunidad@gmail.com';
+  if (email !== copyEmail && (distinctCc.length !== 1 || distinctCc[0] !== copyEmail))
+    throw new Error('Toda notificación requiere el correo de gestión en CC');
+  if (email === copyEmail && distinctCc.length)
+    throw new Error('El correo de gestión no puede repetirse en Para y CC');
   if (cc.length !== distinctCc.length || distinctCc.some(function (address) {
     return !/^[^\s@<>\r\n]+@[^\s@<>\r\n]+\.[^\s@<>\r\n]+$/.test(address)
       || address === email || allowlist.indexOf(address) < 0;
