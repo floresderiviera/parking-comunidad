@@ -15,6 +15,11 @@ insert into auth.users (
 insert into public.communities(id,slug,name) values
  ('82000000-0000-4000-8000-000000000001','late-dwelling-qa','Late Dwelling QA'),
  ('82000000-0000-4000-8000-000000000002','late-dwelling-qa-other','Late Dwelling QA Other');
+insert into public.community_members(community_id,user_id,roles,state) values
+ ('82000000-0000-4000-8000-000000000001',
+  '81000000-0000-4000-8000-000000000001',array['PROPIETARIO'],'Activo'),
+ ('82000000-0000-4000-8000-000000000002',
+  '81000000-0000-4000-8000-000000000001',array['PROPIETARIO'],'Activo');
 insert into public.dwellings(id,community_id,display_name,responsible_user_id) values
  ('83000000-0000-4000-8000-000000000001','82000000-0000-4000-8000-000000000001',
   'Bloque 3, 1A','81000000-0000-4000-8000-000000000001'),
