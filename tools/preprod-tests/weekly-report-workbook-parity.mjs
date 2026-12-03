@@ -39,7 +39,19 @@ assert.equal(housing({block:'',floor:'2',apartment:'A',display_name:'Nombre exis
 assert.equal(housing(undefined),'Sin vivienda identificada');
 assert.match(src,/const names=\(r:RecordRow\)=>weeklyDwellingLabel\(ds\.get\(r\.dwelling_id\)\)/);
 assert.match(src,/const id=r\.dwelling_id\|\|'SIN_VIVIENDA'/);
-assert.match(src,/repeatGroup\('Vivienda',r=>r\.dwelling_id\|\|r\.id,names\)/);
+assert.match(src,/recurrenceByDwelling\.set\(r\.dwelling_id/);
+// One repeat row per historical dwelling; current owner is explicitly referential.
+const repeatStart=src.indexOf("const repeat=makeSheet(workbook,'Reincidencias'");
+const repeatEnd=src.indexOf('// 6. Completar la primera hoja',repeatStart);
+assert.ok(repeatStart>=0&&repeatEnd>repeatStart);
+const repeatSource=src.slice(repeatStart,repeatEnd);
+assert.match(repeatSource,/\['Vivienda','Propietario actual \(referencial\)','Incidencias 365 días'/);
+assert.match(repeatSource,/if\(!r\.dwelling_id\)continue/);
+assert.match(repeatSource,/recurrenceByDwelling\.set\(r\.dwelling_id/);
+assert.match(repeatSource,/rows\.length>=2/);
+assert.match(repeatSource,/propertyOwner\(rows\[0\]\)/);
+assert.doesNotMatch(repeatSource,/repeatGroup\('Propietario'/);
+assert.doesNotMatch(repeatSource,/\['Ámbito','Vivienda \/ propietario'/);
 // Verify construction order without mutating ExcelJS workbook views at runtime.
 const makeSheetNames=[...src.matchAll(/const (?:summary|vivienda|owners|detailSheet|pending|repeat)=makeSheet\(workbook,'([^']+)'/g)].map(m=>m[1]);
 assert.deepEqual(makeSheetNames,
