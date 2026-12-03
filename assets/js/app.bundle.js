@@ -979,6 +979,52 @@ const PARKING_UI_EN_EXACT={
   'Siguiente':'Next'
 };
 
+Object.assign(PARKING_UI_EN_EXACT,{
+  "Simulación v2 · NO ACTIVA":"v2 simulation · NOT ACTIVE",
+  "Comparativa de comportamiento; no modifica la puntuación oficial ni los descuentos históricos congelados.":"Behavior comparison; it does not change the official score or frozen historical deductions.",
+  "Vivienda · propuesta v2":"Property · v2 proposal",
+  "Propietario · propuesta v2":"Owner · v2 proposal",
+  "Estas reglas no modifican el índice activo. El guardado requiere la migración preparatoria v2 aprobada e instalada.":"These rules do not change the active index. Saving requires the approved and installed v2 preparatory migration.",
+  "Reincidencia (días)":"Repeat offence (days)",
+  "Intervalo de recuperación (días)":"Recovery interval (days)",
+  "Seguimientos validados máximos":"Maximum validated follow-ups",
+  "Motivo del borrador v2":"Reason for v2 draft",
+  "Guardar borrador v2 (sin activar)":"Save v2 draft (without activation)",
+  "Propuesta v2 · simulación aislada (NO ACTIVA)":"v2 proposal · isolated simulation (NOT ACTIVE)",
+  "Comparativa de ejemplo con prioridad Alta, sin penalizar intentos administrativos. No guarda datos ni cambia reglas activas.":"High-priority example comparison, without penalties for administrative attempts. Does not save data or change active rules.",
+  "Los campos editables y «Guardar nueva versión» corresponden exclusivamente a v1. La versión 2 requerirá aprobación y migración de Supabase.":"Editable fields and 'Save new version' apply only to v1. Version 2 requires approval and a Supabase migration.",
+  "Borrador v2 disponible · versión":"v2 draft available · version",
+  "Sin migración de borradores v2: simulación local únicamente. No se ha modificado Supabase.":"No v2 draft migration: local simulation only. Supabase was not changed.",
+  "Borrador v2 guardado · versión":"v2 draft saved · version",
+  "Comparativa de propuesta. No cambia el índice oficial ni los cierres históricos.":"Proposal comparison. It does not change the official index or historical closures.",
+  "Vivienda:":"Property:",
+  "Propietario:":"Owner:",
+  "Índice de cumplimiento · simulación v2":"Compliance index · v2 simulation",
+  "Reglas v2 · borrador independiente":"v2 rules · separate draft",
+  "Comprobando disponibilidad del borrador v2...":"Checking v2 draft availability...",
+  "NO ACTIVO":"NOT ACTIVE",
+  "Confirmada":"Confirmed",
+  "Abierta provisional":"Provisionally open",
+  "Infundada":"Unfounded",
+});
+
+Object.assign(PARKING_UI_EN_EXACT,{
+  'Índice v2 activo':'v2 index active',
+  'Índice de cumplimiento v2 · ACTIVO':'Compliance index v2 · ACTIVE',
+  'Motor v2 no activo':'v2 engine not active',
+  'Puntuaciones oficiales v2.':'Official v2 scores.'
+});
+
+Object.assign(PARKING_UI_EN_EXACT,{
+  'Reglas compartidas por Incidencias, Solicitudes, vivienda y propietario. Motor v1 (referencia):':
+    'Rules shared across incidents, requests, properties and owners. v1 engine (reference):'
+});
+
+Object.assign(PARKING_UI_EN_EXACT,{
+  "Propuesta orientativa NO ACTIVA. Las puntuaciones oficiales siguen usando v1. Solo se calculan incidencias atribuidas a las viviendas visibles y sus responsables históricos identificados.":"Illustrative proposal, NOT ACTIVE. Official scores still use v1. Only incidents attributed to visible properties and their historically identified responsible users are counted.",
+  "Puntuaciones oficiales v2. Solo se calculan incidencias atribuidas a las viviendas visibles y sus responsables históricos identificados.":"Official v2 scores. Only incidents attributed to visible properties and their historically identified responsible users are counted.",
+});
+
 const PARKING_UI_EN_ATTRIBUTES={
   'Buscar vivienda...':'Search property...',
   'Matrícula, temporal o vivienda...':'Plate, temporary plate or property...',
@@ -1160,6 +1206,10 @@ Object.assign(PARKING_UI_EN_EXACT,{
 });
 
 function uiTranslateDynamic(text){
+  text=String(text??'')
+    .replace(/^Borrador v2 disponible · versión (\d+) · NO ACTIVO$/, 'v2 draft available · version $1 · NOT ACTIVE')
+    .replace(/^Borrador v2 guardado · versión (\d+) · NO ACTIVO$/, 'v2 draft saved · version $1 · NOT ACTIVE');
+
   let value=String(text??'').replace(/＋/g,'+');
   value=value.replace(/^Descargar ZIP \((\d+)\)$/, 'Download ZIP ($1)');
   value=value.replace(/^Seleccionar incidencia (.+)$/, 'Select incident $1');
@@ -2331,6 +2381,7 @@ function parkingComplianceRules(source={}){
 function parkingComplianceSetRules(source){
   const normalized=parkingComplianceRules(source);
   state.cache.complianceRules=normalized;
+  state.cache.complianceV2Mode=source?.v2?.enabled===true?source.v2:null;
   return normalized;
 }
 
@@ -2360,6 +2411,30 @@ function parkingComplianceRecovery(raw,days,rules){
 }
 
 function parkingScore(rows,options={}){
+  const v2=state?.cache?.complianceV2Mode;
+  if(v2?.enabled===true && options.forceV1!==true){
+    const sample=window.ParkingComplianceV2.v2Score(rows,{
+      rules:v2.rules,
+      now:options.now,
+      closeId:options.closeId,
+      action:options.action,
+      excludeId:options.exclude
+    });
+    const details=sample.items.map(item=>({
+      ...item,origin:item.source,
+      attempts:item.evidenceCount,
+      linked:1,
+      closedValid:item.confirmed
+    }));
+    return {
+      ...sample,items:details,
+      closed:sample.confirmed,
+      followups:details.reduce((sum,item)=>sum+item.evidenceCount,0),
+      duplicates:sample.duplicates||0,
+      daysWithoutDetection:sample.cleanDays,
+      rules:{...v2.rules,version:v2.version,mode:'v2'}
+    };
+  }
   const rules=parkingComplianceRules(options.rules||parkingComplianceActiveRules());
   const now=Number(options.now||Date.now()),cut=now-rules.window_days*86400000;
   const candidates=[];
@@ -2420,6 +2495,156 @@ function parkingComplianceScore(rows,currentId,options={}){
     open:score.open,previous:score.items.length,history:score.items.map(item=>item.row),
     recovery:score.recovery,raw:score.raw,excluded:score.excluded};
 }
+window.ParkingComplianceV2=(()=>{
+'use strict';
+
+// Experimental V2: isolated, opt-in and WITHOUT production wiring.
+// No DB writes, no automatic sanctions. The caller must pass validated evidence.
+const DEFAULTS_V2 = Object.freeze({
+  open: Object.freeze({Normal:2,'Atención':4,Alta:6,'Crítica':10}),
+  confirmed: Object.freeze({Normal:5,'Atención':8,Alta:12,'Crítica':20}),
+  recurrence: Object.freeze({Normal:2,'Atención':3,Alta:4,'Crítica':6}),
+  recurrence_days:90, window_days:365,
+  recovery_days:30, recovery_step:5,
+  max_confirmed_followups:4
+});
+const EXCLUDED = new Set(['', 'Sin actuación', 'Datos corregidos', 'Anulada', 'Anulado', 'Infundada', 'Infundado']);
+const DAY = 86400000;
+
+function dateMs(value) {
+  const ms = Date.parse(value || '');
+  return Number.isFinite(ms) ? ms : NaN;
+}
+function priority(value) {
+  return ['Normal','Atención','Alta','Crítica'].includes(value) ? value : 'Normal';
+}
+function intParam(value,fallback,min,max) {
+  const n=Number(value);
+  return Number.isInteger(n) && n>=min && n<=max ? n : fallback;
+}
+function v2Rules(input={}) {
+  const rules={};
+  for(const name of ['open','confirmed','recurrence']){
+    rules[name]={};
+    for(const level of ['Normal','Atención','Alta','Crítica']){
+      rules[name][level]=intParam(input?.[name]?.[level],DEFAULTS_V2[name][level],0,100);
+    }
+  }
+  rules.recurrence_days=intParam(input.recurrence_days,90,1,3650);
+  rules.window_days=intParam(input.window_days,365,30,3650);
+  rules.recovery_days=intParam(input.recovery_days,30,1,3650);
+  rules.recovery_step=intParam(input.recovery_step,5,0,100);
+  rules.max_confirmed_followups=intParam(input.max_confirmed_followups,4,0,20);
+  return rules;
+}
+function validatedFollowups(row,rules) {
+  // Administrative comments and attempts NEVER count. Evidence must be explicitly validated.
+  const entries=Array.isArray(row.ValidatedFollowups) ? row.ValidatedFollowups : [];
+  const unique=new Set();
+  for(const evidence of entries){
+    if(evidence?.validated===true && typeof evidence.id==='string' && evidence.id.trim()){
+      unique.add(evidence.id.trim());
+    }
+  }
+  return Math.min(unique.size,rules.max_confirmed_followups);
+}
+function freezePoints(row) {
+  const value=row.CompliancePoints;
+  if(value===null||value===undefined||value==='')return null;
+  const n=Number(value);
+  return Number.isFinite(n) ? Math.max(0,Math.min(100,n)) : null;
+}
+function v2Score(rows,options={}) {
+  const rules=v2Rules(options.rules||{});
+  const now=Number.isFinite(options.now) ? options.now : Date.now();
+  const cut=now-rules.window_days*DAY;
+  const seen=new Set(), candidates=[];
+  for(const record of rows||[]) {
+    const id=String(record?.ID_Incidencia||'');
+    if(!id||seen.has(id)||id===options.excludeId)continue;
+    seen.add(id);
+    const at=dateMs(record.FechaHora);
+    if(!Number.isFinite(at)||at<cut||at>now)continue;
+    const simulated=options.closeId===id && typeof options.action==='string';
+    const row=simulated?{...record,Estado:'Cerrada',AccionCierre:options.action,CompliancePoints:null}:record;
+    const open=row.Estado!=='Cerrada';
+    const excluded=!open&&EXCLUDED.has(String(row.AccionCierre||''));
+    const level=priority(row.PrioridadInicial||row.Prioridad);
+    const frozen=simulated?null:freezePoints(row);
+    candidates.push({id,row,at,level,open,excluded,frozen});
+  }
+  const grouped=new Map();
+  for(const item of candidates){
+    const row=item.row, event=String(row.ID_Evento||'').trim();
+    const relation=[
+      row.ID_Vivienda||'',row.ID_PropietarioAlHecho||'',row.Tipo||'',
+      row.Situacion||'',row.MatriculaRelacionada||'',
+      row.MatriculaInfraccion||row.MatriculaObservada||'',row.ID_VehiculoRelacionado||''
+    ].join('|');
+    const key=event?'event:'+event+'|'+relation:'incident:'+item.id;
+    const previous=grouped.get(key);
+    const rank=x=>(x.open?1:x.excluded?0:2)*1000+
+      (x.level==='Crítica'?4:x.level==='Alta'?3:x.level==='Atención'?2:1);
+    if(!previous||rank(item)>rank(previous))grouped.set(key,item);
+  }
+  const unique=[...grouped.values()];
+  unique.sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
+  const recentByActorType=new Map();
+  const items=[];
+  for(const item of unique) {
+    const {row,level,open,excluded,frozen,at}=item;
+    const confirmed=!open&&!excluded;
+    const actor=String(row.ID_PropietarioAlHecho||'').trim();
+    const type=String(row.Tipo||'').trim();
+    const key=actor&&type?JSON.stringify([actor,type]):null;
+    const earlier=key?(recentByActorType.get(key)||[]):[];
+    const event=String(row.ID_Evento||'').trim();
+    const repeated=confirmed&&earlier.some(prior=>
+      at-prior.at<=rules.recurrence_days*DAY &&
+      (!event || prior.event!==event)
+    );
+    const evidenceCount=validatedFollowups(row,rules);
+    // V2 has no automatic follow-up penalty: evidence is displayed for review only.
+    let loss=0,source='provisional';
+    if(confirmed) {
+      if(frozen!==null) {
+        loss=frozen;
+        source='historic-frozen';
+      } else {
+        loss=rules.confirmed[level]+(repeated?rules.recurrence[level]:0);
+        source='v2-confirmed';
+      }
+      if(key)recentByActorType.set(key,[...earlier,{at,event}]);
+    } else if(open) {
+      loss=rules.open[level];
+    } else {
+      source='excluded';
+    }
+    loss=Math.max(0,Math.min(100,loss));
+    items.push({...item,loss,source,confirmed,repeated:!!repeated,evidenceCount});
+  }
+  const raw=items.reduce((sum,x)=>sum+x.loss,0);
+  const confirmedLoss=items.filter(x=>x.confirmed).reduce((sum,x)=>sum+x.loss,0);
+  const lastConfirmed=Math.max(0,...items.filter(x=>x.confirmed).map(x=>{
+    const closed=dateMs(x.row.FechaCierre);
+    return Number.isFinite(closed)&&closed<=now&&closed>=x.at?closed:x.at;
+  }));
+  const cleanDays=lastConfirmed?Math.max(0,Math.floor((now-lastConfirmed)/DAY)):0;
+  // Recovery offsets confirmed penalties only. Open provisional cost is never forgiven.
+  const recovery=lastConfirmed?Math.min(confirmedLoss,Math.floor(cleanDays/rules.recovery_days)*rules.recovery_step):0;
+  return {
+    score:Math.max(0,Math.min(100,100-raw+recovery)),raw,recovery,cleanDays,
+    provisional:items.filter(x=>x.open).reduce((sum,x)=>sum+x.loss,0),
+    confirmed:items.filter(x=>x.confirmed).length,
+    open:items.filter(x=>x.open).length,
+    excluded:items.filter(x=>x.excluded).length,
+    recurrences:items.filter(x=>x.repeated).length,
+    items,rules
+  };
+}
+return {DEFAULTS_V2,v2Rules,v2Score};
+
+})();
 function requestTypeLabel(v){return v==='REACTIVACION_VEHICULO'?'Activación de vehículo':v==='RENOVACION_QR'?'Renovación de QR':v==='PERMANENCIA_PROLONGADA'?'Permanencia prolongada':v}
 const PAGE_SIZE=20;
 function shortDateTime(v){if(!v)return '—';return parkingMadridDateTime(v)||'—'}
@@ -3913,6 +4138,7 @@ async function housingDetailView(id){
     const pendingReq=reqs.filter(x=>x.Estado==='Abierta');
     const ownerIncs=d.ownerIncidents||[];
     const homeScore=parkingScore(incs),ownerScore=h.ResponsableUserId?parkingScore(ownerIncs):null;
+    const v2HomeScore=window.ParkingComplianceV2.v2Score(incs,{rules:state?.cache?.complianceV2Mode?.rules||{}}),v2OwnerScore=h.ResponsableUserId?window.ParkingComplianceV2.v2Score(ownerIncs,{rules:state?.cache?.complianceV2Mode?.rules||{}}):null;
     const now=Date.now(),withinDays=(x,n)=>{const t=Date.parse(x.FechaHora||'');return Number.isFinite(t)&&t<=now&&t>=now-n*86400000};
     const historic=(items,openTest)=>({
       total:items.length,
@@ -3952,7 +4178,7 @@ async function housingDetailView(id){
       <section class="summary-section"><div class="head"><h2>Índice de cumplimiento</h2></div><div class="summary-grid">
 ${card(homeScore.score+"/100","Puntuación vivienda",homeScore.open+" abiertas · "+homeScore.closed+" cerradas con actuación · "+homeScore.followups+" seguimientos")}
 ${card(ownerScore?ownerScore.score+"/100":"Sin datos","Puntuación propietario",ownerScore?ownerScore.open+" abiertas · "+ownerScore.closed+" cerradas con actuación · "+ownerScore.followups+" seguimientos":"Sin atribución verificada")}
-</div></section>
+</div><div class="message"><b>${state?.cache?.complianceV2Mode?.enabled?"Índice v2 activo":"Simulación v2 · NO ACTIVA"}</b><p class="muted">Comparativa de comportamiento; no modifica la puntuación oficial ni los descuentos históricos congelados.</p><div class="summary-grid"><article class="summary-card"><b>${esc(v2HomeScore.score)}/100</b><span>Vivienda · propuesta v2</span><small>${esc(v2HomeScore.confirmed)} confirmadas · ${esc(v2HomeScore.open)} abiertas</small></article><article class="summary-card"><b>${v2OwnerScore?esc(v2OwnerScore.score)+"/100":"Sin datos"}</b><span>Propietario · propuesta v2</span><small>${v2OwnerScore?esc(v2OwnerScore.recurrences)+" reincidencias":"Sin atribución verificada"}</small></article></div></div></section>
 <section class="summary-section"><div class="head"><h2>Historial y reincidencias</h2></div><div class="summary-grid">
         ${card(houseStats.total,'Incidencias históricas',`${houseStats.open} abiertas · ${houseStats.total-houseStats.open} cerradas`,'history-incidents')}
         ${card(houseStats.last30,'Últimos 30 días',`${houseStats.last90} en 90 días · ${houseStats.last365} en 365 días`,'history-incidents')}
@@ -4116,7 +4342,7 @@ async function configurationView(initialTab='identity'){
       ];
       const numeric=(key,label,min,max)=>`<div class="field"><label>${esc(label)}</label><input type="number" name="${esc(key)}" min="${min}" max="${max}" value="${esc(rules[key])}" required></div>`;
       panel.innerHTML=`<form id="compliance-rules-form" class="settings-layout compliance-settings">
-        <section class="card settings-main"><div class="head"><div><h2>Índice de Cumplimiento</h2><p class="muted">Reglas compartidas por Incidencias, Solicitudes, vivienda y propietario. Versión activa: <b>v${esc(rules.version||0)}</b>.</p></div><span class="system-pill ok">0–100</span></div>
+        <section class="card settings-main"><div class="head"><div><h2>Índice de Cumplimiento</h2><p class="muted">Reglas compartidas por Incidencias, Solicitudes, vivienda y propietario. Motor v1 (referencia): <b>v${esc(rules.version||0)}</b>. ${state?.cache?.complianceV2Mode?.enabled?"Motor v2 ACTIVADO · versión "+esc(state.cache.complianceV2Mode.version):"Motor v2 no activo"}.</p></div><span class="system-pill ok">0–100</span></div>
           <p class="message">Las solicitudes no descuentan puntos. La prioridad inicial determina el descuento base; los seguimientos usan la prioridad alcanzada, evitando volver a aplicar la repetición sobre el descuento base. Al cerrar se congela la versión y el descuento del expediente.</p>
           <h3>Descuentos por expediente</h3><div class="form compliance-weight-grid">${fields.map(([key,label])=>numeric(key,label,0,100)).join('')}</div>
           <h3>Límites y ventana</h3><div class="form">${numeric('max_followups','Seguimientos computables por expediente',0,20)}${numeric('window_days','Ventana de cálculo (días)',30,3650)}</div>
@@ -4126,10 +4352,83 @@ async function configurationView(initialTab='identity'){
         <aside class="settings-side"><section class="card"><h2>Vista previa</h2><p class="muted">La simulación no escribe en la base de datos.</p><div id="compliance-rule-preview"></div></section><section class="card"><h2>Trazabilidad</h2><p><b>Versión actual:</b> v${esc(rules.version||0)}</p><p><b>Motivo:</b> ${esc(rules.reason||'Reglas iniciales')}</p><p><b>Creada:</b> ${rules.created_at?esc(shortDateTime(rules.created_at)):'—'}</p><p class="subtle">Cada guardado crea una versión nueva y una entrada de Auditoría. No existen ajustes manuales de puntuación.</p></section></aside>
         <div class="settings-save"><button type="submit">Guardar nueva versión</button></div>
       </form>`;
+
+      const v2Levels=['Normal','Atención','Alta','Crítica'];
+      const v2Sections=[['open','Abierta (provisional)'],['confirmed','Confirmada'],['recurrence','Recargo por reincidencia']];
+      const v2Defs=window.ParkingComplianceV2.v2Rules({});
+      const v2Controls=v2Sections.map(([group,label])=>`
+        <h4>${esc(label)}</h4><div class="form compliance-weight-grid">${v2Levels.map(level=>`
+          <div class="field"><label>${esc(level)}</label>
+          <input type="number" min="0" max="100" required name="${group}__${level}" value="${v2Defs[group][level]}"></div>
+        `).join('')}</div>`).join('');
+      panel.insertAdjacentHTML('beforeend',`
+        <section class="card" style="margin-top:1rem">
+          <h2>Reglas v2 · borrador independiente</h2>
+          <p class="muted">Estas reglas no modifican el índice activo. El guardado requiere la migración preparatoria v2 aprobada e instalada.</p>
+          <div id="compliance-v2-draft-status" class="message">Comprobando disponibilidad del borrador v2...</div>
+          <form id="compliance-v2-draft-form" class="form">
+            ${v2Controls}
+            <div class="field"><label>Reincidencia (días)</label><input type="number" min="1" max="3650" required name="recurrence_days" value="90"></div>
+            <div class="field"><label>Ventana de cálculo (días)</label><input type="number" min="30" max="3650" required name="window_days" value="365"></div>
+            <div class="field"><label>Intervalo de recuperación (días)</label><input type="number" min="1" max="3650" required name="recovery_days" value="30"></div>
+            <div class="field"><label>Puntos por intervalo</label><input type="number" min="0" max="100" required name="recovery_step" value="5"></div>
+            <div class="field"><label>Seguimientos validados máximos</label><input type="number" min="0" max="20" required name="max_confirmed_followups" value="4"></div>
+            <div class="field wide"><label>Motivo del borrador v2</label><textarea name="reason" minlength="8" maxlength="500" required></textarea></div>
+            <div class="actions wide"><button id="compliance-v2-save" type="submit" disabled>Guardar borrador v2 (sin activar)</button></div>
+          </form>
+        </section>`);
+      const v2Form=$('#compliance-v2-draft-form'),v2Status=$('#compliance-v2-draft-status'),v2Save=$('#compliance-v2-save');
+      let v2BackendReady=false;
+      const v2Values=()=>{
+        const data=Object.fromEntries(new FormData(v2Form));
+        const cfg={};
+        for(const [group] of v2Sections){
+          cfg[group]={};
+          for(const level of v2Levels)cfg[group][level]=Number(data[group+'__'+level]);
+        }
+        for(const key of ['recurrence_days','window_days','recovery_days','recovery_step','max_confirmed_followups'])cfg[key]=Number(data[key]);
+        return window.ParkingComplianceV2.v2Rules(cfg);
+      };
+      const v2Fill=rules=>{
+        const cfg=window.ParkingComplianceV2.v2Rules(rules);
+        for(const [group] of v2Sections)for(const level of v2Levels){
+          const input=v2Form.elements.namedItem(group+'__'+level);
+          if(input)input.value=cfg[group][level];
+        }
+        for(const key of ['recurrence_days','window_days','recovery_days','recovery_step','max_confirmed_followups']){
+          const input=v2Form.elements.namedItem(key);if(input)input.value=cfg[key];
+        }
+      };
       const form=$('#compliance-rules-form'),preview=$('#compliance-rule-preview');
       const values=()=>{const data=Object.fromEntries(new FormData(form));const out={};Object.keys(PARKING_COMPLIANCE_DEFAULTS).forEach(key=>out[key]=Number(data[key]));return parkingComplianceRules(out)};
-      const renderPreview=()=>{const proposed=values(),sample=[{ID_Incidencia:'preview',ID_Evento:'preview',FechaHora:new Date().toISOString(),Estado:'Abierta',PrioridadInicial:'Normal',Prioridad:'Alta',Intentos:5,Tipo:'Ejemplo'}],open=parkingScore(sample,{rules:proposed}),closed=parkingScore(sample,{rules:proposed,closeId:'preview',action:'Aviso al propietario'}),excluded=parkingScore(sample,{rules:proposed,closeId:'preview',action:'Sin actuación'});preview.innerHTML=`<div class="summary-grid"><article class="summary-card"><b>${open.score}/100</b><span>Abierta con 5 intentos</span><small>−${open.raw} puntos</small></article><article class="summary-card"><b>${closed.score}/100</b><span>Cierre confirmado</span><small>−${closed.raw} puntos</small></article><article class="summary-card"><b>${excluded.score}/100</b><span>Cierre infundado/sin actuación</span><small>0 puntos</small></article></div><p class="subtle">Ejemplo: prioridad inicial Normal, prioridad alcanzada Alta y cuatro seguimientos. Resultado actual → resultante sin persistir cambios.</p>`};
-      form.addEventListener('input',renderPreview);renderPreview();
+      const renderPreview=()=>{const proposed=values(),sample=[{ID_Incidencia:'preview',ID_Evento:'preview',FechaHora:new Date().toISOString(),Estado:'Abierta',PrioridadInicial:'Normal',Prioridad:'Alta',Intentos:5,Tipo:'Ejemplo'}],open=parkingScore(sample,{rules:proposed,forceV1:true}),closed=parkingScore(sample,{rules:proposed,forceV1:true,closeId:'preview',action:'Aviso al propietario'}),excluded=parkingScore(sample,{rules:proposed,forceV1:true,closeId:'preview',action:'Sin actuación'});const v2Example=[{ID_Incidencia:'v2-example',ID_Vivienda:'preview-home',ID_PropietarioAlHecho:'preview-owner',Tipo:'Estacionamiento o ubicación indebida',FechaHora:new Date().toISOString(),Estado:'Abierta',PrioridadInicial:'Alta',Prioridad:'Alta',Intentos:5}];
+        const v2Open=window.ParkingComplianceV2.v2Score(v2Example,{rules:v2Values()});
+        const v2Confirmed=window.ParkingComplianceV2.v2Score(v2Example,{rules:v2Values(),closeId:'v2-example',action:'Aviso al propietario'});
+        const v2Excluded=window.ParkingComplianceV2.v2Score(v2Example,{rules:v2Values(),closeId:'v2-example',action:'Sin actuación'});
+        preview.innerHTML=`<div class="summary-grid"><article class="summary-card"><b>${open.score}/100</b><span>Abierta con 5 intentos</span><small>−${open.raw} puntos</small></article><article class="summary-card"><b>${closed.score}/100</b><span>Cierre confirmado</span><small>−${closed.raw} puntos</small></article><article class="summary-card"><b>${excluded.score}/100</b><span>Cierre infundado/sin actuación</span><small>0 puntos</small></article></div><p class="subtle">Ejemplo: prioridad inicial Normal, prioridad alcanzada Alta y cuatro seguimientos. Resultado actual → resultante sin persistir cambios.</p><hr><h3>Propuesta v2 · simulación aislada (NO ACTIVA)</h3><p class="muted">Comparativa de ejemplo con prioridad Alta, sin penalizar intentos administrativos. No guarda datos ni cambia reglas activas.</p><div class="summary-grid"><article class="summary-card"><b>${v2Open.score}/100</b><span>Abierta provisional</span><small>−${v2Open.raw} puntos</small></article><article class="summary-card"><b>${v2Confirmed.score}/100</b><span>Confirmada</span><small>−${v2Confirmed.raw} puntos</small></article><article class="summary-card"><b>${v2Excluded.score}/100</b><span>Infundada</span><small>0 puntos</small></article></div><p class="subtle">Los campos editables y «Guardar nueva versión» corresponden exclusivamente a v1. La versión 2 requerirá aprobación y migración de Supabase.</p>`};
+      form.addEventListener('input',renderPreview);
+      v2Form.addEventListener('input',renderPreview);
+      renderPreview();
+      try{
+        const draft=await call('getComplianceV2Draft');
+        v2BackendReady=true;v2Save.disabled=false;
+        v2Fill(draft.rules||{});
+        v2Status.textContent='Borrador v2 disponible · versión '+(draft.version||0)+' · NO ACTIVO';
+        renderPreview();
+      }catch(error){
+        v2Status.textContent='Sin migración de borradores v2: simulación local únicamente. No se ha modificado Supabase.';
+      }
+      v2Form.onsubmit=async event=>{
+        event.preventDefault();
+        if(!v2BackendReady)return;
+        busy(v2Save);
+        try{
+          const draft=await call('saveComplianceV2Draft',{rules:v2Values(),reason:v2Form.elements.namedItem('reason').value});
+          v2Status.textContent='Borrador v2 guardado · versión '+draft.version+' · NO ACTIVO';
+          toast('Borrador v2 guardado sin activar.');
+        }catch(error){toast(error.message||String(error),true)}
+        finally{busy(v2Save,false)}
+      };
       form.onsubmit=async event=>{event.preventDefault();const button=event.submitter;busy(button);try{const data=Object.fromEntries(new FormData(form));const saved=await call('saveComplianceRules',{rules:values(),reason:data.reason});parkingComplianceSetRules(saved);toast(`Reglas guardadas como versión ${saved.version}.`);await renderCompliance()}catch(error){toast(error.message||String(error),true);busy(button,false)}};
     }
 
@@ -5334,10 +5633,17 @@ function saveIncidentBulkZip(blob){
 }
 function parkingScorePanel(row,all,ownerId,options={}){
  const home=all.filter(x=>row.ID_Vivienda&&x.ID_Vivienda===row.ID_Vivienda),owned=ownerId?all.filter(x=>x.ID_PropietarioAlHecho===ownerId):[];
- const rules=options.rules||parkingComplianceActiveRules();
+ const mode=state?.cache?.complianceV2Mode;
+ const rules=mode?.enabled
+  ? {...parkingComplianceActiveRules(),version:mode.version,window_days:mode.rules.window_days}
+  : options.rules||parkingComplianceActiveRules();
  const current=parkingScore(home,{rules}),person=ownerId?parkingScore(owned,{rules}):null;
  const prospective=options.action?parkingScore(home,{rules,closeId:row.ID_Incidencia,action:options.action}):null;
  const nextOwner=options.action&&ownerId?parkingScore(owned,{rules,closeId:row.ID_Incidencia,action:options.action}):null;
+ const v2Current=window.ParkingComplianceV2.v2Score(home,{rules:mode?.rules||{}});
+ const v2Owner=ownerId?window.ParkingComplianceV2.v2Score(owned,{rules:mode?.rules||{}}):null;
+ const v2After=options.action?window.ParkingComplianceV2.v2Score(home,{rules:mode?.rules||{},closeId:row.ID_Incidencia,action:options.action}):null;
+ const v2OwnerAfter=options.action&&ownerId?window.ParkingComplianceV2.v2Score(owned,{rules:mode?.rules||{},closeId:row.ID_Incidencia,action:options.action}):null;
  const result=(name,score,after)=>`<div class="card incident-stat-card" style="flex:1;min-width:220px">
    <span>${name}</span><b>${score?score.score+'/100':'Sin atribución verificada'}</b>
    <small>${score?`${score.open} abiertas · ${score.closed} confirmadas · ${score.excluded} excluidas · ${score.followups} seguimientos`:'Sin historial atribuible'}</small>
@@ -5346,13 +5652,19 @@ function parkingScorePanel(row,all,ownerId,options={}){
  </div>`;
  const entries=current.items.slice(0,12);
  return `<section class="card incident-compliance-panel" id="incident-compliance-panel" style="margin:1rem 0">
-   <div class="head"><h3>Antecedentes y puntuación de cumplimiento</h3><span class="system-pill ok">Reglas v${esc(rules.version||0)}</span></div>
+   <div class="head"><h3>Antecedentes y puntuación de cumplimiento</h3><span class="system-pill ok">Reglas ${mode?.enabled?"v2 · ":"v"}${esc(rules.version||0)}</span></div>
    <p class="muted">Índice explicable de ${esc(rules.window_days)} días. Las solicitudes no descuentan puntos. Los cierres anulados, infundados, sin actuación o con datos corregidos se excluyen.</p>
    <div style="display:flex;flex-wrap:wrap;gap:.75rem">${result('Vivienda',current,prospective)}${result('Propietario',person,nextOwner)}</div>
+   <div class="message"><b>${mode?.enabled?"Índice v2 activo":"Simulación v2 · NO ACTIVA"}</b>
+     <p class="muted">Comparativa de propuesta. No cambia el índice oficial ni los cierres históricos.</p>
+     <p><b>Vivienda:</b> ${v2Current.score}/100 ${v2After?'→ '+v2After.score+'/100 (si se cierra)':''}
+     · <b>Propietario:</b> ${v2Owner?v2Owner.score+'/100':'Sin atribución verificada'}
+     ${v2OwnerAfter?'→ '+v2OwnerAfter.score+'/100 (si se cierra)':''}</p>
+   </div>
    <p class="muted">Origen: reglas activas de la comunidad y fundamentos congelados al cerrar. Eventos vinculados se computan una sola vez (${current.duplicates} duplicado${current.duplicates===1?'':'s'} excluido${current.duplicates===1?'':'s'}).</p>
    <details><summary>Ver antecedentes y desglose</summary>
-   <ul>${entries.map(x=>`<li>${esc(shortDateTime(x.row.FechaHora))} · ${esc(x.row.Tipo)} · ${esc(x.row.Estado)} · ${x.attempts+1} intentos · ${x.loss?`−${x.loss}`:'0'} puntos · ${esc(x.origin)}${x.linked>1?` · ${x.linked} eventos vinculados`:''}</li>`).join('')||'<li>Sin antecedentes computables.</li>'}</ul>
-   ${current.recovery?`<p><b>Puntos recuperados:</b> +${current.recovery} tras ${current.daysWithoutDetection} días sin nuevas detecciones y sin casos abiertos.</p>`:''}
+   <ul>${entries.map(x=>`<li>${esc(shortDateTime(x.row.FechaHora))} · ${esc(x.row.Tipo)} · ${esc(x.row.Estado)} · ${mode?.enabled?x.evidenceCount+" seguimientos validados":(x.attempts+1)+" intentos"} · ${x.loss?`−${x.loss}`:'0'} puntos · ${esc(x.origin)}${x.linked>1?` · ${x.linked} eventos vinculados`:''}</li>`).join('')||'<li>Sin antecedentes computables.</li>'}</ul>
+   ${current.recovery?`<p><b>Puntos recuperados:</b> +${current.recovery} tras ${current.daysWithoutDetection} días sin nuevas detecciones${mode?.enabled?" confirmadas.":" y sin casos abiertos."}</p>`:''}
    </details>
  </section>`;
 }
@@ -6029,6 +6341,7 @@ async function audit(){
 async function ownerData(force=false){
   if(!force&&state.cache.ownerHousing&&state.cache.ownerVehicles&&state.cache.ownerRequests&&state.cache.ownerIncidents)return {hs:state.cache.ownerHousing,vs:state.cache.ownerVehicles,reqs:state.cache.ownerRequests,incs:state.cache.ownerIncidents};
   const bundle=await call('ownerBundle');
+  if(bundle.complianceRules)parkingComplianceSetRules(bundle.complianceRules);
   const hs=bundle.housing||[],vs=bundle.vehicles||[],reqs=bundle.requests||[],incs=bundle.incidents||[];
   state.cache.ownerHousing=hs;state.cache.ownerVehicles=vs;state.cache.ownerRequests=reqs;state.cache.ownerIncidents=incs;
   return {hs,vs,reqs,incs}
@@ -6128,6 +6441,14 @@ async function ownerHome(){
     const longstay=reqs.filter(r=>r.Tipo==='PERMANENCIA_PROLONGADA'&&r.Estado==='Aprobada');
 
     const available=Math.max(0,hs.length*2-withSlot.length);
+    const v2HousingScores=hs.map(h=>({
+      home:h,
+      result:window.ParkingComplianceV2.v2Score(incs.filter(x=>x.ID_Vivienda===h.ID_Vivienda),{rules:state?.cache?.complianceV2Mode?.rules||{}})
+    }));
+    const currentOwnerIds=new Set(hs.map(h=>h.ResponsableUserId).filter(Boolean));
+    const v2OwnerScore=currentOwnerIds.size?
+      window.ParkingComplianceV2.v2Score(incs.filter(x=>currentOwnerIds.has(x.ID_PropietarioAlHecho)),{rules:state?.cache?.complianceV2Mode?.rules||{}}):null;
+
 
     const card=(value,label,detail='',action='',alert=false)=>`
       <article
@@ -6287,6 +6608,23 @@ async function ownerHome(){
             'Solicitudes aprobadas',
             'longstay'
           )}
+        </div>
+      </section>
+
+      <section class="summary-section">
+        <div class="head"><h2>${state?.cache?.complianceV2Mode?.enabled?'Índice de cumplimiento v2 · ACTIVO':'Índice de cumplimiento · simulación v2'}</h2></div>
+        <p class="muted">${state?.cache?.complianceV2Mode?.enabled?'Puntuaciones oficiales v2.':'Propuesta orientativa NO ACTIVA. Las puntuaciones oficiales siguen usando v1.'} Solo se calculan incidencias atribuidas a las viviendas visibles y sus responsables históricos identificados.</p>
+        <div class="summary-grid">
+          ${v2HousingScores.map(({home,result})=>card(
+            result.score+'/100',
+            'Vivienda · '+housingShort(home),
+            result.open+' abiertas · '+result.confirmed+' confirmadas'
+          )).join('')}
+          ${v2OwnerScore?card(
+            v2OwnerScore.score+'/100',
+            'Responsable actual · propuesta',
+            v2OwnerScore.recurrences+' reincidencias'
+          ):''}
         </div>
       </section>
 

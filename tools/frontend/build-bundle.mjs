@@ -8,6 +8,7 @@ const sources = [
   'assets/js/i18n.js',
   'assets/js/core.js',
   'assets/js/compliance.js',
+  'assets/js/compliance-v2.js',
   'assets/js/records-shared.js',
   'assets/js/auth-navigation.js',
   'assets/js/admin/dashboard.js',

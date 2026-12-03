@@ -1,0 +1,52 @@
+name: Compliance v2 isolated regression
+on:
+  pull_request:
+    paths:
+      - 'assets/js/**'
+      - 'tools/compliance-v2/**'
+      - 'tools/preprod-tests/compliance-v2*'
+      - 'supabase/migrations/*compliance_v2*'
+      - 'package.json'
+      - '.github/workflows/compliance-v2.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compliance-v2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: V1 regression protection
+        run: node tools/preprod-tests/compliance-flow.mjs
+      - name: V2 engine and preview parity
+        run: npm run test:compliance:v2
+      - name: Frontend bundle integrity
+        run: node tools/frontend/build-bundle.mjs && git diff --exit-code -- assets/js/app.bundle.js
+  i18n-diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: I18N dictionary parity
+        run: node tools/preprod-tests/i18n-parity.mjs
+      - name: I18N UI literal coverage
+        run: node tools/preprod-tests/i18n-ui-coverage.mjs
+      - name: I18N runtime coverage
+        run: node tools/preprod-tests/i18n-runtime-parity.mjs
+      - name: I18N source audit
+        run: node tools/preprod-tests/i18n-source-audit.mjs
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: I18N browser
+        run: npm run test:i18n:browser

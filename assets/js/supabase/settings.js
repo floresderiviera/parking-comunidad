@@ -92,9 +92,17 @@
 
     async function getComplianceRules() {
       const boot = await appBootstrap();
-      return unwrap(await sb.rpc('parking_get_compliance_rules', {
-        p_community_id: boot.communityId
+      const base=unwrap(await sb.rpc('parking_get_compliance_rules', {
+        p_community_id:boot.communityId
       }));
+      const mode=await sb.rpc('parking_get_compliance_v2_mode',{
+        p_community_id:boot.communityId
+      });
+      if(mode.error){
+        if(mode.error.code!=='PGRST202')throw mode.error;
+        return base; // Safe rollout before the staged migration exists.
+      }
+      return mode.data?.enabled===true?{...base,v2:mode.data}:base;
     }
 
     async function saveComplianceRules(payload = {}) {
@@ -106,6 +114,27 @@
         p_community_id: boot.communityId,
         p_rules: payload.rules || {},
         p_reason: String(payload.reason || '').trim()
+      }));
+      invalidate();
+      return result;
+    }
+
+    async function getComplianceV2Draft() {
+      const boot=await appBootstrap();
+      return unwrap(await sb.rpc('parking_get_compliance_v2_draft',{
+        p_community_id:boot.communityId
+      }));
+    }
+
+    async function saveComplianceV2Draft(payload={}) {
+      const boot=await appBootstrap();
+      if(!boot.user.IsRoot&&!boot.roles.includes('ADMIN')) {
+        throw new Error('Solo ADMIN puede guardar borradores v2.');
+      }
+      const result=unwrap(await sb.rpc('parking_save_compliance_v2_draft',{
+        p_community_id:boot.communityId,
+        p_rules:payload.rules||{},
+        p_reason:String(payload.reason||'').trim()
       }));
       invalidate();
       return result;
@@ -253,6 +282,8 @@
       saveSettings,
       getComplianceRules,
       saveComplianceRules,
+      getComplianceV2Draft,
+      saveComplianceV2Draft,
       uploadLogo,
       consistencyReport,
       consistencyFix

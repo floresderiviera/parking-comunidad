@@ -979,6 +979,52 @@ const PARKING_UI_EN_EXACT={
   'Siguiente':'Next'
 };
 
+Object.assign(PARKING_UI_EN_EXACT,{
+  "Simulación v2 · NO ACTIVA":"v2 simulation · NOT ACTIVE",
+  "Comparativa de comportamiento; no modifica la puntuación oficial ni los descuentos históricos congelados.":"Behavior comparison; it does not change the official score or frozen historical deductions.",
+  "Vivienda · propuesta v2":"Property · v2 proposal",
+  "Propietario · propuesta v2":"Owner · v2 proposal",
+  "Estas reglas no modifican el índice activo. El guardado requiere la migración preparatoria v2 aprobada e instalada.":"These rules do not change the active index. Saving requires the approved and installed v2 preparatory migration.",
+  "Reincidencia (días)":"Repeat offence (days)",
+  "Intervalo de recuperación (días)":"Recovery interval (days)",
+  "Seguimientos validados máximos":"Maximum validated follow-ups",
+  "Motivo del borrador v2":"Reason for v2 draft",
+  "Guardar borrador v2 (sin activar)":"Save v2 draft (without activation)",
+  "Propuesta v2 · simulación aislada (NO ACTIVA)":"v2 proposal · isolated simulation (NOT ACTIVE)",
+  "Comparativa de ejemplo con prioridad Alta, sin penalizar intentos administrativos. No guarda datos ni cambia reglas activas.":"High-priority example comparison, without penalties for administrative attempts. Does not save data or change active rules.",
+  "Los campos editables y «Guardar nueva versión» corresponden exclusivamente a v1. La versión 2 requerirá aprobación y migración de Supabase.":"Editable fields and 'Save new version' apply only to v1. Version 2 requires approval and a Supabase migration.",
+  "Borrador v2 disponible · versión":"v2 draft available · version",
+  "Sin migración de borradores v2: simulación local únicamente. No se ha modificado Supabase.":"No v2 draft migration: local simulation only. Supabase was not changed.",
+  "Borrador v2 guardado · versión":"v2 draft saved · version",
+  "Comparativa de propuesta. No cambia el índice oficial ni los cierres históricos.":"Proposal comparison. It does not change the official index or historical closures.",
+  "Vivienda:":"Property:",
+  "Propietario:":"Owner:",
+  "Índice de cumplimiento · simulación v2":"Compliance index · v2 simulation",
+  "Reglas v2 · borrador independiente":"v2 rules · separate draft",
+  "Comprobando disponibilidad del borrador v2...":"Checking v2 draft availability...",
+  "NO ACTIVO":"NOT ACTIVE",
+  "Confirmada":"Confirmed",
+  "Abierta provisional":"Provisionally open",
+  "Infundada":"Unfounded",
+});
+
+Object.assign(PARKING_UI_EN_EXACT,{
+  'Índice v2 activo':'v2 index active',
+  'Índice de cumplimiento v2 · ACTIVO':'Compliance index v2 · ACTIVE',
+  'Motor v2 no activo':'v2 engine not active',
+  'Puntuaciones oficiales v2.':'Official v2 scores.'
+});
+
+Object.assign(PARKING_UI_EN_EXACT,{
+  'Reglas compartidas por Incidencias, Solicitudes, vivienda y propietario. Motor v1 (referencia):':
+    'Rules shared across incidents, requests, properties and owners. v1 engine (reference):'
+});
+
+Object.assign(PARKING_UI_EN_EXACT,{
+  "Propuesta orientativa NO ACTIVA. Las puntuaciones oficiales siguen usando v1. Solo se calculan incidencias atribuidas a las viviendas visibles y sus responsables históricos identificados.":"Illustrative proposal, NOT ACTIVE. Official scores still use v1. Only incidents attributed to visible properties and their historically identified responsible users are counted.",
+  "Puntuaciones oficiales v2. Solo se calculan incidencias atribuidas a las viviendas visibles y sus responsables históricos identificados.":"Official v2 scores. Only incidents attributed to visible properties and their historically identified responsible users are counted.",
+});
+
 const PARKING_UI_EN_ATTRIBUTES={
   'Buscar vivienda...':'Search property...',
   'Matrícula, temporal o vivienda...':'Plate, temporary plate or property...',
@@ -1160,6 +1206,10 @@ Object.assign(PARKING_UI_EN_EXACT,{
 });
 
 function uiTranslateDynamic(text){
+  text=String(text??'')
+    .replace(/^Borrador v2 disponible · versión (\d+) · NO ACTIVO$/, 'v2 draft available · version $1 · NOT ACTIVE')
+    .replace(/^Borrador v2 guardado · versión (\d+) · NO ACTIVO$/, 'v2 draft saved · version $1 · NOT ACTIVE');
+
   let value=String(text??'').replace(/＋/g,'+');
   value=value.replace(/^Descargar ZIP \((\d+)\)$/, 'Download ZIP ($1)');
   value=value.replace(/^Seleccionar incidencia (.+)$/, 'Select incident $1');

@@ -26,6 +26,7 @@ function parkingComplianceRules(source={}){
 function parkingComplianceSetRules(source){
   const normalized=parkingComplianceRules(source);
   state.cache.complianceRules=normalized;
+  state.cache.complianceV2Mode=source?.v2?.enabled===true?source.v2:null;
   return normalized;
 }
 
@@ -55,6 +56,30 @@ function parkingComplianceRecovery(raw,days,rules){
 }
 
 function parkingScore(rows,options={}){
+  const v2=state?.cache?.complianceV2Mode;
+  if(v2?.enabled===true && options.forceV1!==true){
+    const sample=window.ParkingComplianceV2.v2Score(rows,{
+      rules:v2.rules,
+      now:options.now,
+      closeId:options.closeId,
+      action:options.action,
+      excludeId:options.exclude
+    });
+    const details=sample.items.map(item=>({
+      ...item,origin:item.source,
+      attempts:item.evidenceCount,
+      linked:1,
+      closedValid:item.confirmed
+    }));
+    return {
+      ...sample,items:details,
+      closed:sample.confirmed,
+      followups:details.reduce((sum,item)=>sum+item.evidenceCount,0),
+      duplicates:sample.duplicates||0,
+      daysWithoutDetection:sample.cleanDays,
+      rules:{...v2.rules,version:v2.version,mode:'v2'}
+    };
+  }
   const rules=parkingComplianceRules(options.rules||parkingComplianceActiveRules());
   const now=Number(options.now||Date.now()),cut=now-rules.window_days*86400000;
   const candidates=[];

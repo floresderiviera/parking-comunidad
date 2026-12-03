@@ -256,6 +256,7 @@
       ComplianceOutcome: row.compliance_outcome || '',
       CompliancePoints: row.compliance_deduction,
       ComplianceRuleVersion: row.compliance_rule_version_id || '',
+      ComplianceV2RuleVersion: row.compliance_v2_rule_version_id || '',
       ComplianceScoredAt: row.compliance_scored_at || '',
       AccionesDisponibles: incidentAllowedActionsClient(row, refs),
       Seguimientos: followups
