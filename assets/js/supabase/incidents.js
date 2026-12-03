@@ -195,6 +195,12 @@
     const creator = includeActors ? (refs.profiles.get(row.created_by) || {}) : {};
     const closer = includeActors ? (refs.profiles.get(row.closed_by) || {}) : {};
     const eventOwner = refs.profiles.get(row.responsible_at_event_user_id) || {};
+    // Link a newly registered vehicle by its normalized habitual plate for DISPLAY only.
+    // The historical incident owner, vehicle_id, dwelling and snapshot remain untouched.
+    const observed = normalizePlate(row.infraction_plate || row.observed_plate);
+    const registeredLater = !row.vehicle_id && row.type === 'Matrícula no registrada' && observed
+      ? (refs.vehicles || []).find(item => normalizePlate(item.MatriculaHabitual) === observed) || null
+      : null;
     return {
       ID_Incidencia: row.id,
       ID_PropietarioAlHecho: row.responsible_at_event_user_id || '',
@@ -202,6 +208,10 @@
       ID_Evento: row.event_id || '',
       ID_Vivienda: row.dwelling_id || '',
       ID_Vehiculo: row.vehicle_id || '',
+      ID_VehiculoRegularizado: registeredLater?.ID_Vehiculo || '',
+      MatriculaRegularizada: registeredLater?.MatriculaHabitual || '',
+      ViviendaRegularizada: registeredLater?.ID_Vivienda || '',
+      EstadoVehiculoRegularizado: registeredLater?.Estado || '',
       FechaHora: row.occurred_at,
       Usuario: creator.email || '',
       NombreUsuario: creator.name || creator.email || '',

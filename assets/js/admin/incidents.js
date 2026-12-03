@@ -428,6 +428,59 @@ async function uploadIncidentCloseReports(row,housingLabel){
   await call('uploadIncidentPdf',{id:row.ID_Incidencia,audience:'ADMIN',pdfBase64:await to64(pdf)});
 }
 
+function unregisteredCollageItems(rows){
+  const items=[],seen=new Set();
+  for(const row of rows||[]){
+    if(row?.Tipo!=='Matrícula no registrada')continue;
+    const plate=normalizePlateClient(row.MatriculaObservada||row.MatriculaInfraccion)||'SIN_MATRICULA';
+    const sources=[row,...(Array.isArray(row.Seguimientos)?row.Seguimientos:[])];
+    for(const entry of sources){
+      for(const url of incidentPhotoUrls(entry)){
+        const key=plate+'|'+url;
+        if(seen.has(key))continue;
+        seen.add(key);
+        items.push({plate,url,incidentId:row.ID_Incidencia||'',date:entry.FechaHora||row.FechaHora||''});
+      }
+    }
+  }
+  return items.sort((a,b)=>a.plate.localeCompare(b.plate,'es')||
+    String(a.date).localeCompare(String(b.date)));
+}
+async function downloadUnregisteredCollage(rows,onProgress=()=>{}){
+  const items=unregisteredCollageItems(rows);
+  if(!items.length)throw new Error('No hay fotografías disponibles de vehículos no registrados.');
+  const lib=await loadExternal('jspdf',[
+    'https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js'
+  ],'jspdf');
+  const doc=new lib.jsPDF({unit:'mm',format:'a4',orientation:'portrait'});
+  const pages=Math.ceil(items.length/4);
+  for(let i=0;i<items.length;i++){
+    const slot=i%4;
+    if(i>0&&slot===0)doc.addPage();
+    if(slot===0){
+      doc.setFont('helvetica','bold');doc.setFontSize(14);
+      doc.text('Vehículos no registrados · Evidencias',13,17);
+      doc.setFont('helvetica','normal');doc.setFontSize(9);
+      doc.text('Página '+(Math.floor(i/4)+1)+' de '+pages,193,17,{align:'right'});
+    }
+    const item=items[i],x=13+(slot%2)*94,y=25+Math.floor(slot/2)*133;
+    const data=await incidentPdfImage(item.url);
+    if(!data)throw new Error('No se pudo cargar la evidencia '+(i+1)+'/'+items.length+
+      ' ('+item.plate+'). No se generó un collage incompleto.');
+    const props=doc.getImageProperties(data),w=88,h=105;
+    const scale=Math.min(w/props.width,h/props.height);
+    const width=props.width*scale,height=props.height*scale;
+    doc.addImage(data,props.fileType||'JPEG',x+(w-width)/2,y+(h-height)/2,width,height,undefined,'FAST');
+    doc.setFont('helvetica','bold');doc.setFontSize(10);
+    doc.text(item.plate,x,y+110);
+    doc.setFont('helvetica','normal');doc.setFontSize(8);
+    doc.text('INC '+String(item.incidentId).slice(0,8)+' · '+String(item.date).slice(0,10),x,y+116);
+    onProgress(i+1,items.length);
+  }
+  doc.save('Collage_Vehiculos_No_Registrados_'+parkingMadridDateOnly(new Date())+'.pdf');
+  return {photos:items.length,vehicles:new Set(items.map(item=>item.plate)).size};
+}
 async function incidentBulkPdfZip(selected,houseLabel,onProgress=()=>{}){
   if(!Array.isArray(selected)||!selected.length)throw new Error('Selecciona al menos una incidencia.');
   const lib=await loadExternal('jszip',[
@@ -517,7 +570,7 @@ async function incidents(openId=''){
     // Auto-calculate previous week (Mon-Sun) in Madrid timezone
     const prevWeek = previousWeekMadrid();
     const activeWeek = currentWeekMadrid();
-    $('#main').innerHTML=`<div class="head incidents-head"><div><h1>Incidencias</h1><div class="muted">Bandeja de gestión con agrupación independiente por vivienda, propietario o matrícula.</div></div><div class="actions incident-export-actions">${exportButtonsHtml('incidents-export')}${hasUiRole('ADMIN')?'<button type="button" class="secondary" id="incident-bulk-select-filtered">Seleccionar todos los filtrados</button><button type="button" class="secondary" id="incident-bulk-clear">Limpiar selección</button><button type="button" class="secondary" id="incident-bulk-download" disabled>Descargar ZIP (0)</button>':''}</div></div>${hasUiRole('ADMIN')?`<section class="incident-weekly-workspace" aria-labelledby="incident-weekly-title"><div class="incident-weekly-heading"><div><div class="incident-weekly-eyebrow">REPORTES · ADMINISTRACIÓN</div><h2 id="incident-weekly-title">Informe semanal</h2><p>Generación y consulta de informes Excel.</p></div><div class="incident-weekly-status">Solo ADMIN / ROOT</div></div><div class="incident-weekly-body"><div class="incident-weekly-generate"><div class="incident-weekly-label">Semana anterior · hora Madrid</div><div class="incident-weekly-dates">${new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Madrid'}).format(new Date(prevWeek.start+'T12:00:00Z'))} – ${new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Madrid'}).format(new Date(prevWeek.end+'T12:00:00Z'))}</div><input type="hidden" id="incident-report-period" value="${prevWeek.start}"><input type="hidden" id="incident-report-period-end" value="${prevWeek.end}"><button type="button" class="incident-weekly-primary" id="incident-weekly-report">Generar Excel semanal</button><div class="incident-weekly-label" style="margin-top:.7rem">Semana vigente · informe provisional</div><div class="incident-weekly-dates">${activeWeek.start} – ${new Date(Date.parse(activeWeek.end+'T12:00:00Z')-86400000).toISOString().slice(0,10)}</div><button type="button" class="secondary" id="incident-weekly-current-download">Descargar semana vigente (provisional)</button></div><div class="incident-weekly-history"><label for="incident-report-history" class="incident-weekly-label">Informes guardados</label><div class="incident-weekly-history-controls"><select id="incident-report-history" aria-label="Informes guardados"><option value="">Seleccionar informe</option></select><button type="button" class="secondary" id="incident-download-weekly-report" disabled>Descargar informe</button></div><div class="incident-weekly-hint">Seleccioná un informe existente para descargarlo.</div><div class="actions" style="margin-top:.7rem;flex-wrap:wrap"><button type="button" class="secondary" id="incident-weekly-versions" disabled>Ver versiones</button><button type="button" class="secondary" id="incident-weekly-regenerate" disabled>Regenerar</button></div><div id="incident-weekly-version-controls" hidden><label for="incident-weekly-version-list">Versión disponible</label><select id="incident-weekly-version-list" aria-label="Versiones del informe"></select><button type="button" class="secondary" id="incident-weekly-restore">Restaurar versión seleccionada</button></div></div></div></section>`:''}<div id="incident-editor"></div><div id="incident-detail"></div><div id="incident-dossier"></div><div class="incident-overview" id="incident-overview"><div class="card incident-stat-card"><span>Incidencias abiertas</span><b id="inc-stat-open">0</b><small>Pendientes de resolver</small></div><div class="card incident-stat-card"><span>Críticas</span><b id="inc-stat-critical">0</b><small>Abiertas con prioridad crítica</small></div><div class="card incident-stat-card"><span>Vehículos afectados</span><b id="inc-stat-vehicles">0</b><small>Matrículas con casos abiertos</small></div><div class="card incident-stat-card"><span>Intentos abiertos</span><b id="inc-stat-attempts">0</b><small>Acumulados en incidencias abiertas</small></div></div><div class="mobile-filter-toggle-wrap">
+    $('#main').innerHTML=`<div class="head incidents-head"><div><h1>Incidencias</h1><div class="muted">Bandeja de gestión con agrupación independiente por vivienda, propietario o matrícula.</div></div><div class="actions incident-export-actions">${exportButtonsHtml('incidents-export')}${hasUiRole('ADMIN')?'<button type="button" class="secondary" id="incident-bulk-select-filtered">Seleccionar todos los filtrados</button><button type="button" class="secondary" id="incident-bulk-clear">Limpiar selección</button><button type="button" class="secondary" id="incident-bulk-download" disabled>Descargar ZIP (0)</button><button type="button" class="secondary" id="incident-unregistered-collage">Collage no registrados</button>':''}</div></div>${hasUiRole('ADMIN')?`<section class="incident-weekly-workspace" aria-labelledby="incident-weekly-title"><div class="incident-weekly-heading"><div><div class="incident-weekly-eyebrow">REPORTES · ADMINISTRACIÓN</div><h2 id="incident-weekly-title">Informe semanal</h2><p>Generación y consulta de informes Excel.</p></div><div class="incident-weekly-status">Solo ADMIN / ROOT</div></div><div class="incident-weekly-body"><div class="incident-weekly-generate"><div class="incident-weekly-label">Semana anterior · hora Madrid</div><div class="incident-weekly-dates">${new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Madrid'}).format(new Date(prevWeek.start+'T12:00:00Z'))} – ${new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Madrid'}).format(new Date(prevWeek.end+'T12:00:00Z'))}</div><input type="hidden" id="incident-report-period" value="${prevWeek.start}"><input type="hidden" id="incident-report-period-end" value="${prevWeek.end}"><button type="button" class="incident-weekly-primary" id="incident-weekly-report">Generar Excel semanal</button><div class="incident-weekly-label" style="margin-top:.7rem">Semana vigente · informe provisional</div><div class="incident-weekly-dates">${activeWeek.start} – ${new Date(Date.parse(activeWeek.end+'T12:00:00Z')-86400000).toISOString().slice(0,10)}</div><button type="button" class="secondary" id="incident-weekly-current-download">Descargar semana vigente (provisional)</button></div><div class="incident-weekly-history"><label for="incident-report-history" class="incident-weekly-label">Informes guardados</label><div class="incident-weekly-history-controls"><select id="incident-report-history" aria-label="Informes guardados"><option value="">Seleccionar informe</option></select><button type="button" class="secondary" id="incident-download-weekly-report" disabled>Descargar informe</button></div><div class="incident-weekly-hint">Seleccioná un informe existente para descargarlo.</div><div class="actions" style="margin-top:.7rem;flex-wrap:wrap"><button type="button" class="secondary" id="incident-weekly-versions" disabled>Ver versiones</button><button type="button" class="secondary" id="incident-weekly-regenerate" disabled>Regenerar</button></div><div id="incident-weekly-version-controls" hidden><label for="incident-weekly-version-list">Versión disponible</label><select id="incident-weekly-version-list" aria-label="Versiones del informe"></select><button type="button" class="secondary" id="incident-weekly-restore">Restaurar versión seleccionada</button></div></div></div></section>`:''}<div id="incident-editor"></div><div id="incident-detail"></div><div id="incident-dossier"></div><div class="incident-overview" id="incident-overview"><div class="card incident-stat-card"><span>Incidencias abiertas</span><b id="inc-stat-open">0</b><small>Pendientes de resolver</small></div><div class="card incident-stat-card"><span>Críticas</span><b id="inc-stat-critical">0</b><small>Abiertas con prioridad crítica</small></div><div class="card incident-stat-card"><span>Vehículos afectados</span><b id="inc-stat-vehicles">0</b><small>Matrículas con casos abiertos</small></div><div class="card incident-stat-card"><span>Intentos abiertos</span><b id="inc-stat-attempts">0</b><small>Acumulados en incidencias abiertas</small></div></div><div class="mobile-filter-toggle-wrap">
       <button type="button" class="secondary mobile-filter-toggle" id="incident-filter-toggle">
         Filtros
       </button>
@@ -565,7 +618,7 @@ async function incidents(openId=''){
         ['Matrícula asociada al QR',qrAssociatedPlate],
         ['Causa',r.Causa||''],
         ['Situación detectada',r.EstadoOrigen||r.Situacion||''],
-        ['Vehículo vinculado',linked?(r.MatriculaHabitualVehiculo||r.MatriculaHabitualOrigen||r.MatriculaAutorizada||''):''],
+        ['Vehículo vinculado',linked?(r.MatriculaHabitualVehiculo||r.MatriculaHabitualOrigen||r.MatriculaAutorizada||''):(r.ID_VehiculoRegularizado?'Registrado posteriormente: '+r.MatriculaRegularizada:'')],
         ['Tipo vehículo',linked?(isMoto?'Moto':r.TipoVehiculo||r.TipoVehiculoOrigen||'Vehículo'):''],
         ['Estado actual',linked?r.EstadoVehiculo||'':''],
         ['Estado al crear',linked?r.EstadoVehiculoOrigen||'':''],
@@ -645,7 +698,7 @@ async function incidents(openId=''){
           <div class="parking-case-overview">
             <div><small>Vivienda</small><b>${esc(recordHousingLabel(r,h))}</b></div>
             <div><small>Fecha de registro</small><b>${esc(shortDateTime(r.FechaHora))}</b></div>
-            <div><small>Vehículo</small><b>${esc(incidentPlate(r))} · ${esc(linked?r.EstadoVehiculo||'No informado':'No informado')}</b></div>
+            <div><small>Vehículo</small><b>${esc(incidentPlate(r))} · ${esc(linked?r.EstadoVehiculo||'No informado':r.ID_VehiculoRegularizado?'Regularizado · '+r.EstadoVehiculoRegularizado:'No informado')}</b></div>
           </div>
           <div class="parking-case-columns">
             <div class="parking-case-column parking-case-main">
@@ -786,6 +839,17 @@ async function incidents(openId=''){
     };
     const clearBulk=$('#incident-bulk-clear');
     if(clearBulk)clearBulk.onclick=()=>{bulkSelection.clear();render()};
+    const collageButton=$('#incident-unregistered-collage');
+    if(collageButton)collageButton.onclick=async()=>{
+      busy(collageButton,true);
+      try{
+        const result=await downloadUnregisteredCollage(rows,(done,total)=>{
+          collageButton.textContent='Collage '+done+'/'+total;
+        });
+        toast('Collage descargado: '+result.photos+' fotografías de '+result.vehicles+' matrículas.');
+      }catch(error){toast(error.message||'No se pudo generar el collage.',true)}
+      finally{collageButton.textContent='Collage no registrados';busy(collageButton,false)}
+    };
     if(bulkButton)bulkButton.onclick=async()=>{
       const eligible=new Set(filtered().map(r=>String(r.ID_Incidencia)));
       const selection=bulkSelectedRows().filter(r=>eligible.has(String(r.ID_Incidencia)));

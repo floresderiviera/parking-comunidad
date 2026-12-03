@@ -14,4 +14,9 @@ assert.match(sql,/create or replace function public.save_parking_incident_follow
 assert.match(sql,/create or replace function public.close_parking_incident/);
 assert.match(sql,/La fotografía del seguimiento es obligatoria/);
 assert.doesNotMatch(sql,/El comentario de cierre es obligatorio/);
-console.log('Incident comments optional, photos mandatory: OK');
+assert.match(ui,/function unregisteredCollageItems/);
+assert.match(ui,/downloadUnregisteredCollage/);
+assert.match(ui,/id="incident-unregistered-collage"/);
+assert.match(client,/ID_VehiculoRegularizado/);
+assert.match(client,/registeredLater/);
+console.log('Incident comments, collage and late-registration association: OK');
