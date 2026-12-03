@@ -24,6 +24,10 @@ assert.deepEqual(Array.from(context.extract([chronological])).map(x=>x.url),['ne
 assert.deepEqual(Array.from(context.extract([chronological,chronological])).map(x=>x.url),['newest-detail']);
 const initialOnly={...chronological,Seguimientos:[{FechaHora:'2026-12-06',Fotos:[]}]};
 assert.deepEqual(Array.from(context.extract([initialOnly])).map(x=>x.url),['initial-one']);
+assert.equal(Array.from(context.extract([{...chronological,Estado:'Cerrada'}])).length,0,
+  'Closed cases never appear even when their followups contain photos');
+assert.equal(Array.from(context.extract([unregistered('6','6666DDD',['initial'],'Cerrada')])).length,0,
+  'Closed cases never appear even with initial evidence');
 const followupOnly={...chronological,Fotos:[],Seguimientos:[{Foto:'followup',FechaHora:'2026-12-05'}]};
 assert.deepEqual(Array.from(context.extract([followupOnly])).map(x=>x.url),['followup']);
 assert.equal(new Set(extracted.map(x=>x.plate)).size,1,'Equivalent plate formats should group');

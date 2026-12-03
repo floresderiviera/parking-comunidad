@@ -438,7 +438,7 @@ async function uploadIncidentCloseReports(row,housingLabel){
 function unregisteredCollageItems(rows){
   const items=[],seenIncidents=new Set();
   for(const row of rows||[]){
-    if(row?.Tipo!=='Matrícula no registrada')continue;
+    if(row?.Tipo!=='Matrícula no registrada'||row?.Estado!=='Abierta')continue;
     const incidentId=String(row.ID_Incidencia||'');
     if(incidentId&&seenIncidents.has(incidentId))continue;
     const plate=normalizePlateClient(row.MatriculaObservada||row.MatriculaInfraccion)||'SIN_MATRICULA';
