@@ -109,6 +109,10 @@ Files are enumerated by prefix recursively. Downloads use authenticated object U
    - Bucket metadata (CORS, public access) is NOT restored
    - Must recreate buckets manually with proper settings
 
+## Mac readiness check (no credentials disclosed)
+
+Before enabling scheduled backups, execute `bash tools/backup/backup-preflight.sh` on the Mac. It checks Node.js, native `pg_dump`, local iCloud directory, plist syntax/placeholder configuration, and the presence of the three expected Keychain entries. It never prints secrets, contacts Supabase or starts a backup. Warnings are non-blocking; inspect them before activation. This does **not** prove that iCloud has synced or that remote exports can be restored.
+
 ## launchd Integration (Automatic Daily Backups)
 
 ### 1. Store three independent secrets in Keychain (interactive prompts, no passwords in command arguments):
