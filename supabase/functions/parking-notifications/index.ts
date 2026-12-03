@@ -255,6 +255,7 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
   const workbook=new ExcelJS.Workbook();
   workbook.creator='Parking Comunidad';
   workbook.created=new Date();
+  const summary=makeSheet(workbook,'Resumen semanal',['Indicador','Valor'],[46,42]);
 
   // 1. Una sola fila por vivienda afectada, con identificador estable (no por nombre).
   const vivienda=makeSheet(workbook,'Por vivienda',
@@ -294,17 +295,17 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
 
   // 3. Casos individuales: una fila por ID, con atribución y propietario actual diferenciados.
   const detailSheet=makeSheet(workbook,'Detalle incidencias',
-    ['ID','Fecha del hecho','Vivienda','Propietario atribuido al hecho','Responsable actual de vivienda','Matrícula','Tipo','Prioridad','Estado al corte','Clasificación semanal','Días abierta','Último seguimiento anterior al corte','Enlace'],
-    [39,24,30,38,38,20,40,16,20,24,18,27,55]);
+    ['Vivienda','ID','Fecha del hecho','Propietario atribuido al hecho','Responsable actual de vivienda','Matrícula','Tipo','Prioridad','Estado al corte','Clasificación semanal','Días abierta','Último seguimiento anterior al corte','Enlace'],
+    [30,39,24,38,38,20,40,16,20,24,18,27,55]);
   for(const r of [...relevant].sort((a,b)=>a.occurred_at.localeCompare(b.occurred_at))){
     const occurred=new Date(r.occurred_at);
     const endRef=r.closed_at && new Date(r.closed_at)<toDate?new Date(r.closed_at):toDate;
     const days=madridCalendarDays(occurred,endRef);
     const followupAt=lastFollowupBeforeCutoff.get(r.id);
-    const row=addSafe(detailSheet,[r.id,madridExcelDate(occurred),names(r),owner(r),propertyOwner(r),r.infraction_plate||r.observed_plate||'',
+    const row=addSafe(detailSheet,[names(r),r.id,madridExcelDate(occurred),owner(r),propertyOwner(r),r.infraction_plate||r.observed_plate||'',
       r.type||'',r.priority||'',openAtEnd(r)?'Abierta':'Cerrada',weekType(r),days,
       followupAt?madridExcelDate(followupAt):'',link(r)]);
-    row.getCell(2).numFmt='dd/mm/yyyy hh:mm';
+    row.getCell(3).numFmt='dd/mm/yyyy hh:mm';
     if(followupAt)row.getCell(12).numFmt='dd/mm/yyyy hh:mm';
     row.getCell(13).value={text:link(r),hyperlink:link(r)};
   }
@@ -339,8 +340,7 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
   repeatGroup('Vivienda',r=>r.dwelling_id||r.id,names);
   repeatGroup('Propietario',r=>r.responsible_at_event_user_id||r.id,owner);
 
-  // 6. Resumen general, detrás de los reportes operativos.
-  const summary=makeSheet(workbook,'Resumen semanal',['Indicador','Valor'],[46,42]);
+  // 6. Completar la primera hoja, Resumen semanal.
   const summaryRows=[
     ['Comunidad',community.name],['Semana desde (Europe/Madrid)',period.start],
     ['Semana hasta (inclusive, Europe/Madrid)',shiftDay(period.end,-1)],

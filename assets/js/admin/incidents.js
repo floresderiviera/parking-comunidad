@@ -82,9 +82,11 @@ function incidentPdfFilename(row){
     .replace(/[\u0300-\u036f]/g,'').toUpperCase()
     .replace(/[^A-Z0-9_-]/g,'').slice(0,100);
   const id=token(row?.ID_Incidencia)||'SIN_ID';
+  const vivienda=token(row?.Vivienda||[row?.Bloque,row?.Planta,row?.Apartamento].filter(Boolean).join('_')||
+    row?.ID_Vivienda)||'SIN_VIVIENDA';
   const plate=token(row?.MatriculaObservada||row?.MatriculaInfraccion||
     row?.MatriculaHabitualOrigen||row?.MatriculaHabitualVehiculo)||'SIN_MATRICULA';
-  return `Incidencia_${id}_${plate}_${row?.Estado==='Cerrada'?'Final':'Provisional'}.pdf`;
+  return `Informe_${vivienda}_${plate}_${id}.pdf`;
 }
 async function downloadIncidentPdfFile(url,row){
   const response=await fetch(url,{cache:'no-store'});
@@ -426,6 +428,59 @@ async function uploadIncidentCloseReports(row,housingLabel){
   await call('uploadIncidentPdf',{id:row.ID_Incidencia,audience:'ADMIN',pdfBase64:await to64(pdf)});
 }
 
+function unregisteredCollageItems(rows){
+  const items=[],seen=new Set();
+  for(const row of rows||[]){
+    if(row?.Tipo!=='Matrícula no registrada')continue;
+    const plate=normalizePlateClient(row.MatriculaObservada||row.MatriculaInfraccion)||'SIN_MATRICULA';
+    const sources=[row,...(Array.isArray(row.Seguimientos)?row.Seguimientos:[])];
+    for(const entry of sources){
+      for(const url of incidentPhotoUrls(entry)){
+        const key=url; // An evidence image is represented only once, even across incident IDs.
+        if(seen.has(key))continue;
+        seen.add(key);
+        items.push({plate,url,incidentId:row.ID_Incidencia||'',date:entry.FechaHora||row.FechaHora||''});
+      }
+    }
+  }
+  return items.sort((a,b)=>a.plate.localeCompare(b.plate,'es')||
+    String(a.date).localeCompare(String(b.date)));
+}
+async function downloadUnregisteredCollage(rows,onProgress=()=>{}){
+  const items=unregisteredCollageItems(rows);
+  if(!items.length)throw new Error('No hay fotografías disponibles de vehículos no registrados.');
+  const lib=await loadExternal('jspdf',[
+    'https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js'
+  ],'jspdf');
+  const doc=new lib.jsPDF({unit:'mm',format:'a4',orientation:'portrait'});
+  const pages=Math.ceil(items.length/4);
+  for(let i=0;i<items.length;i++){
+    const slot=i%4;
+    if(i>0&&slot===0)doc.addPage();
+    if(slot===0){
+      doc.setFont('helvetica','bold');doc.setFontSize(14);
+      doc.text('Vehículos no registrados · Evidencias',13,17);
+      doc.setFont('helvetica','normal');doc.setFontSize(9);
+      doc.text('Página '+(Math.floor(i/4)+1)+' de '+pages,193,17,{align:'right'});
+    }
+    const item=items[i],x=13+(slot%2)*94,y=25+Math.floor(slot/2)*133;
+    const data=await incidentPdfImage(item.url);
+    if(!data)throw new Error('No se pudo cargar la evidencia '+(i+1)+'/'+items.length+
+      ' ('+item.plate+'). No se generó un collage incompleto.');
+    const props=doc.getImageProperties(data),w=88,h=105;
+    const scale=Math.min(w/props.width,h/props.height);
+    const width=props.width*scale,height=props.height*scale;
+    doc.addImage(data,props.fileType||'JPEG',x+(w-width)/2,y+(h-height)/2,width,height,undefined,'FAST');
+    doc.setFont('helvetica','bold');doc.setFontSize(10);
+    doc.text(item.plate,x,y+110);
+    doc.setFont('helvetica','normal');doc.setFontSize(8);
+    doc.text('INC '+String(item.incidentId).slice(0,8)+' · '+String(item.date).slice(0,10),x,y+116);
+    onProgress(i+1,items.length);
+  }
+  doc.save('Collage_Vehiculos_No_Registrados_'+parkingMadridDateOnly(new Date())+'.pdf');
+  return {photos:items.length,vehicles:new Set(items.map(item=>item.plate)).size};
+}
 async function incidentBulkPdfZip(selected,houseLabel,onProgress=()=>{}){
   if(!Array.isArray(selected)||!selected.length)throw new Error('Selecciona al menos una incidencia.');
   const lib=await loadExternal('jszip',[
@@ -515,7 +570,7 @@ async function incidents(openId=''){
     // Auto-calculate previous week (Mon-Sun) in Madrid timezone
     const prevWeek = previousWeekMadrid();
     const activeWeek = currentWeekMadrid();
-    $('#main').innerHTML=`<div class="head incidents-head"><div><h1>Incidencias</h1><div class="muted">Bandeja de gestión con agrupación independiente por vivienda, propietario o matrícula.</div></div><div class="actions incident-export-actions">${exportButtonsHtml('incidents-export')}${hasUiRole('ADMIN')?'<button type="button" class="secondary" id="incident-bulk-select-filtered">Seleccionar todos los filtrados</button><button type="button" class="secondary" id="incident-bulk-clear">Limpiar selección</button><button type="button" class="secondary" id="incident-bulk-download" disabled>Descargar ZIP (0)</button>':''}</div></div>${hasUiRole('ADMIN')?`<section class="incident-weekly-workspace" aria-labelledby="incident-weekly-title"><div class="incident-weekly-heading"><div><div class="incident-weekly-eyebrow">REPORTES · ADMINISTRACIÓN</div><h2 id="incident-weekly-title">Informe semanal</h2><p>Generación y consulta de informes Excel.</p></div><div class="incident-weekly-status">Solo ADMIN / ROOT</div></div><div class="incident-weekly-body"><div class="incident-weekly-generate"><div class="incident-weekly-label">Semana anterior · hora Madrid</div><div class="incident-weekly-dates">${new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Madrid'}).format(new Date(prevWeek.start+'T12:00:00Z'))} – ${new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Madrid'}).format(new Date(prevWeek.end+'T12:00:00Z'))}</div><input type="hidden" id="incident-report-period" value="${prevWeek.start}"><input type="hidden" id="incident-report-period-end" value="${prevWeek.end}"><button type="button" class="incident-weekly-primary" id="incident-weekly-report">Generar Excel semanal</button><div class="incident-weekly-label" style="margin-top:.7rem">Semana vigente · informe provisional</div><div class="incident-weekly-dates">${activeWeek.start} – ${new Date(Date.parse(activeWeek.end+'T12:00:00Z')-86400000).toISOString().slice(0,10)}</div><button type="button" class="secondary" id="incident-weekly-current-download">Descargar semana vigente (provisional)</button></div><div class="incident-weekly-history"><label for="incident-report-history" class="incident-weekly-label">Informes guardados</label><div class="incident-weekly-history-controls"><select id="incident-report-history" aria-label="Informes guardados"><option value="">Seleccionar informe</option></select><button type="button" class="secondary" id="incident-download-weekly-report" disabled>Descargar informe</button></div><div class="incident-weekly-hint">Seleccioná un informe existente para descargarlo.</div><div class="actions" style="margin-top:.7rem;flex-wrap:wrap"><button type="button" class="secondary" id="incident-weekly-versions" disabled>Ver versiones</button><button type="button" class="secondary" id="incident-weekly-regenerate" disabled>Regenerar</button></div><div id="incident-weekly-version-controls" hidden><label for="incident-weekly-version-list">Versión disponible</label><select id="incident-weekly-version-list" aria-label="Versiones del informe"></select><button type="button" class="secondary" id="incident-weekly-restore">Restaurar versión seleccionada</button></div></div></div></section>`:''}<div id="incident-editor"></div><div id="incident-detail"></div><div id="incident-dossier"></div><div class="incident-overview" id="incident-overview"><div class="card incident-stat-card"><span>Incidencias abiertas</span><b id="inc-stat-open">0</b><small>Pendientes de resolver</small></div><div class="card incident-stat-card"><span>Críticas</span><b id="inc-stat-critical">0</b><small>Abiertas con prioridad crítica</small></div><div class="card incident-stat-card"><span>Vehículos afectados</span><b id="inc-stat-vehicles">0</b><small>Matrículas con casos abiertos</small></div><div class="card incident-stat-card"><span>Intentos abiertos</span><b id="inc-stat-attempts">0</b><small>Acumulados en incidencias abiertas</small></div></div><div class="mobile-filter-toggle-wrap">
+    $('#main').innerHTML=`<div class="head incidents-head"><div><h1>Incidencias</h1><div class="muted">Bandeja de gestión con agrupación independiente por vivienda, propietario o matrícula.</div></div><div class="actions incident-export-actions">${exportButtonsHtml('incidents-export')}${hasUiRole('ADMIN')?'<button type="button" class="secondary" id="incident-bulk-select-filtered">Seleccionar todos los filtrados</button><button type="button" class="secondary" id="incident-bulk-clear">Limpiar selección</button><button type="button" class="secondary" id="incident-bulk-download" disabled>Descargar ZIP (0)</button><button type="button" class="secondary" id="incident-unregistered-collage" disabled>Descargar collage</button>':''}</div></div>${hasUiRole('ADMIN')?`<section class="incident-weekly-workspace" aria-labelledby="incident-weekly-title"><div class="incident-weekly-heading"><div><div class="incident-weekly-eyebrow">REPORTES · ADMINISTRACIÓN</div><h2 id="incident-weekly-title">Informe semanal</h2><p>Generación y consulta de informes Excel.</p></div><div class="incident-weekly-status">Solo ADMIN / ROOT</div></div><div class="incident-weekly-body"><div class="incident-weekly-generate"><div class="incident-weekly-label">Semana anterior · hora Madrid</div><div class="incident-weekly-dates">${new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Madrid'}).format(new Date(prevWeek.start+'T12:00:00Z'))} – ${new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Madrid'}).format(new Date(prevWeek.end+'T12:00:00Z'))}</div><input type="hidden" id="incident-report-period" value="${prevWeek.start}"><input type="hidden" id="incident-report-period-end" value="${prevWeek.end}"><button type="button" class="incident-weekly-primary" id="incident-weekly-report">Generar Excel semanal</button><div class="incident-weekly-label" style="margin-top:.7rem">Semana vigente · informe provisional</div><div class="incident-weekly-dates">${activeWeek.start} – ${new Date(Date.parse(activeWeek.end+'T12:00:00Z')-86400000).toISOString().slice(0,10)}</div><button type="button" class="secondary" id="incident-weekly-current-download">Descargar semana vigente (provisional)</button></div><div class="incident-weekly-history"><label for="incident-report-history" class="incident-weekly-label">Informes guardados</label><div class="incident-weekly-history-controls"><select id="incident-report-history" aria-label="Informes guardados"><option value="">Seleccionar informe</option></select><button type="button" class="secondary" id="incident-download-weekly-report" disabled>Descargar informe</button></div><div class="incident-weekly-hint">Seleccioná un informe existente para descargarlo.</div><div class="actions" style="margin-top:.7rem;flex-wrap:wrap"><button type="button" class="secondary" id="incident-weekly-versions" disabled>Ver versiones</button><button type="button" class="secondary" id="incident-weekly-regenerate" disabled>Regenerar</button></div><div id="incident-weekly-version-controls" hidden><label for="incident-weekly-version-list">Versión disponible</label><select id="incident-weekly-version-list" aria-label="Versiones del informe"></select><button type="button" class="secondary" id="incident-weekly-restore">Restaurar versión seleccionada</button></div></div></div></section>`:''}<div id="incident-editor"></div><div id="incident-detail"></div><div id="incident-dossier"></div><div class="incident-overview" id="incident-overview"><div class="card incident-stat-card"><span>Incidencias abiertas</span><b id="inc-stat-open">0</b><small>Pendientes de resolver</small></div><div class="card incident-stat-card"><span>Críticas</span><b id="inc-stat-critical">0</b><small>Abiertas con prioridad crítica</small></div><div class="card incident-stat-card"><span>Vehículos afectados</span><b id="inc-stat-vehicles">0</b><small>Matrículas con casos abiertos</small></div><div class="card incident-stat-card"><span>Intentos abiertos</span><b id="inc-stat-attempts">0</b><small>Acumulados en incidencias abiertas</small></div></div><div class="mobile-filter-toggle-wrap">
       <button type="button" class="secondary mobile-filter-toggle" id="incident-filter-toggle">
         Filtros
       </button>
@@ -563,7 +618,7 @@ async function incidents(openId=''){
         ['Matrícula asociada al QR',qrAssociatedPlate],
         ['Causa',r.Causa||''],
         ['Situación detectada',r.EstadoOrigen||r.Situacion||''],
-        ['Vehículo vinculado',linked?(r.MatriculaHabitualVehiculo||r.MatriculaHabitualOrigen||r.MatriculaAutorizada||''):''],
+        ['Vehículo vinculado',linked?(r.MatriculaHabitualVehiculo||r.MatriculaHabitualOrigen||r.MatriculaAutorizada||''):(r.ID_VehiculoRegularizado?'Registrado posteriormente: '+r.MatriculaRegularizada:'')],
         ['Tipo vehículo',linked?(isMoto?'Moto':r.TipoVehiculo||r.TipoVehiculoOrigen||'Vehículo'):''],
         ['Estado actual',linked?r.EstadoVehiculo||'':''],
         ['Estado al crear',linked?r.EstadoVehiculoOrigen||'':''],
@@ -643,7 +698,7 @@ async function incidents(openId=''){
           <div class="parking-case-overview">
             <div><small>Vivienda</small><b>${esc(recordHousingLabel(r,h))}</b></div>
             <div><small>Fecha de registro</small><b>${esc(shortDateTime(r.FechaHora))}</b></div>
-            <div><small>Vehículo</small><b>${esc(incidentPlate(r))} · ${esc(linked?r.EstadoVehiculo||'No informado':'No informado')}</b></div>
+            <div><small>Vehículo</small><b>${esc(incidentPlate(r))} · ${esc(linked?r.EstadoVehiculo||'No informado':r.ID_VehiculoRegularizado?'Regularizado · '+r.EstadoVehiculoRegularizado:'No informado')}</b></div>
           </div>
           <div class="parking-case-columns">
             <div class="parking-case-column parking-case-main">
@@ -723,13 +778,13 @@ async function incidents(openId=''){
       };
       const close=$('#inc-detail-close-case');
       if(close)close.onclick=()=>{
-        $('#incident-close-editor').innerHTML=`<form class="form" id="incident-close-form" style="margin-top:1rem"><div class="field"><label>Acción realizada</label><select name="AccionCierre" id="incident-close-action" required><option value="">Selecciona una acción</option>${actions.map(x=>`<option value="${esc(x)}">${esc(actionLabel(x))}</option>`).join('')}</select></div><div class="field wide"><label>Comentario de cierre</label><textarea name="ComentarioCierre" required placeholder="Qué se hizo, contacto con propietario, observaciones..."></textarea></div><div class="message wide" id="incident-action-help"></div><div class="wide actions"><button>CONFIRMAR Y CERRAR</button><button type="button" class="secondary" id="cancel-close-inc">Cancelar</button></div></form>`;
+        $('#incident-close-editor').innerHTML=`<form class="form" id="incident-close-form" style="margin-top:1rem"><div class="field"><label>Acción realizada</label><select name="AccionCierre" id="incident-close-action" required><option value="">Selecciona una acción</option>${actions.map(x=>`<option value="${esc(x)}">${esc(actionLabel(x))}</option>`).join('')}</select></div><div class="field wide"><label>Comentario de cierre (opcional)</label><textarea name="ComentarioCierre" placeholder="Qué se hizo, contacto con propietario, observaciones..."></textarea></div><div class="message wide" id="incident-action-help"></div><div class="wide actions"><button>CONFIRMAR Y CERRAR</button><button type="button" class="secondary" id="cancel-close-inc">Cancelar</button></div></form>`;
         const actionSel=$('#incident-close-action'),help=$('#incident-action-help');
         const refreshAction=()=>{const a=actionSel.value;const mismatch=r.Tipo==='QR no corresponde con matrícula';const messages={'Revocar QR':mismatch?`Se revocará el QR presentado, perteneciente a ${qrOwnerPlate}. El vehículo observado ${observedPlate} no cambia de estado.`:'El QR quedará revocado. El vehículo seguirá activo.','Renovar QR':'El QR anterior quedará invalidado y se generará uno nuevo.','Suspender vehículo':mismatch?`Se suspenderá el vehículo observado ${observedPlate}. El QR presentado de ${qrOwnerPlate} no se modifica.`:(isMoto?'La moto quedará suspendida.':'El vehículo quedará suspendido, liberará su slot y quedará sin QR asignado.'),'Dar de baja':isMoto?'La moto quedará dada de baja.':'El vehículo quedará dado de baja, liberará el slot y quedará sin QR asignado.','Mantener suspensión':mismatch?`La incidencia se cerrará manteniendo suspendido el vehículo observado ${observedPlate}.`:'La incidencia se cerrará manteniendo el vehículo suspendido.','Aviso al propietario':'Se registrará que se realizó un aviso. Esta acción no envía automáticamente un email ni una notificación.','Datos corregidos':'Se registrará que los datos fueron corregidos. Esta acción no modifica automáticamente la ficha del vehículo o vivienda.'};help.textContent=messages[a]||'La incidencia se cerrará con la acción seleccionada.'};
         const updateCompliancePreview=action=>{const panel=$('#incident-compliance-detail-panel');if(panel)panel.outerHTML=parkingCompliancePanel(r,rows,action?{action}:{}).replace('id="incident-compliance-panel"','id="incident-compliance-detail-panel"')};
         actionSel.onchange=()=>{refreshAction();updateCompliancePreview(actionSel.value)};refreshAction();
         $('#cancel-close-inc').onclick=()=>{$('#incident-close-editor').innerHTML='';updateCompliancePreview('')};
-        $('#incident-close-form').onsubmit=async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target)),action=data.AccionCierre;if(!action){toast('Selecciona la acción realizada.',true);return}if(!String(data.ComentarioCierre||'').trim()){toast('El comentario de cierre es obligatorio.',true);return}const mutating=['Revocar QR','Renovar QR','Suspender vehículo','Dar de baja'].includes(action),mismatch=r.Tipo==='QR no corresponde con matrícula',effects={'Revocar QR':mismatch?`Se revocará únicamente el QR presentado de ${qrOwnerPlate}.`:'El vehículo seguirá activo y su QR quedará revocado.','Renovar QR':'Se invalidará el QR anterior y se generará uno nuevo.','Suspender vehículo':mismatch?`Se suspenderá únicamente el vehículo observado ${observedPlate}.`:(isMoto?'La moto quedará suspendida.':'El vehículo quedará suspendido, liberará su slot y quedará sin QR asignado.'),'Dar de baja':isMoto?'La moto quedará de baja.':'El vehículo quedará de baja, liberará el slot y quedará sin QR asignado.'},target=action==='Revocar QR'&&mismatch?qrOwnerPlate:observedPlate;if(mutating&&!confirm(`${actionLabel(action)}.\n\n${effects[action]||''}\n\nObjetivo: ${target}.\n\n¿Confirmar y cerrar la incidencia?`))return;const b=e.submitter;busy(b);try{await call('closeIncident',Object.assign({id:r.ID_Incidencia},data));
+        $('#incident-close-form').onsubmit=async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target)),action=data.AccionCierre;if(!action){toast('Selecciona la acción realizada.',true);return}const mutating=['Revocar QR','Renovar QR','Suspender vehículo','Dar de baja'].includes(action),mismatch=r.Tipo==='QR no corresponde con matrícula',effects={'Revocar QR':mismatch?`Se revocará únicamente el QR presentado de ${qrOwnerPlate}.`:'El vehículo seguirá activo y su QR quedará revocado.','Renovar QR':'Se invalidará el QR anterior y se generará uno nuevo.','Suspender vehículo':mismatch?`Se suspenderá únicamente el vehículo observado ${observedPlate}.`:(isMoto?'La moto quedará suspendida.':'El vehículo quedará suspendido, liberará su slot y quedará sin QR asignado.'),'Dar de baja':isMoto?'La moto quedará de baja.':'El vehículo quedará de baja, liberará el slot y quedará sin QR asignado.'},target=action==='Revocar QR'&&mismatch?qrOwnerPlate:observedPlate;if(mutating&&!confirm(`${actionLabel(action)}.\n\n${effects[action]||''}\n\nObjetivo: ${target}.\n\n¿Confirmar y cerrar la incidencia?`))return;const b=e.submitter;busy(b);try{await call('closeIncident',Object.assign({id:r.ID_Incidencia},data));
       toast('Incidencia cerrada. Preparando informe oficial.');
       try{
         const refreshed=await call('listIncidentsPayload');
@@ -762,6 +817,10 @@ async function incidents(openId=''){
     const bulkSelection=new Set();
     const bulkEnabled=hasUiRole('ADMIN');
     const bulkButton=$('#incident-bulk-download');
+    const collageButton=$('#incident-unregistered-collage');
+    // Collage always includes every OPEN unregistered vehicle incident in this authorized community.
+    // Existing table filters and bulk ZIP selection do not affect its contents.
+    const collageCandidates=()=>rows.filter(row=>row.Tipo==='Matrícula no registrada'&&row.Estado==='Abierta'&&unregisteredCollageItems([row]).length>0);
     const bulkSelectedRows=()=>rows.filter(r=>bulkSelection.has(String(r.ID_Incidencia)));
     function updateBulkControls(filteredRows){
       if(!bulkEnabled||!bulkButton)return;
@@ -769,6 +828,11 @@ async function incidents(openId=''){
       const count=[...bulkSelection].filter(id=>available.has(id)).length;
       bulkButton.textContent=`Descargar ZIP (${count})`;
       bulkButton.disabled=!count;
+      if(collageButton){
+        const eligible=collageCandidates();
+        collageButton.disabled=!eligible.length;
+        collageButton.textContent='Descargar collage ('+eligible.length+')';
+      }
       const selectedVisible=$('#incident-select-visible');
       if(selectedVisible){
         const pageIds=filteredRows.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE).map(r=>String(r.ID_Incidencia));
@@ -784,6 +848,55 @@ async function incidents(openId=''){
     };
     const clearBulk=$('#incident-bulk-clear');
     if(clearBulk)clearBulk.onclick=()=>{bulkSelection.clear();render()};
+    // Preview all open unregistered vehicle incidents, regardless of UI filters or ZIP selection.
+    if(collageButton)collageButton.onclick=async()=>{
+      if(!bulkEnabled)return;
+      const source=collageCandidates();
+      const items=unregisteredCollageItems(source);
+      if(!items.length){toast('No hay fotografías de incidencias abiertas de vehículos no registrados.',true);return}
+      const existing=document.getElementById('incident-collage-preview');
+      if(existing)existing.remove();
+      const overlay=document.createElement('div');
+      overlay.id='incident-collage-preview';
+      overlay.setAttribute('role','dialog');
+      overlay.setAttribute('aria-modal','true');
+      overlay.setAttribute('aria-label','Previsualizar collage de vehículos no registrados');
+      overlay.style.cssText='position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:1rem';
+      overlay.innerHTML=`<section class="card" style="width:min(780px,100%);max-height:90vh;overflow:auto;padding:1rem" role="document">
+        <h2>Previsualizar collage</h2>
+        <p>${source.length} incidencias · ${new Set(items.map(item=>item.plate)).size} matrículas · ${items.length} fotografías</p>
+        <p class="muted">Incluye todas las incidencias abiertas de tipo «Matrícula no registrada» con fotografías, independientemente de los filtros de la tabla.</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.75rem;max-height:48vh;overflow:auto">
+          ${items.map(item=>`<figure style="margin:0"><img src="${esc(item.url)}" alt="Evidencia ${esc(item.plate)}" loading="lazy" style="width:100%;height:130px;object-fit:contain"><figcaption>${esc(item.plate)} · ${esc(String(item.date).slice(0,10))} · INC ${esc(String(item.incidentId).slice(0,8))}</figcaption></figure>`).join('')}
+        </div>
+        <div class="actions" style="margin-top:1rem">
+          <button type="button" id="incident-collage-confirm">Descargar PDF</button>
+          <button type="button" class="secondary" id="incident-collage-cancel">Cancelar</button>
+        </div></section>`;
+      document.body.appendChild(overlay);
+      const previouslyFocused=document.activeElement;
+      const close=()=>{overlay.remove();previouslyFocused?.focus?.()};
+      const cancel=overlay.querySelector('#incident-collage-cancel');
+      cancel.onclick=close;
+      overlay.addEventListener('click',event=>{if(event.target===overlay)close()});
+      overlay.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();close()}});
+      const confirmDownload=overlay.querySelector('#incident-collage-confirm');
+      confirmDownload.focus();
+      confirmDownload.onclick=async()=>{
+        confirmDownload.disabled=true;cancel.disabled=true;
+        try{
+          const result=await downloadUnregisteredCollage(source,(done,total)=>{
+            confirmDownload.textContent='Preparando '+done+'/'+total;
+          });
+          close();
+          toast('Collage descargado: '+result.photos+' fotografías de '+result.vehicles+' matrículas.');
+        }catch(error){
+          toast(error.message||'No se pudo generar el collage.',true);
+          confirmDownload.textContent='Reintentar descarga';
+          confirmDownload.disabled=false;cancel.disabled=false;
+        }
+      };
+    };
     if(bulkButton)bulkButton.onclick=async()=>{
       const eligible=new Set(filtered().map(r=>String(r.ID_Incidencia)));
       const selection=bulkSelectedRows().filter(r=>eligible.has(String(r.ID_Incidencia)));
@@ -1025,7 +1138,7 @@ function incidentScenarioHelp(type){const map={'Matrícula no registrada':'La ma
 function normalizePlateClient(v){return String(v||'').replace(/[\s-]/g,'').toUpperCase()}
 function incidentForm(prefill=state.scanResult){
   const p=prefill||{},v=p.vehicle||{},origin=p.source||'Manual',status=p.status||(origin==='Manual'?'Registro manual':''),host=state.view==='control'?$('#control-body'):$('#incident-editor'),allowedTypes=incidentTypesForContext(Object.assign({},p,{source:origin,status:status})),fixedType=origin==='QR'?'':incidentTypeFromStatus(status),suggested=fixedType||allowedTypes[0]||'Otro',basePlate=p.query||p.currentPlate||v.MatriculaHabitual||'',authorizedPlate=origin==='QR'?(v.MatriculaHabitual||p.currentPlate||''):'';
-  host.innerHTML=`<form class="card form incident-create-form" id="incident-form"><h2 class="wide">Registrar incidencia</h2><div class="field"><label>Matrícula observada</label><input name="MatriculaObservada" id="incident-observed-plate" value="${esc(basePlate)}" required></div><div class="field"><label>Situación detectada por Control</label><input value="${esc(status||'Registro manual')}" disabled></div><div class="field"><label>Tipo</label>${fixedType?`<input value="${esc(fixedType)}" disabled><input type="hidden" name="Tipo" id="incident-create-type" value="${esc(fixedType)}">`:`<select name="Tipo" id="incident-create-type">${allowedTypes.map(x=>`<option ${x===suggested?'selected':''}>${esc(x)}</option>`).join('')}</select>`}</div><div class="field hide" id="incident-authorized-field"><label>Matrícula asociada al QR</label><input name="MatriculaAutorizada" id="incident-authorized-plate" value="${esc(authorizedPlate)}" ${origin==='QR'?'readonly':''}></div><div class="field hide" id="incident-situation-field"><label>Situación</label><select name="Situacion" id="incident-situation"></select></div><div class="field hide" id="incident-itv-field"><label>ITV vencida</label><select name="ITV_Vencida"><option>No verificado</option><option>Sí</option><option>No</option></select></div><div class="field hide" id="incident-leak-field"><label>Fuga / pérdida de líquidos</label><select name="FugaLiquidos"><option>No</option><option>Sí</option></select></div><div class="message wide" id="incident-scenario-help"></div><div class="field wide"><label>Observación *</label><textarea name="Descripcion" required placeholder="Describe lo observado..."></textarea></div><div class="field wide"><label>Fotos / evidencias * <span class="muted">(máx. 5)</span></label><div class="actions"><label class="btn secondary" for="incident-camera">Sacar foto</label><label class="btn secondary" for="photo">Elegir de galería</label></div><input id="incident-camera" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0" aria-label="Sacar foto"><input id="photo" type="file" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0" aria-label="Elegir de galería"><span class="subtle">Puedes sacar varias fotos seguidas. Se acumulan hasta 5 fotografías y puedes quitar cualquiera antes de registrar.</span><div id="incident-photo-status" class="subtle" role="status" aria-live="polite"></div><div id="incident-photo-preview" class="incident-photo-preview" style="display:flex;flex-wrap:wrap;gap:12px" aria-label="Fotos seleccionadas"></div></div><input type="hidden" name="Foto"><input type="hidden" name="FotosJson"><input type="hidden" name="EstadoOrigen" value="${esc(status)}"><input type="hidden" name="OrigenControl" value="${esc(origin)}"><div class="wide actions"><button type="submit">REGISTRAR INCIDENCIA</button><button type="button" class="secondary" id="cancel-inc">Cancelar</button></div></form>`;
+  host.innerHTML=`<form class="card form incident-create-form" id="incident-form"><h2 class="wide">Registrar incidencia</h2><div class="field"><label>Matrícula observada</label><input name="MatriculaObservada" id="incident-observed-plate" value="${esc(basePlate)}" required></div><div class="field"><label>Situación detectada por Control</label><input value="${esc(status||'Registro manual')}" disabled></div><div class="field"><label>Tipo</label>${fixedType?`<input value="${esc(fixedType)}" disabled><input type="hidden" name="Tipo" id="incident-create-type" value="${esc(fixedType)}">`:`<select name="Tipo" id="incident-create-type">${allowedTypes.map(x=>`<option ${x===suggested?'selected':''}>${esc(x)}</option>`).join('')}</select>`}</div><div class="field hide" id="incident-authorized-field"><label>Matrícula asociada al QR</label><input name="MatriculaAutorizada" id="incident-authorized-plate" value="${esc(authorizedPlate)}" ${origin==='QR'?'readonly':''}></div><div class="field hide" id="incident-situation-field"><label>Situación</label><select name="Situacion" id="incident-situation"></select></div><div class="field hide" id="incident-itv-field"><label>ITV vencida</label><select name="ITV_Vencida"><option>No verificado</option><option>Sí</option><option>No</option></select></div><div class="field hide" id="incident-leak-field"><label>Fuga / pérdida de líquidos</label><select name="FugaLiquidos"><option>No</option><option>Sí</option></select></div><div class="message wide" id="incident-scenario-help"></div><div class="field wide"><label>Observación (opcional)</label><textarea name="Descripcion" placeholder="Describe lo observado..."></textarea></div><div class="field wide"><label>Fotos / evidencias * <span class="muted">(máx. 5)</span></label><div class="actions"><label class="btn secondary" for="incident-camera">Sacar foto</label><label class="btn secondary" for="photo">Elegir de galería</label></div><input id="incident-camera" type="file" accept="image/*" capture="environment" style="position:absolute;width:1px;height:1px;opacity:0" aria-label="Sacar foto"><input id="photo" type="file" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0" aria-label="Elegir de galería"><span class="subtle">Puedes sacar varias fotos seguidas. Se acumulan hasta 5 fotografías y puedes quitar cualquiera antes de registrar.</span><div id="incident-photo-status" class="subtle" role="status" aria-live="polite"></div><div id="incident-photo-preview" class="incident-photo-preview" style="display:flex;flex-wrap:wrap;gap:12px" aria-label="Fotos seleccionadas"></div></div><input type="hidden" name="Foto"><input type="hidden" name="FotosJson"><input type="hidden" name="EstadoOrigen" value="${esc(status)}"><input type="hidden" name="OrigenControl" value="${esc(origin)}"><div class="wide actions"><button type="submit">REGISTRAR INCIDENCIA</button><button type="button" class="secondary" id="cancel-inc">Cancelar</button></div></form>`;
   const typeSel=$('#incident-create-type'),authorized=$('#incident-authorized-field'),authorizedInput=$('#incident-authorized-plate'),observed=$('#incident-observed-plate'),situationBox=$('#incident-situation-field'),situationSel=$('#incident-situation'),itv=$('#incident-itv-field'),leak=$('#incident-leak-field'),help=$('#incident-scenario-help');
   const refresh=()=>{const t=typeSel.value,opts=incidentSituationOptionsClient(t),defaultSituation=t==='Acceso no autorizado'?incidentSituationFromStatus(status):'',qrPair=origin==='QR'&&['QR no corresponde con matrícula','Uso indebido'].includes(t);authorized.classList.toggle('hide',!qrPair);if(qrPair&&normalizePlateClient(observed.value)===normalizePlateClient(authorizedInput.value))observed.value='';if(origin==='QR'&&!qrPair&&!observed.value)observed.value=basePlate;situationBox.classList.toggle('hide',!opts.length);situationSel.innerHTML=opts.map(x=>`<option ${x===defaultSituation?'selected':''}>${esc(x)}</option>`).join('');itv.classList.toggle('hide',t!=='Vehículo inmovilizado / posible abandono');leak.classList.toggle('hide',t!=='Vehículo inmovilizado / posible abandono');help.textContent=incidentScenarioHelp(t)};
   if(typeSel.tagName==='SELECT')typeSel.onchange=refresh;refresh();
