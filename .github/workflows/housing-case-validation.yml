@@ -67,6 +67,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Deno check and publish first compiler diagnostic
+        id: deno_check
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -81,6 +82,9 @@ jobs:
           fi
           export RESULT="$result"
           export SUMMARY="$summary"
+          # Expose first compiler diagnostic as artifact metadata, not just runner logs.
+          artifact_label=$(printf '%s' "$summary" | tr -c '[:alnum:]._- ' '_' | cut -c 1-120)
+          echo "artifact_label=deno-diagnostic-${artifact_label:-unknown}" >> "$GITHUB_OUTPUT"
           node -e 'const s=process.env.RESULT==="0"?"success":"failure"; const d=(process.env.SUMMARY||"Unknown").slice(0,140); require("fs").writeFileSync("status.json", JSON.stringify({state:s,description:d,context:"parking-deno-check"}))'
           curl --silent --show-error --fail --retry 2 -X POST \
             -H "Authorization: Bearer $GH_TOKEN" \
@@ -117,3 +121,10 @@ jobs:
             "https://api.github.com/repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
             --data @db-status.json || true
           exit "$result"
+      - name: Preserve Deno compiler diagnostic for PR debugging
+        if: always() && steps.deno_check.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.deno_check.outputs.artifact_label }}
+          path: deno-check.log
+          retention-days: 1
