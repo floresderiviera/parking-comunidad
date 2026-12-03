@@ -83,7 +83,102 @@ jobs:
           export RESULT="$result"
           export SUMMARY="$summary"
           # Expose first compiler diagnostic as artifact metadata, not just runner logs.
-          artifact_label=$(printf '%s' "$summary" | tr -c '[:alnum:]._- ' '_' | cut -c 1-120)
+          # Record the first and last non-empty lines as well if conventional
+          # compiler markers are missing (e.g. bare Deno module errors).
+          first_line=$(grep -m1 -v '^[[:space:]]*
+          node -e 'const s=process.env.RESULT==="0"?"success":"failure"; const d=(process.env.SUMMARY||"Unknown").slice(0,140); require("fs").writeFileSync("status.json", JSON.stringify({state:s,description:d,context:"parking-deno-check"}))'
+          curl --silent --show-error --fail --retry 2 -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H 'Content-Type: application/json' \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            --data @status.json || true
+          exit "$result"
+
+      - name: Preserve Deno compiler diagnostic for PR debugging
+        if: always() && steps.deno_check.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.deno_check.outputs.artifact_label }}
+          path: deno-check.log
+          retention-days: 1
+
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Start isolated Supabase
+        run: supabase start
+      - name: Validate migrations and RLS with first error status
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          supabase test db > db-check.log 2>&1
+          result=$?
+          cat db-check.log
+          summary=$(sed -E 's/\x1B\[[0-9;]*[[:alpha:]]//g' db-check.log | grep -m1 -Ei 'error:|not ok|failed|ERROR ' | head -c 130)
+          if [ -z "$summary" ]; then summary=$(tail -n 1 db-check.log | head -c 130); fi
+          export RESULT="$result" SUMMARY="$summary"
+          node -e 'const s=process.env.RESULT==="0"?"success":"failure"; const d=(process.env.SUMMARY||"Unknown").slice(0,140); require("fs").writeFileSync("db-status.json", JSON.stringify({state:s,description:d,context:"parking-db-test"}))'
+          curl --silent --show-error --fail --retry 2 -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/json' \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            --data @db-status.json || true
+          exit "$result"
+ deno-check.log | cut -c 1-70)
+          last_line=$(grep -v '^[[:space:]]*
+          node -e 'const s=process.env.RESULT==="0"?"success":"failure"; const d=(process.env.SUMMARY||"Unknown").slice(0,140); require("fs").writeFileSync("status.json", JSON.stringify({state:s,description:d,context:"parking-deno-check"}))'
+          curl --silent --show-error --fail --retry 2 -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H 'Content-Type: application/json' \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            --data @status.json || true
+          exit "$result"
+
+      - name: Preserve Deno compiler diagnostic for PR debugging
+        if: always() && steps.deno_check.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.deno_check.outputs.artifact_label }}
+          path: deno-check.log
+          retention-days: 1
+
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Start isolated Supabase
+        run: supabase start
+      - name: Validate migrations and RLS with first error status
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          supabase test db > db-check.log 2>&1
+          result=$?
+          cat db-check.log
+          summary=$(sed -E 's/\x1B\[[0-9;]*[[:alpha:]]//g' db-check.log | grep -m1 -Ei 'error:|not ok|failed|ERROR ' | head -c 130)
+          if [ -z "$summary" ]; then summary=$(tail -n 1 db-check.log | head -c 130); fi
+          export RESULT="$result" SUMMARY="$summary"
+          node -e 'const s=process.env.RESULT==="0"?"success":"failure"; const d=(process.env.SUMMARY||"Unknown").slice(0,140); require("fs").writeFileSync("db-status.json", JSON.stringify({state:s,description:d,context:"parking-db-test"}))'
+          curl --silent --show-error --fail --retry 2 -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/json' \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            --data @db-status.json || true
+          exit "$result"
+ deno-check.log | tail -n 1 | cut -c 1-70)
+          artifact_label=$(printf '%s %s %s' "$summary" "$first_line" "$last_line" |
+            tr -c '[:alnum:]._- ' '_' | cut -c 1-155)
           echo "artifact_label=deno-diagnostic-${artifact_label:-unknown}" >> "$GITHUB_OUTPUT"
           node -e 'const s=process.env.RESULT==="0"?"success":"failure"; const d=(process.env.SUMMARY||"Unknown").slice(0,140); require("fs").writeFileSync("status.json", JSON.stringify({state:s,description:d,context:"parking-deno-check"}))'
           curl --silent --show-error --fail --retry 2 -X POST \
