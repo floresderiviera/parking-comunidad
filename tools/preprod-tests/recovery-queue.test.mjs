@@ -60,6 +60,84 @@ function loadTransportFunctions(fetchImplementation) {
   return scope.testExports;
 }
 
+function createSupabaseStub(rows) {
+  const operations = [];
+  const state = structuredClone(rows);
+  const matches = (record, filters) => filters.every(({ key, value, op }) =>
+    op === 'in' ? value.includes(record[key]) : record[key] === value
+  );
+  const from = (table) => {
+    let filters = [];
+    let updateValues = null;
+    let ordering = null;
+    let limitValue = null;
+    const command = {
+      select() { return command; },
+      eq(key, value) { filters.push({ key, value, op: 'eq' }); return command; },
+      in(key, value) { filters.push({ key, value, op: 'in' }); return command; },
+      order(key, options) { ordering = { key, ascending: options?.ascending !== false }; return command; },
+      limit(value) { limitValue = value; return command; },
+      update(values) { updateValues = values; return command; },
+      single() { return execute(true); },
+      maybeSingle() { return execute(true); },
+      then(resolve, reject) { return execute(false).then(resolve, reject); },
+    };
+    async function execute(single) {
+      const criteria = filters.map((filter) => ({ ...filter }));
+      const matching = (state[table] || []).filter((row) => matches(row, criteria));
+      if (updateValues !== null) {
+        const values = { ...updateValues };
+        operations.push({ table, op: 'update', values, filters: criteria });
+        for (const record of matching) {
+          if (table === 'parking_recovery_queue' && values.next_attempt_at === null) {
+            return { data: null, error: { message: 'NOT NULL violation: parking_recovery_queue.next_attempt_at' } };
+          }
+          Object.assign(record, values);
+        }
+        return { data: single ? (matching[0] ? { ...matching[0] } : null) : matching.map((row) => ({ ...row })), error: null };
+      }
+      operations.push({ table, op: 'select', filters: criteria });
+      if (ordering) matching.sort((a, b) => {
+        const v = String(a[ordering.key] ?? '').localeCompare(String(b[ordering.key] ?? ''));
+        return ordering.ascending ? v : -v;
+      });
+      const selected = limitValue === null ? matching : matching.slice(0, limitValue);
+      return { data: single ? (selected[0] ? { ...selected[0] } : null) : selected.map((row) => ({ ...row })), error: null };
+    }
+    return command;
+  };
+  return {
+    service: { from, storage: { from: () => ({ download: async () => ({ error: { message: 'Unexpected storage access' }, data: null }) }) } },
+    operations,
+    state,
+  };
+}
+
+function loadEdgeWorkers(service, fetchImplementation) {
+  const start = edgeFunction.indexOf('async function sendViaAppsScriptBridge(');
+  const end = edgeFunction.indexOf('async function isAdminRoot(');
+  assert.ok(start >= 0 && end > start);
+  const source = edgeFunction.slice(start, end) + '\nglobalThis.testExports={processOutbox,processRecoveryQueue};';
+  const js = transformSync(source, { loader: 'ts', format: 'iife', target: 'es2022' }).code;
+  const scope = {
+    console, TextEncoder, Uint8Array, Date, JSON, Promise, Array, Object, String, Number,
+    service,
+    bucket: 'parking-private-reports',
+    OPERATIONAL_EMAILS_DISABLED: false,
+    encode64: (bytes) => Buffer.from(bytes).toString('base64'),
+    outboxBody: async (row) => row.test_body ?? null,
+    Deno: { env: { get: (key) => ({
+      PARKING_EMAIL_DRY_RUN: 'false',
+      LEGACY_APPS_SCRIPT_URL: 'https://script.google.com/macros/s/TEST-ONLY/exec',
+      LEGACY_BRIDGE_SECRET: 'test-secret-not-a-real-credential',
+    })[key] || null } },
+    fetch: fetchImplementation || (async () => ({ ok: true, json: async () => ({ ok: true, data: { success: true } }) })),
+    crypto,
+  };
+  vm.runInNewContext(js, scope, { timeout: 1000 });
+  return scope.testExports;
+}
+
 const checks = [
   // Migration checks
   ['Migration creates parking_recovery_queue table', migration.includes('create table public.parking_recovery_queue')],
@@ -295,4 +373,69 @@ test('MailApp receives required Excel attachments for weekly reports', () => {
     'parkinggestioncomunidad@gmail.com',
     { event_type: 'weekly.report', entity: {}, attachments: [] },
   ), /requiere un adjunto XLSX/);
+});
+
+test('Recovery worker completes sending transition without violating NOT NULL', async () => {
+  const rowId = '00000000-0000-4000-8000-000000000010';
+  const supabase = createSupabaseStub({
+    parking_recovery_queue: [{
+      id: rowId, community_id: 'community', incident_id: 'incident', recipient_email: 'admin@example.com',
+      recipient_kind: 'ADMIN', state: 'pending', attempts: 0, next_attempt_at: '2000-01-01T00:00:00Z', locked_until: null,
+      original_obsolete_id: 'obsolete', created_at: '2026-12-02T00:00:00Z',
+    }],
+    incidents: [{ id: 'incident', community_id: 'community', state: 'Abierta' }],
+  });
+  const workers = loadEdgeWorkers(supabase.service);
+  const result = await workers.processRecoveryQueue('https://app.example');
+  assert.equal(result.sent, 1);
+  assert.equal(supabase.state.parking_recovery_queue[0].state, 'sent');
+  assert.equal(supabase.state.parking_recovery_queue[0].next_attempt_at, '2099-12-31T00:00:00.000Z');
+  const update = supabase.operations.find((operation) => operation.op === 'update' && operation.values.state === 'sent');
+  assert.equal(update.values.next_attempt_at, '2099-12-31T00:00:00.000Z');
+});
+
+test('Outbox null body closes recovery and leaves historical obsolete untouched', async () => {
+  const outboxId = '00000000-0000-4000-8000-000000000011';
+  const obsoleteId = '00000000-0000-4000-8000-000000000012';
+  const supabase = createSupabaseStub({
+    parking_notification_outbox: [
+      { id: outboxId, community_id: 'community', entity_id: 'incident', event_type: 'incident.created', recipient_email: 'admin@example.com', recipient_kind: 'ADMIN', recipient_user_id: 'user', state: 'pending', attempts: 0, next_attempt_at: null, locked_until: null, attachment_path: null, created_at: '2026-12-02T00:00:00Z', test_body: null },
+      { id: obsoleteId, state: 'obsolete', attempts: 9, last_error: 'historical', locked_until: null, next_attempt_at: '2020-01-01T00:00:00Z' },
+    ],
+    profiles: [{ user_id: 'user', state: 'Activo' }],
+    community_members: [{ community_id: 'community', user_id: 'user', state: 'Activo', roles: ['ADMIN'] }],
+  });
+  const workers = loadEdgeWorkers(supabase.service);
+  const result = await workers.processOutbox('https://app.example');
+  assert.equal(result.blocked, 1);
+  assert.equal(supabase.state.parking_notification_outbox[0].state, 'failed');
+  assert.equal(supabase.state.parking_notification_outbox[0].next_attempt_at, '2099-12-31T00:00:00.000Z');
+  assert.equal(supabase.state.parking_notification_outbox[0].last_error, 'Case no longer available; manual review required');
+  assert.equal(supabase.state.parking_notification_outbox[1].state, 'obsolete');
+  assert.equal(supabase.state.parking_notification_outbox[1].last_error, 'historical');
+  assert.equal(supabase.state.parking_notification_outbox[1].next_attempt_at, '2020-01-01T00:00:00Z');
+});
+
+test('Expired sending claim is held for manual review without duplicate bridge calls', async () => {
+  const rowId = '00000000-0000-4000-8000-000000000013';
+  const supabase = createSupabaseStub({
+    parking_recovery_queue: [
+      { id: rowId, community_id: 'community', incident_id: 'incident', recipient_email: 'admin@example.com', recipient_kind: 'ADMIN', state: 'sending', attempts: 1, next_attempt_at: '2000-01-01T00:00:00Z', locked_until: '2000-01-01T00:00:00Z', created_at: '2026-12-02T00:00:00Z' },
+    ],
+    incidents: [{ id: 'incident', community_id: 'community', state: 'Abierta' }],
+  });
+  let bridgeCalls = 0;
+  const workers = loadEdgeWorkers(supabase.service, async () => {
+    bridgeCalls++;
+    throw new Error('Expired sending must not invoke the bridge');
+  });
+  const result = await workers.processRecoveryQueue('https://app.example');
+  assert.equal(bridgeCalls, 0);
+  assert.equal(result.sent, 0);
+  assert.equal(result.blocked, 1);
+  const claimed = supabase.operations.filter((operation) => operation.op === 'update' && operation.values.state === 'sending');
+  assert.equal(claimed.length, 0);
+  assert.equal(supabase.state.parking_recovery_queue[0].state, 'failed');
+  assert.equal(supabase.state.parking_recovery_queue[0].next_attempt_at, '2099-12-31T00:00:00.000Z');
+  assert.match(supabase.state.parking_recovery_queue[0].last_error, /REVISIÓN MANUAL/);
 });

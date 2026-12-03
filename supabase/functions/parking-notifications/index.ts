@@ -513,7 +513,19 @@ async function processOutbox(appUrl:string,limit=20) {
   for(const row of data) {
     if(sent+failed>=limit)break;
     if(row.next_attempt_at && new Date(row.next_attempt_at)>now)continue;
-    if(row.state==='sending'&&row.locked_until&&new Date(row.locked_until)>now)continue;
+    // A previous attempt in 'sending' may already have reached MailApp.
+    // Never replay it automatically, even after its lease expires.
+    if(row.state==='sending'){
+      if(row.locked_until&&new Date(row.locked_until)>now)continue;
+      const hold=await service.from('parking_notification_outbox').update({
+        state:'failed',locked_until:null,
+        last_error:'REVISIÓN MANUAL: envío previo en estado sending; entrega incierta.',
+        next_attempt_at:'2099-12-31T00:00:00.000Z'
+      }).eq('id',row.id).eq('state','sending');
+      if(hold.error)throw hold.error;
+      blocked++;
+      continue;
+    }
     const claim=await service.from('parking_notification_outbox').update({
       state:'sending',locked_until:new Date(Date.now()+120000).toISOString(),attempts:row.attempts+1
     }).eq('id',row.id).eq('state',row.state).eq('attempts',row.attempts).select('id').maybeSingle();
@@ -527,6 +539,12 @@ async function processOutbox(appUrl:string,limit=20) {
       }
       const message=await outboxBody(row,appUrl);
       if(message===null){
+        const manualHold='2099-12-31T00:00:00.000Z';
+        await service.from('parking_notification_outbox').update({
+          state:'failed',locked_until:null,
+          last_error:'Case no longer available; manual review required',
+          next_attempt_at:manualHold
+        }).eq('id',row.id).eq('state','sending');
         blocked++;
         continue;
       }
@@ -548,6 +566,7 @@ async function processOutbox(appUrl:string,limit=20) {
         continue;
       }
       // Use Apps Script bridge for sending (no Gmail API fallback)
+      sendAttempted=true;
       const bridgeResult = await sendViaAppsScriptBridge({
         outboxId: row.id,
         recipient: row.recipient_email||'',
@@ -571,7 +590,7 @@ async function processOutbox(appUrl:string,limit=20) {
       }
       // Marcar como enviado solo cuando hay confirmación explícita del bridge
       const saved=await service.from('parking_notification_outbox').update({
-        state:'sent',provider_message_id:bridgeResult.messageId,locked_until:null,next_attempt_at:null,
+        state:'sent',provider_message_id:bridgeResult.messageId,locked_until:null,next_attempt_at:'2099-12-31T00:00:00.000Z',
         sent_at:new Date().toISOString(),last_error:null
       }).eq('id',row.id).eq('state','sending');
       if(saved.error)throw saved.error;
@@ -871,7 +890,7 @@ async function processRecoveryQueue(appUrl: string, limit = 20) {
   const now = new Date();
   const data = await service.from('parking_recovery_queue')
     .select('*')
-    .in('state', ['pending', 'failed'])
+    .in('state', ['pending', 'failed', 'sending'])
     .order('created_at', { ascending: true })
     .limit(limit);
 
@@ -882,7 +901,20 @@ async function processRecoveryQueue(appUrl: string, limit = 20) {
   for (const row of data.data || []) {
     if (sent + failed >= limit) break;
     if (row.next_attempt_at && new Date(row.next_attempt_at) > now) continue;
-    if (row.state === 'sending' && row.locked_until && new Date(row.locked_until) > now) continue;
+    // A lease expiry is not evidence that the earlier bridge call failed.
+    // Hold for manual reconciliation; never automatically resend a sending row.
+    if (row.state === 'sending') {
+      if (row.locked_until && new Date(row.locked_until) > now) continue;
+      const hold = await service.from('parking_recovery_queue').update({
+        state: 'failed',
+        locked_until: null,
+        last_error: 'REVISIÓN MANUAL: envío previo en estado sending; entrega incierta.',
+        next_attempt_at: '2099-12-31T00:00:00.000Z'
+      }).eq('id', row.id).eq('state', 'sending');
+      if (hold.error) throw hold.error;
+      blocked++;
+      continue;
+    }
 
     const claim = await service.from('parking_recovery_queue').update({
       state: 'sending',
@@ -970,7 +1002,7 @@ async function processRecoveryQueue(appUrl: string, limit = 20) {
         state: 'sent',
         provider_message_id: bridgeResult.messageId,
         locked_until: null,
-        next_attempt_at: null,
+        next_attempt_at: '2099-12-31T00:00:00.000Z',
         sent_at: new Date().toISOString(),
         last_error: null
       }).eq('id', row.id).eq('state', 'sending');
@@ -983,7 +1015,7 @@ async function processRecoveryQueue(appUrl: string, limit = 20) {
       await service.from('parking_recovery_queue').update({
         state: 'failed',
         locked_until: null,
-        last_error: 'REVISIÓN MANUAL: entrega Gmail incierta. ' + String(err).slice(0, 390),
+        last_error: 'REVISIÓN MANUAL: entrega Apps Script/MailApp incierta. ' + String(err).slice(0, 390),
         next_attempt_at: manualHold
       }).eq('id', row.id).eq('state', 'sending');
       failed++;
