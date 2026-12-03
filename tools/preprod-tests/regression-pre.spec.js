@@ -118,9 +118,31 @@ async function login(page, account, expectedRole='') {
     waitUntil: 'networkidle'
   });
 
-  await expect(
-    page.locator('#login-form')
-  ).toBeVisible();
+  // El login es asíncrono (getPublicAppState + carga del módulo). El
+  // tiempo por defecto de Playwright de 5 s no basta en ocasiones en CI.
+  // Nunca ocultar una pantalla de mantenimiento ni errores de arranque.
+  const loginForm = page.locator('#login-form');
+  try {
+    await expect(loginForm).toBeVisible({ timeout: 20000 });
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => ({
+      title: document.title,
+      readyState: document.readyState,
+      appText: (document.querySelector('#app')?.innerText || '').slice(0, 1000),
+      loginPresent: !!document.querySelector('#login-form'),
+      maintenancePresent: !!document.querySelector('.maintenance-page'),
+      rootLoginPresent: !!document.querySelector('#maintenance-root-login'),
+      scripts: [...document.scripts].map(script => ({
+        src: script.src ? new URL(script.src).pathname : '(inline)',
+        type: script.type || 'classic'
+      })).slice(-12)
+    })).catch(e => ({ diagnosticsError: String(e) }));
+    throw new Error(
+      'PRE no mostró el formulario de login tras 20 segundos. ' +
+      'Diagnóstico DOM: ' + JSON.stringify(diagnostic) +
+      '\\nCausa original: ' + error.message
+    );
+  }
 
   await page.locator('#email').fill(
     account.email
