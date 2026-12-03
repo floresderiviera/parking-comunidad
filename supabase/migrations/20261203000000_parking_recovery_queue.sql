@@ -1,4 +1,4 @@
--- Recovery queue for obsolete incident.created notifications.
+-- Recovery queue for all open incidents created since 2026-12-01, with optional obsolete provenance.
 -- Separate from parking_notification_outbox to avoid UNIQUE conflicts with historical obsolete records.
 -- Only for incidents created from 2026-12-01 00:00 Europe/Madrid that remain 'Abierta'.
 
@@ -44,9 +44,9 @@ language plpgsql security definer set search_path = ''
 as $$
 declare
   incident_state text;
-  incident_occurred_at timestamptz;
+  incident_created_at timestamptz;
 begin
-  select i.state, i.occurred_at into incident_state, incident_occurred_at
+  select i.state, i.created_at into incident_state, incident_created_at
     from public.incidents i
    where i.id = target_incident
      and i.community_id = target_community;
@@ -57,7 +57,7 @@ begin
   if incident_state <> 'Abierta' then
     raise exception 'Solo se recuperan incidencias en estado Abierta';
   end if;
-  if incident_occurred_at < '2026-12-01T00:00:00+01:00'::timestamptz then
+  if incident_created_at < '2026-12-01T00:00:00+01:00'::timestamptz then
     raise exception 'Solo se recuperan incidencias desde el 01/12/2026 Europe/Madrid';
   end if;
 

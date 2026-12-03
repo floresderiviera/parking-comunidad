@@ -156,12 +156,16 @@ const checks = [
   
   // Edge Function checks - adminRecoverObsoleteOutbox (preview)
   ['adminRecoverObsoleteOutbox is READ-ONLY', edgeFunction.includes('READ-ONLY')],
-  ['adminRecoverObsoleteOutbox filters by cutoff 2026-12-01', edgeFunction.includes('2026-12-01T00:00:00')],
-  ['adminRecoverObsoleteOutbox only processes incident.created', edgeFunction.includes('row.event_type !== \'incident.created\'')],
-  ['adminRecoverObsoleteOutbox verifies incident state is Abierta', edgeFunction.includes('incident.data.state !== \'Abierta\'')],
+  ['adminRecoverObsoleteOutbox filters by cutoff 2026-12-01', edgeFunction.includes('2026-11-30T23:00:00.000Z')],
+  ['adminRecoverObsoleteOutbox only processes incident.created', edgeFunction.includes("eventType: 'incident.created'")],
+  ['adminRecoverObsoleteOutbox verifies incident state is Abierta', edgeFunction.includes(".eq('state', 'Abierta')")],
   ['adminRecoverObsoleteOutbox checks recovery queue for duplicates', edgeFunction.includes('parking_recovery_queue')],
   ['adminRecoverObsoleteOutbox checks outbox for duplicates', edgeFunction.includes('already_in_outbox')],
   ['adminRecoverObsoleteOutbox returns eligible and excluded', edgeFunction.includes('eligible') && edgeFunction.includes('excluded')],
+  ['Recovery preview originates from created_at incidents', edgeFunction.includes(".gte('created_at', cutoff)")],
+  ['Recovery preview iterates every active ADMIN', edgeFunction.includes('for (const admin of admins)')],
+  ['Recovery preview supports incidents without obsolete history', edgeFunction.includes('obsolete?.id || null')],
+  ['Recovery preview paginates results', edgeFunction.includes('.range(offset, offset + 499)')],
   
   // Edge Function checks - adminExecuteRecovery
   ['adminExecuteRecovery requires ROOT', edgeFunction.includes('await isAdminRoot(req, communityId)')],

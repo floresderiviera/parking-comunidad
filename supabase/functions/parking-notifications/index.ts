@@ -660,116 +660,85 @@ async function authenticatedOfficialPdfReader(req:Request, incident:RecordRow) {
  * Only incidents created from 2026-12-01 Europe/Madrid that remain 'Abierta' are eligible.
  */
 async function adminRecoverObsoleteOutbox(communityId: string) {
+  // Preview only; source is incidents, NOT the historical obsolete queue.
+  // Candidates are (incident, active ADMIN) pairs, regardless of old outbox history.
   const admins = await adminRecipients(communityId);
   if (!admins.length) throw new Error('No active admins found for community');
+  const cutoff = '2026-11-30T23:00:00.000Z'; // 2026-12-01 00:00 Europe/Madrid
 
-  // Cutoff date: 2026-12-01 00:00 Europe/Madrid
-  const cutoff = new Date('2026-12-01T00:00:00+01:00'); // Europe/Madrid standard time
+  async function allPages(makeQuery: () => any, label: string) {
+    const rows: any[] = [];
+    for (let page = 0; page < 100; page++) {
+      const offset = page * 500;
+      const response = await makeQuery().order('id', { ascending: true })
+        .range(offset, offset + 499);
+      if (response.error) throw new Error(label + ': ' + response.error.message);
+      const batch = response.data || [];
+      rows.push(...batch);
+      if (batch.length < 500) return rows;
+    }
+    throw new Error(label + ': pagination limit reached; refusing partial preview');
+  }
 
-  // Find obsolete notifications for this community - READ ONLY
-  const obsolete = await service.from('parking_notification_outbox')
-    .select('*')
-    .eq('community_id', communityId)
-    .eq('state', 'obsolete')
-    .limit(200);
+  const [incidents, outbox, recoveries] = await Promise.all([
+    allPages(() => service.from('incidents')
+      .select('id,state,community_id,created_at')
+      .eq('community_id', communityId).eq('state', 'Abierta')
+      .gte('created_at', cutoff), 'incidents'),
+    allPages(() => service.from('parking_notification_outbox')
+      .select('id,entity_id,recipient_email,state')
+      .eq('community_id', communityId).eq('event_type', 'incident.created'), 'outbox'),
+    allPages(() => service.from('parking_recovery_queue')
+      .select('id,incident_id,recipient_email,state')
+      .eq('community_id', communityId), 'recovery queue')
+  ]);
 
-  if (obsolete.error) throw obsolete.error;
+  const keyOf = (id: string, email: string) => id + ':' + String(email || '').trim().toLowerCase();
+  const outboxByKey = new Map<string, any[]>();
+  for (const row of outbox) {
+    const key = keyOf(row.entity_id, row.recipient_email);
+    outboxByKey.set(key, [...(outboxByKey.get(key) || []), row]);
+  }
+  const recoveryByKey = new Map<string, any>();
+  for (const row of recoveries)
+    recoveryByKey.set(keyOf(row.incident_id, row.recipient_email), row);
 
   const eligible: any[] = [];
   const excluded: any[] = [];
-  const duplicateCheck = new Set<string>();
-
-  for (const row of obsolete.data || []) {
-    // Skip if we've already seen this entity_id (duplicate check)
-    const key = row.event_type + ':' + row.entity_id;
-    if (duplicateCheck.has(key)) {
-      excluded.push({ ...row, reason: 'duplicate_within_obsolete' });
-      continue;
+  const seen = new Set<string>();
+  for (const incident of incidents) {
+    for (const admin of admins) {
+      const email = String(admin.email || '').trim().toLowerCase();
+      const key = keyOf(incident.id, email);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const recovery = recoveryByKey.get(key);
+      if (recovery) {
+        excluded.push({entityId: incident.id, recipient: email,
+          reason: 'already_in_recovery_queue', recovery_id: recovery.id, recovery_state: recovery.state});
+        continue;
+      }
+      const history = outboxByKey.get(key) || [];
+      const active = history.find((r: any) => r.state !== 'obsolete');
+      if (active) {
+        excluded.push({entityId: incident.id, recipient: email,
+          reason: 'already_in_outbox', outbox_id: active.id, outbox_state: active.state});
+        continue;
+      }
+      const obsolete = history.find((r: any) => r.state === 'obsolete');
+      eligible.push({
+        obsoleteId: obsolete?.id || null, entityId: incident.id,
+        eventType: 'incident.created', recipient: email,
+        incidentState: 'Abierta', createdAt: incident.created_at
+      });
     }
-    duplicateCheck.add(key);
-
-    // Only process incident.created for recovery
-    if (row.event_type !== 'incident.created') {
-      excluded.push({ ...row, reason: 'not_incident_created' });
-      continue;
-    }
-
-    // Verify the incident exists and is still 'Abierta'
-    const incident = await service.from('incidents')
-      .select('id, state, occurred_at')
-      .eq('id', row.entity_id)
-      .eq('community_id', communityId)
-      .maybeSingle();
-
-    if (incident.error) {
-      excluded.push({ ...row, reason: 'incident_lookup_error' });
-      continue;
-    }
-
-    if (!incident.data) {
-      excluded.push({ ...row, reason: 'incident_missing' });
-      continue;
-    }
-
-    // Check cutoff date - must be created on or after 2026-12-01
-    const occurredAt = new Date(incident.data.occurred_at);
-    if (occurredAt < cutoff) {
-      excluded.push({ ...row, reason: 'before_cutoff_date', occurred_at: incident.data.occurred_at });
-      continue;
-    }
-
-    // Must be in 'Abierta' state
-    if (incident.data.state !== 'Abierta') {
-      excluded.push({ ...row, reason: 'incident_not_open', state: incident.data.state });
-      continue;
-    }
-
-    // Check if recovery queue already has this (idempotency)
-    const existingRecovery = await service.from('parking_recovery_queue')
-      .select('id, state')
-      .eq('community_id', communityId)
-      .eq('incident_id', row.entity_id)
-      .eq('recipient_email', row.recipient_email)
-      .maybeSingle();
-
-    if (existingRecovery.data) {
-      excluded.push({ ...row, reason: 'already_in_recovery_queue', recovery_id: existingRecovery.data.id, recovery_state: existingRecovery.data.state });
-      continue;
-    }
-
-    // Check if outbox already has a sent/pending record for this (shouldn't happen but safety)
-    const existingOutbox = await service.from('parking_notification_outbox')
-      .select('id, state')
-      .eq('community_id', communityId)
-      .eq('event_type', 'incident.created')
-      .eq('entity_id', row.entity_id)
-      .eq('recipient_email', row.recipient_email)
-      .in('state', ['pending', 'sending', 'sent'])
-      .maybeSingle();
-
-    if (existingOutbox.data) {
-      excluded.push({ ...row, reason: 'already_in_outbox', outbox_id: existingOutbox.data.id, outbox_state: existingOutbox.data.state });
-      continue;
-    }
-
-    // Eligible for recovery
-    eligible.push({
-      obsoleteId: row.id,
-      entityId: row.entity_id,
-      eventType: row.event_type,
-      recipient: row.recipient_email,
-      incidentState: incident.data.state,
-      occurredAt: incident.data.occurred_at
-    });
   }
 
   return {
-    status: 'preview-only',
-    communityId,
-    eligible: eligible.length,
-    excluded: excluded.length,
-    candidates: eligible,
-    excludedDetails: excluded
+    status: 'preview-only', communityId,
+    incidentCount: incidents.length, activeAdminCount: admins.length,
+    eligible: eligible.length, excluded: excluded.length,
+    candidates: eligible, excludedDetails: excluded
   };
 }
 
@@ -809,7 +778,7 @@ async function adminExecuteRecovery(req:Request, communityId: string, body:Recor
   for (const cand of recoverable) {
     // Re-verify incident is still open (double-check)
     const incident = await service.from('incidents')
-      .select('id, state, community_id, occurred_at')
+      .select('id, state, community_id, created_at')
       .eq('id', cand.entityId)
       .eq('community_id', communityId)
       .maybeSingle();
@@ -821,9 +790,16 @@ async function adminExecuteRecovery(req:Request, communityId: string, body:Recor
 
     // Check cutoff date again
     const cutoff = new Date('2026-12-01T00:00:00+01:00');
-    const occurredAt = new Date(incident.data.occurred_at);
-    if (occurredAt < cutoff) {
+    const createdAt = new Date(incident.data.created_at);
+    if (createdAt < cutoff) {
       failed.push({ ...cand, reason: 'before_cutoff_date' });
+      continue;
+    }
+
+    // Recipients may lose ADMIN membership between preview and confirmation.
+    const activeAdmins = await adminRecipients(communityId);
+    if (!activeAdmins.some(a => String(a.email || '').trim().toLowerCase() === cand.recipient)) {
+      failed.push({ ...cand, reason: 'recipient_no_longer_admin' });
       continue;
     }
 
