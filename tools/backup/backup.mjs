@@ -125,6 +125,19 @@ function getDirectoryStats(dir) {
   };
 }
 
+function apiKeyHeaders(key) {
+  // Supabase's new secret keys are API keys, not JWTs.
+  if (typeof key !== 'string' || !key.trim()) throw new Error('Missing Supabase API key');
+  const clean = key.trim();
+  if (clean.startsWith('sb_publishable_')) throw new Error('A publishable key cannot perform administrative backups');
+  if (clean.startsWith('sb_secret_')) return { apikey: clean };
+  // Legacy service_role is a signed JWT; preserve the bearer token for legacy gateway compatibility.
+  if (/^eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(clean)) {
+    return { apikey: clean, Authorization: 'Bearer ' + clean };
+  }
+  throw new Error('Unrecognized Supabase API key format; verify the Keychain item');
+}
+
 // CORRECCIÓN 1: HTTPS API call without curl/exposing secrets
 function httpsGet(url, authKey) {
   return new Promise((resolve, reject) => {
@@ -136,7 +149,7 @@ function httpsGet(url, authKey) {
       method: 'GET',
       timeout: 30000,
       headers: {
-        'Authorization': 'Bearer ' + authKey,
+        ...apiKeyHeaders(authKey),
         'Content-Type': 'application/json'
       }
     };
@@ -180,7 +193,7 @@ function httpsPost(url, authKey, body) {
       method: 'POST',
       timeout: 30000,
       headers: {
-        'Authorization': 'Bearer ' + authKey,
+        ...apiKeyHeaders(authKey),
         'Content-Type': 'application/json',
         'Content-Length': Buffer.byteLength(bodyStr)
       }
@@ -329,7 +342,7 @@ async function downloadStorageFile(bucketName, filePath, localPath) {
   const output = localPath + '.partial';
   try {
     await new Promise((resolve, reject) => {
-      const req = https.request(url, { method:'GET', timeout:30000, headers:{ Authorization:'Bearer ' + SUPABASE_SERVICE_ROLE_KEY } }, res => {
+      const req = https.request(url, { method:'GET', timeout:30000, headers:apiKeyHeaders(SUPABASE_SERVICE_ROLE_KEY) }, res => {
         if (res.statusCode < 200 || res.statusCode >= 300) {
           res.resume();
           reject(new Error('Storage download HTTP ' + res.statusCode));
@@ -606,6 +619,7 @@ export {
   validateBackupDirectory,
   enumerateStorageObjects,
   safeStoragePath,
+  apiKeyHeaders,
   copyToIcloud,
   encryptFile,
   decryptFile,

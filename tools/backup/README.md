@@ -183,3 +183,7 @@ Do not activate launchd or run with live credentials before a controlled dry-run
 ## Supabase read-only connectivity check
 
 After configuring the `parking-supabase-service-role` Keychain item, run `node tools/backup/supabase-readonly-check.mjs` on macOS. It performs a one-user Auth Admin permissions probe and recursively counts Storage objects across `parking-private` and `parking-private-reports`. It never displays credentials, user details, filenames or file contents. This is a read-only connectivity gate, not a backup or restore validation. Compare the counts with the contemporaneous Storage inventory before the first full export.
+
+## API key formats
+
+For administrative Auth/Storage exports use a server-side `sb_secret_...` key or legacy **service_role JWT** from the **same project**. A `sb_secret_` key belongs in the `apikey` header only; a legacy service_role JWT may also use `Authorization: Bearer`. Public `sb_publishable_` and `anon` keys are not permitted. Invalid Keychain entries fail before contacting the API. Never paste secrets into CI, the repository or a support chat.

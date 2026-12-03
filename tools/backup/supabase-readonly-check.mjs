@@ -8,6 +8,14 @@ const baseUrl = new URL('https://' + projectRef + '.supabase.co');
 const buckets = ['parking-private', 'parking-private-reports'];
 const pageSize = 100;
 
+function apiKeyHeaders(key) {
+  const clean = String(key || '').trim();
+  if (clean.startsWith('sb_secret_')) return { apikey: clean };
+  if (/^eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(clean))
+    return { apikey: clean, Authorization: 'Bearer ' + clean };
+  throw new Error('Keychain value is not a recognized admin API key; check project API Keys');
+}
+
 function keychainSecret(name) {
   return execFileSync('/usr/bin/security', [
     'find-generic-password', '-a', process.env.USER || '', '-s', name, '-w'
@@ -18,7 +26,7 @@ async function request(path, method = 'GET', body = null, secret) {
   const target = new URL(path, baseUrl);
   const bytes = body === null ? null : Buffer.from(JSON.stringify(body));
   return new Promise((resolve, reject) => {
-    const headers = { apikey: secret, Authorization: 'Bearer ' + secret, Accept: 'application/json' };
+    const headers = { ...apiKeyHeaders(secret), Accept: 'application/json' };
     if (bytes) {
       headers['Content-Type'] = 'application/json';
       headers['Content-Length'] = String(bytes.length);

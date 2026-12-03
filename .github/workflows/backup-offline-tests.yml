@@ -34,6 +34,7 @@ jobs:
         run: |
           node tools/backup/tests/backup.tests.mjs
           node tools/backup/tests/backup-functional.test.mjs
+          node tools/backup/tests/backup-api-key-headers.test.mjs
       - name: Install native PostgreSQL for isolated restore
         run: |
           sudo apt-get update -qq
