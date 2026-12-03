@@ -5,7 +5,10 @@ const source=readFileSync(new URL('../../assets/js/admin/incidents.js',import.me
 const start=source.indexOf('function unregisteredCollageItems(rows){');
 const end=source.indexOf('async function downloadUnregisteredCollage(',start);
 assert.ok(start>0&&end>start,'Collage item builder must exist');
-const context={normalizePlateClient:value=>String(value||'').replace(/[^a-z0-9]/gi,'').toUpperCase()};
+const context={
+  normalizePlateClient:value=>String(value||'').replace(/[^a-z0-9]/gi,'').toUpperCase(),
+  incidentPhotoUrls:row=>[...new Set([...(Array.isArray(row?.Fotos)?row.Fotos:[]),row?.Foto].filter(Boolean))]
+};
 vm.runInNewContext(source.slice(start,end)+';globalThis.extract=unregisteredCollageItems;',context);
 const unregistered=(id,plate,photos,state='Abierta')=>({ID_Incidencia:id,Estado:state,Tipo:'Matrícula no registrada',MatriculaObservada:plate,FechaHora:'2026-12-03',Fotos:photos,Seguimientos:[]});
 const input=[unregistered('1','1234 ABC',['one','two']),unregistered('2','1234-ABC',['one','three']),{...unregistered('3','OTHER',['four']),Tipo:'QR no presentado'}];
