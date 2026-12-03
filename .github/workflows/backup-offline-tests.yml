@@ -21,7 +21,9 @@ jobs:
         with:
           node-version: "22"
       - name: JavaScript syntax
-        run: node --check tools/backup/backup.mjs
+        run: |
+          node --check tools/backup/backup.mjs
+          node --check tools/backup/backup-inventory-check.mjs
       - name: Read-only Supabase preflight syntax
         run: node --check tools/backup/supabase-readonly-check.mjs
       - name: Bash syntax
@@ -37,6 +39,7 @@ jobs:
           node tools/backup/tests/backup.tests.mjs
           node tools/backup/tests/backup-functional.test.mjs
           node tools/backup/tests/backup-api-key-headers.test.mjs
+          node tools/backup/tests/backup-inventory-check.test.mjs
       - name: Install native PostgreSQL for isolated restore
         run: |
           sudo apt-get update -qq

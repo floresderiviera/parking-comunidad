@@ -10,18 +10,20 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PLIST="$HOME/Library/LaunchAgents/com.parking.backup.plist"
 DIAGNOSTIC="$ROOT/tools/backup/launchd-diagnose.sh"
 LOG="$HOME/Library/Logs/parking-backup-smoke.log"
-TEMP_PLIST="$(mktemp "$HOME/Library/LaunchAgents/com.parking.backup.smoke.XXXXXX.plist")"
+TEMP_DIR="$(mktemp -d "$HOME/Library/LaunchAgents/com.parking.backup.smoke.XXXXXX")"
+TEMP_PLIST="$TEMP_DIR/run.plist"
 LABEL="com.parking.backup.smoke"
 TARGET="gui/$(id -u)/$LABEL"
 loaded=0
 cleanup() {
   if (( loaded )); then launchctl bootout "$TARGET" >/dev/null 2>&1 || true; fi
   rm -f "$TEMP_PLIST"
+  rmdir "$TEMP_DIR" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 if [[ ! -f "$PLIST" ]]; then echo "Missing installed backup launchd plist" >&2; exit 1; fi
 
-/usr/bin/python3 - "$PLIST" "$TEMP_PLIST" "$DIAGNOSTIC" "$ROOT" "$LOG" <<'PY'
+python3 - "$PLIST" "$TEMP_PLIST" "$DIAGNOSTIC" "$ROOT" "$LOG" <<'PY'
 import plistlib
 import sys
 from pathlib import Path
