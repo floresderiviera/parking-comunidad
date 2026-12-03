@@ -31,11 +31,9 @@ function renderTemplate(templateName, values) {
       return '';
     }
 
-    const template = HtmlService.createTemplate(html);
-    for (const key in values) {
-      template[key] = values[key];
-    }
-    return template.evaluate().getContent();
+    return html.replace(/\{\{([A-Z0-9_]+)\}\}/g, function(match, key) {
+      return values.hasOwnProperty(key) ? String(values[key]) : '';
+    });
   } catch (e) {
     console.error('Template render error: ' + e.message);
     return '';
@@ -198,6 +196,39 @@ function sendWeeklyReportNotification(outboxId, report) {
 }
 
 /**
+ * Convierte adjuntos Base64 en blobs PDF/XLSX validados.
+ * Límite: 12 MB por archivo. Tipos permitidos: PDF, XLSX.
+ */
+function validateAndBuildAttachments_(rawAttachments) {
+  const attachments = [];
+  const allowed = {
+    pdf: { mime: 'application/pdf', signature: '%PDF-' },
+    xlsx: { mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', signature: 'PK' }
+  };
+
+  for (const item of rawAttachments || []) {
+    const filename = String(item.filename || '');
+    const ext = filename.toLowerCase().split('.').pop();
+    const rule = allowed[ext];
+    if (!rule) throw new Error('Tipo de adjunto no permitido: ' + filename);
+
+    const bytes = Utilities.newBlob(Utilities.base64Decode(item.content)).getBytes();
+    if (bytes.length > 12 * 1024 * 1024) {
+      throw new Error('Adjunto excede el límite de 12 MB: ' + filename);
+    }
+
+    const header = String.fromCharCode.apply(null, bytes.slice(0, rule.signature.length));
+    if (!header.startsWith(rule.signature)) {
+      throw new Error('Firma de archivo inválida para: ' + filename);
+    }
+
+    attachments.push(Utilities.newBlob(bytes, rule.mime, filename));
+  }
+
+  return attachments;
+}
+
+/**
  * Procesa un mensaje del outbox y envía el email
  * Usa el sistema existente de idempotencia de MailAppOutbox.js
  * Valida explícitamente la cuenta ejecutora antes de enviar.
@@ -205,6 +236,14 @@ function sendWeeklyReportNotification(outboxId, report) {
 function processOutboxMessage(outboxId, recipient, message) {
   // Validar identidad de la cuenta ejecutora ANTES de cualquier operación
   validateExecutionIdentity();
+
+  // Verificar flags de activación antes de reservar o enviar
+  const props = parkingBridgeProps_();
+  const enabled = props.getProperty('PARKING_MAILAPP_ENABLED') === 'true';
+  const liveEnabled = props.getProperty('PARKING_MAILAPP_LIVE_ENABLED') === 'true';
+  if (!enabled || !liveEnabled) {
+    throw new Error('Envíos MailApp deshabilitados: PARKING_MAILAPP_ENABLED/PARKING_MAILAPP_LIVE_ENABLED');
+  }
 
   // Verificar que los campos requeridos existen
   if (!outboxId || !recipient || !message) {
@@ -240,10 +279,20 @@ function processOutboxMessage(outboxId, recipient, message) {
   if (eventType === 'incident.created') {
     rendered = sendIncidentCreatedNotification(outboxId, entity);
   } else if (eventType === 'incident.closed') {
+    if (!validateAndBuildAttachments_(message.attachments).some(function (blob) {
+      return blob.getName().toLowerCase().endsWith('.pdf');
+    })) {
+      throw new Error('incident.closed requiere un adjunto PDF');
+    }
     rendered = sendIncidentClosedNotification(outboxId, entity);
   } else if (eventType === 'request.created' || eventType === 'request.resolved') {
     rendered = sendRequestNotification(outboxId, { ...entity, resolved: eventType === 'request.resolved' });
   } else if (eventType === 'weekly.report') {
+    if (!validateAndBuildAttachments_(message.attachments).some(function (blob) {
+      return blob.getName().toLowerCase().endsWith('.xlsx');
+    })) {
+      throw new Error('weekly.report requiere un adjunto XLSX');
+    }
     rendered = sendWeeklyReportNotification(outboxId, entity);
   } else {
     throw new Error('Tipo de evento no soportado: ' + eventType);
@@ -259,7 +308,7 @@ function processOutboxMessage(outboxId, recipient, message) {
       subject: rendered.subject,
       htmlBody: rendered.htmlBody,
       body: rendered.textBody,
-      attachments: message.attachments || [],
+      attachments: validateAndBuildAttachments_(message.attachments),
       name: 'Parking Comunidad · No responder',
       from: PARKING_EMAIL_SENDER
     });

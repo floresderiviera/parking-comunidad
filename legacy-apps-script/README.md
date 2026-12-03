@@ -171,13 +171,13 @@ const response = await fetch(LEGACY_APPS_SCRIPT_URL, {
     ts: Math.floor(Date.now() / 1000),
     nonce: crypto.randomUUID(),
     action: 'mail.outbox.send',
-    payloadJson: JSON.stringify({
+      payloadJson: JSON.stringify({
       outboxId: '<uuid>',
       recipient: 'ejemplo@dominio.com',
       message: {
-        subject: 'Asunto · Urbanización Flores de Riviera',
-        htmlBody: '<html>...</html>',
-        textBody: 'Texto plano'
+          event_type: 'incident.created',
+          entity: { id: '<uuid>', community_id: '<uuid>' },
+          attachments: []
       }
     }),
     signature: '<hmac-sha256-signature>'

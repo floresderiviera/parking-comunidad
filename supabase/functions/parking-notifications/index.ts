@@ -22,6 +22,13 @@ interface AppsScriptMessage {
 
 async function sendViaAppsScriptBridge(message: AppsScriptMessage): Promise<{ success: boolean; messageId?: string }> {
   if (OPERATIONAL_EMAILS_DISABLED) throw new Error('Operational email disabled (MANUAL_ONLY)');
+  const bridgeUrl = Deno.env.get('LEGACY_APPS_SCRIPT_URL') || '';
+  if (bridgeUrl.includes('/exec/exec')) {
+    throw new Error('LEGACY_APPS_SCRIPT_URL must be an HTTPS deployment URL ending in /exec without a duplicated /exec endpoint');
+  }
+  if (!/^https:\/\/[^\s]+\/exec$/.test(bridgeUrl)) {
+    throw new Error('LEGACY_APPS_SCRIPT_URL must be an HTTPS deployment URL ending in /exec');
+  }
   const secret = Deno.env.get('LEGACY_BRIDGE_SECRET') || '';
   if (!secret) {
     throw new Error('LEGACY_BRIDGE_SECRET not configured');
@@ -52,7 +59,6 @@ async function sendViaAppsScriptBridge(message: AppsScriptMessage): Promise<{ su
   );
   const signature = Array.from(new Uint8Array(key)).map(b => b.toString(16).padStart(2, '0')).join('');
 
-  const bridgeUrl = Deno.env.get('LEGACY_APPS_SCRIPT_URL') || '';
   const response = await fetch(bridgeUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -521,12 +527,6 @@ async function processOutbox(appUrl:string,limit=20) {
       }
       const message=await outboxBody(row,appUrl);
       if(message===null){
-        // Keep the original row, event and recipient for audit. Never retry an obsolete notification.
-        const archived=await service.from('parking_notification_outbox').update({
-          state:'obsolete',locked_until:null,
-          last_error:'Orphaned creation notice: original case no longer exists; no email sent'
-        }).eq('id',row.id).eq('state','sending');
-        if(archived.error)throw archived.error;
         blocked++;
         continue;
       }
@@ -584,7 +584,7 @@ async function processOutbox(appUrl:string,limit=20) {
         new Date(Date.now()+Math.min(24,2**Math.min(row.attempts+1,5))*3600000).toISOString();
       const failure=await service.from('parking_notification_outbox').update({
         state:'failed',locked_until:null,
-        last_error:(sendAttempted?'REVISIÓN MANUAL: entrega Gmail incierta. ':'')+String(err).slice(0,390),
+        last_error:(sendAttempted?'REVISIÓN MANUAL: entrega Apps Script/MailApp incierta. ':'')+String(err).slice(0,390),
         next_attempt_at:delay
       }).eq('id',row.id).eq('state','sending');
       if(failure.error)console.error('Could not preserve outbox failure state for '+row.id);
@@ -762,12 +762,11 @@ async function adminRecoverObsoleteOutbox(communityId: string) {
  * Re-verifies incident state before creating recovery entry.
  * Returns preview + execution summary.
  */
-async function adminExecuteRecovery(req:Request, communityId: string) {
+async function adminExecuteRecovery(req:Request, communityId: string, body:Record<string, unknown>) {
   const isRoot = await isAdminRoot(req, communityId);
   if (!isRoot) throw new Error('ROOT access required');
 
   // Check for explicit confirmation parameter
-  const body = await req.json().catch(() => ({}));
   const confirm = body.confirm === true;
 
   if (!confirm) {
@@ -1270,7 +1269,7 @@ Deno.serve(async (req:Request)=>{
     if(action==='admin-recovery-execute') {
       const communityId=String(body.community_id||'');
       if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(communityId))throw new Error('Invalid community id');
-      const result=await adminExecuteRecovery(req,communityId);
+      const result=await adminExecuteRecovery(req,communityId,body);
       return jsonResponse(200,{ok:true,result},origin);
     }
 

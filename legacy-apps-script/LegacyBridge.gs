@@ -77,9 +77,9 @@ function parkingBridgeHandlePost_(e){
  * after validating the executing account identity.
  */
 function parkingBridgeHandleMailOutbox_(payload){
-  const outboxId=parkingBridgeText_(payload.outboxId),recipient=parkingBridgeText_(payload.recipient),message=parkingBridgeParseJson_(parkingBridgeText_(payload.message),{});
-  if(!outboxId||!recipient||!message.subject||!message.htmlBody||!message.textBody){
-    throw new Error('Payload mail.outbox.send incompleto: se requieren outboxId, recipient y message (con subject, htmlBody, textBody).');
+  const outboxId=parkingBridgeText_(payload.outboxId),recipient=parkingBridgeText_(payload.recipient),message=payload.message&&typeof payload.message==='object'&&!Array.isArray(payload.message)?payload.message:{};
+  if(!outboxId||!recipient||!message.event_type||!message.entity){
+    throw new Error('Payload mail.outbox.send incompleto: se requieren outboxId, recipient, event_type y entity.');
   }
   // Validate execution identity before processing
   parkingBridgeValidateExecutionIdentity_();
@@ -220,7 +220,7 @@ function parkingBridgeUninstallTrigger_(handler){const existing=parkingBridgeTri
 
 function parkingBridgeExecutionIdentity_(){
   let email='';
-  try{email=Session.getEffectiveUser().getEmail()||''}catch(e){}
+  try{email=Session.getActiveUser().getEmail()||Session.getEffectiveUser().getEmail()||''}catch(e){}
   return {email:email||'No disponible',at:parkingBridgeNow_()};
 }
 

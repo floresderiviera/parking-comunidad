@@ -8,7 +8,7 @@ create table public.parking_recovery_queue (
   incident_id uuid not null references public.incidents(id) on delete cascade,
   recipient_email text not null,
   recipient_kind text not null check (recipient_kind in ('ADMIN')),
-  state text not null default 'pending' check (state in ('pending','sent','failed')),
+  state text not null default 'pending' check (state in ('pending','sending','sent','failed')),
   attempts int not null default 0 check (attempts >= 0),
   next_attempt_at timestamptz not null default now(),
   locked_until timestamptz,
@@ -42,10 +42,28 @@ create or replace function private.parking_queue_recovery_notification(
 ) returns void
 language plpgsql security definer set search_path = ''
 as $$
+declare
+  incident_state text;
+  incident_occurred_at timestamptz;
 begin
+  select i.state, i.occurred_at into incident_state, incident_occurred_at
+    from public.incidents i
+   where i.id = target_incident
+     and i.community_id = target_community;
+
+  if incident_state is null then
+    raise exception 'Incidente no encontrado en la comunidad indicada';
+  end if;
+  if incident_state <> 'Abierta' then
+    raise exception 'Solo se recuperan incidencias en estado Abierta';
+  end if;
+  if incident_occurred_at < '2026-12-01T00:00:00+01:00'::timestamptz then
+    raise exception 'Solo se recuperan incidencias desde el 01/12/2026 Europe/Madrid';
+  end if;
+
   insert into public.parking_recovery_queue
     (community_id, incident_id, recipient_email, recipient_kind)
-  select target_community, target_incident, lower(trim(p.email)), 'ADMIN'
+  select target_community, target_incident, lower(trim(target_recipient_email)), 'ADMIN'
     from public.profiles p
    where p.user_id = (
      select cm.user_id from public.community_members cm
@@ -56,6 +74,7 @@ begin
      limit 1
    )
      and p.state = 'Activo'
+     and lower(trim(p.email)) = lower(trim(target_recipient_email))
      and p.email ~* '^[^ @]+@[^ @]+[.][^ @]+$'
   on conflict (community_id, incident_id, recipient_email) do nothing;
 end;
