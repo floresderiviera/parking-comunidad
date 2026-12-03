@@ -35,22 +35,22 @@ vm.runInContext(source.slice(begin,end)+'\nthis.testPdf={incidentPdfFilename,dow
 const {incidentPdfFilename,downloadIncidentPdfFile}=context.testPdf;
 assert.equal(
   incidentPdfFilename({ID_Incidencia:'fea01339-3744a347',MatriculaObservada:'1537KXD',Estado:'Abierta'}),
-  'Incidencia_FEA01339-3744A347_1537KXD_Provisional.pdf'
+  'Informe_SIN_VIVIENDA_1537KXD_FEA01339-3744A347.pdf'
 );
 assert.equal(
   incidentPdfFilename({ID_Incidencia:'ba2f42fd-79dd1540',MatriculaObservada:'GOCHRIS',Estado:'Cerrada'}),
-  'Incidencia_BA2F42FD-79DD1540_GOCHRIS_Final.pdf'
+  'Informe_SIN_VIVIENDA_GOCHRIS_BA2F42FD-79DD1540.pdf'
 );
 assert.equal(incidentPdfFilename({ID_Incidencia:'safe',Estado:'Abierta'}),
-  'Incidencia_SAFE_SIN_MATRICULA_Provisional.pdf');
+  'Informe_SIN_VIVIENDA_SIN_MATRICULA_SAFE.pdf');
 assert.equal(incidentPdfFilename({ID_Incidencia:'ABC/../../secret',MatriculaObservada:'  á-b #123  ',Estado:'Abierta'}),
-  'Incidencia_ABCSECRET_A-B123_Provisional.pdf');
+  'Informe_SIN_VIVIENDA_A-B123_ABCSECRET.pdf');
 
 await downloadIncidentPdfFile('https://signed.example.invalid/report',
   {ID_Incidencia:'case1',MatriculaObservada:'1537KXD',Estado:'Cerrada'});
 assert.equal(clicked.length,1);
 assert.equal(clicked[0].href,'blob:local/pdf');
-assert.equal(clicked[0].download,'Incidencia_CASE1_1537KXD_Final.pdf');
+assert.equal(clicked[0].download,'Informe_SIN_VIVIENDA_1537KXD_CASE1.pdf');
 assert.equal(revoked.length,1);
 
 responseOk=false;

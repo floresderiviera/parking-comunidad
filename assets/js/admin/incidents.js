@@ -82,9 +82,11 @@ function incidentPdfFilename(row){
     .replace(/[\u0300-\u036f]/g,'').toUpperCase()
     .replace(/[^A-Z0-9_-]/g,'').slice(0,100);
   const id=token(row?.ID_Incidencia)||'SIN_ID';
+  const vivienda=token(row?.Vivienda||[row?.Bloque,row?.Planta,row?.Apartamento].filter(Boolean).join('_')||
+    row?.ID_Vivienda)||'SIN_VIVIENDA';
   const plate=token(row?.MatriculaObservada||row?.MatriculaInfraccion||
     row?.MatriculaHabitualOrigen||row?.MatriculaHabitualVehiculo)||'SIN_MATRICULA';
-  return `Incidencia_${id}_${plate}_${row?.Estado==='Cerrada'?'Final':'Provisional'}.pdf`;
+  return `Informe_${vivienda}_${plate}_${id}.pdf`;
 }
 async function downloadIncidentPdfFile(url,row){
   const response=await fetch(url,{cache:'no-store'});
