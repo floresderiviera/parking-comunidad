@@ -12,7 +12,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
+import { pipeline } from 'node:stream/promises';
+import { createGzip } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import https from 'node:https';
 import { URL } from 'node:url';
@@ -42,11 +44,11 @@ const LOCAL_BACKUP_DIR = path.join(root, '.backups');
 const PGHOST = process.env.PGHOST || process.env.SUPABASE_URL?.replace('https://', '').replace('.supabase.co', '');
 const PGUSER = process.env.PGUSER || 'postgres';
 const PGDATABASE = process.env.PGDATABASE || 'postgres';
-const PGPASSWORD = process.env.PGPASSWORD || process.env.SUPABASE_SERVICE_ROLE_KEY;
+const PGPASSWORD = process.env.PGPASSWORD;
 
 const SUPABASE_URL = process.env.SUPABASE_URL?.replace(/\/$/, '');
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const SUPABASE_PASSWORD = process.env.SUPABASE_PASSWORD || process.env.SUPABASE_SERVICE_KEY;
+const SUPABASE_PASSWORD = process.env.SUPABASE_PASSWORD;
 
 // CORRECCIÓN 5: Hacer obligatorio el cifrado
 const ENCRYPTION_REQUIRED = true;
@@ -77,7 +79,7 @@ function encryptFile(inputPath, outputPath, password) {
   const data = fs.readFileSync(inputPath);
   const encrypted = Buffer.concat([cipher.update(data), cipher.final()]);
   const tag = cipher.getAuthTag();
-  fs.writeFileSync(outputPath, Buffer.concat([iv, tag, encrypted]));
+  fs.writeFileSync(outputPath, Buffer.concat([iv, tag, encrypted]), { mode:0o600 });
   return outputPath;
 }
 
@@ -90,7 +92,7 @@ function decryptFile(inputPath, outputPath, password) {
   const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
   decipher.setAuthTag(tag);
   const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
-  fs.writeFileSync(outputPath, decrypted);
+  fs.writeFileSync(outputPath, decrypted, { mode:0o600 });
   return outputPath;
 }
 
@@ -213,37 +215,21 @@ function setupSecureTempDir(dir) {
 }
 
 async function exportPostgreSQL() {
-  log('Exporting PostgreSQL database via pg_dump...');
-  const dumpPath = path.join(LOCAL_BACKUP_DIR, DB_DUMP_FILE);
-  fs.mkdirSync(LOCAL_BACKUP_DIR, { recursive: true });
-
-  // CORRECCIÓN 7: Only pg_dump, no supabase db dump fallback
-  const pgEnv = {
-    ...process.env,
-    PGHOST: PGHOST || 'db.supabase.co',
-    PGUSER: PGUSER,
-    PGDATABASE: PGDATABASE,
-    PGPASSWORD: PGPASSWORD
-  };
-
-  try {
-    execSync('pg_dump -h ' + PGHOST + ' -U ' + PGUSER + ' -d ' + PGDATABASE + ' -f "' + dumpPath + '"', {
-      stdio: 'inherit',
-      env: pgEnv
-    });
-    log('Database dump completed via pg_dump');
-    return dumpPath;
-  } catch (error) {
-    log('pg_dump failed: ' + error.message, 'error');
-    throw new Error('PostgreSQL export failed - aborting');
-  }
+  if (!PGHOST || !PGUSER || !PGDATABASE || !PGPASSWORD) throw new Error('Missing PostgreSQL settings or PGPASSWORD');
+  setupSecureTempDir(LOCAL_BACKUP_DIR);
+  const output = path.join(LOCAL_BACKUP_DIR, DB_DUMP_FILE);
+  execFileSync('pg_dump', ['--no-owner', '--no-privileges', '-h', PGHOST, '-U', PGUSER, '-d', PGDATABASE, '-f', output], {
+    env: { ...process.env, PGHOST, PGUSER, PGDATABASE, PGPASSWORD },
+    stdio: ['ignore', 'ignore', 'pipe']
+  });
+  if (!fs.statSync(output).size) throw new Error('Empty PostgreSQL dump');
+  return output;
 }
 
-// CORRECCIÓN 2: Correct pagination for Auth Admin API (page/per_page)
 async function exportAuthUsersPage(page, pageSize) {
-  const url = SUPABASE_URL + '/auth/v1/admin/users?page=' + page + '&per_page=' + pageSize;
-  const data = await httpsGet(url, SUPABASE_SERVICE_ROLE_KEY);
-  return { users: data.users || [], hasMore: !!data.has_more || data.users?.length === pageSize };
+  const data = await httpsGet(SUPABASE_URL + '/auth/v1/admin/users?page=' + page + '&per_page=' + pageSize, SUPABASE_SERVICE_ROLE_KEY);
+  if (!data || !Array.isArray(data.users)) throw new Error('Unexpected Auth users response');
+  return { users: data.users, hasMore: data.users.length === pageSize };
 }
 
 async function exportAuthUsers() {
@@ -291,144 +277,80 @@ async function exportAuthUsers() {
   return authDateDir;
 }
 
-// CORRECCIÓN 3: Correct Storage API endpoint (POST /storage/v1/object/list/{bucket})
-async function listStorageFiles(bucketName, prefix, limit, offset) {
-  limit = limit || 100;
-  offset = offset || 0;
-  prefix = prefix || '';
-  // CORRECCIÓN 3: Use official POST endpoint with JSON body
-  const url = SUPABASE_URL + '/storage/v1/object/list/' + encodeURIComponent(bucketName);
-  const body = { prefix, limit, offset };
-  const data = await httpsPost(url, SUPABASE_SERVICE_ROLE_KEY, body);
-  // CORRECCIÓN 3: Don't convert unexpected responses to empty arrays
-  return Array.isArray(data) ? data : [];
-}
-
-// CORRECCIÓN 1, 11: Use native HTTPS download instead of curl
-async function downloadStorageFile(bucketName, filePath, localPath) {
-  const encodedPath = encodeURIComponent(filePath);
-  const url = SUPABASE_URL + '/storage/v1/bucket/' + encodeURIComponent(bucketName) + '/object/' + encodedPath;
-
-  return new Promise((resolve, reject) => {
-    const parsedUrl = new URL(url);
-    const options = {
-      hostname: parsedUrl.hostname,
-      port: parsedUrl.port || 443,
-      path: parsedUrl.pathname + parsedUrl.search,
-      method: 'GET',
-      headers: {
-        'Authorization': 'Bearer ' + SUPABASE_SERVICE_ROLE_KEY
-      }
-    };
-
-    const file = fs.createWriteStream(localPath);
-    const req = https.request(options, (res) => {
-      if (res.statusCode >= 200 && res.statusCode < 300) {
-        res.pipe(file);
-        file.on('finish', () => {
-          file.close();
-          resolve(fs.statSync(localPath).size);
-        });
-      } else {
-        file.close();
-        fs.unlinkSync(localPath);
-        reject(new Error('HTTP ' + res.statusCode));
-      }
-    });
-
-    req.on('error', (err) => {
-      file.close();
-      if (fs.existsSync(localPath)) fs.unlinkSync(localPath);
-      reject(err);
-    });
-
-    req.end();
-  });
-}
-
-async function exportStorageBucket(bucketName) {
-  log('Exporting Storage bucket: ' + bucketName + '...');
-  const bucketDir = path.join(LOCAL_BACKUP_DIR, SUFFIX_DATE, bucketName);
-  fs.mkdirSync(bucketDir, { recursive: true });
-
-  // CORRECCIÓN 4: Use official listing endpoint with proper pagination
-  let offset = 0;
-  const limit = 100;
-  let totalFiles = 0;
-  let downloadErrors = 0;
-  let downloadedFiles = [];
-  let remoteInventory = [];
-
-  // CORRECCIÓN 4: List files with prefix support for nested folders
-  while (true) {
-    let entries = [];
-    try {
-      entries = await listStorageFiles(bucketName, "", limit, offset);
-    } catch (error) {
-      log('  Error listing bucket files: ' + error.message, 'error');
-      throw new Error('Storage listing failed - aborting backup');
-    }
-
-    if (entries.length === 0) break;
-
-    for (const entry of entries) {
-      if (!entry.name) continue;
-
-      // CORRECCIÓN 4: Handle nested folders with prefixes
-      const relPath = entry.name;
-      const localPath = path.join(bucketDir, relPath);
-
-      // Create directory structure
-      const parentDir = path.dirname(localPath);
-      fs.mkdirSync(parentDir, { recursive: true });
-
-      try {
-        const downloadedSize = await downloadStorageFile(bucketName, entry.name, localPath);
-
-        // CORRECCIÓN 9: No shell interpolation - use native APIs
-        remoteInventory.push({
-          name: entry.name,
-          size: entry.metadata?.size || 0,
-          hash: entry.metadata?.e_tag || '',
-          relPath: relPath
-        });
-
-        downloadedFiles.push({
-          name: relPath,
-          size: downloadedSize,
-          expected: entry.metadata?.size || 0,
-          sha256: hashFile(localPath)
-        });
-        log('  Downloaded: ' + relPath);
-        totalFiles++;
-      } catch (error) {
-        log('  Download failed for ' + relPath + ': ' + error.message, 'error');
-        downloadErrors++;
-        // Write error marker file
-        fs.writeFileSync(localPath + '.error', error.message);
-      }
-    }
-
-    // Pagination: if we got fewer than limit, we've reached the end
-    if (entries.length < limit) break;
-    offset += limit;
+function safeStoragePath(name) {
+  if (typeof name !== 'string' || !name || name.includes('\\') || name.split('/').some(v => !v || v === '.' || v === '..')) {
+    throw new Error('Unsafe Storage object path');
   }
-
-  // Verify file structure locally
+  return name;
+}
+async function listStorageFiles(bucketName, prefix = '', limit = 100, offset = 0) {
+  const data = await httpsPost(SUPABASE_URL + '/storage/v1/object/list/' + encodeURIComponent(bucketName),
+    SUPABASE_SERVICE_ROLE_KEY, { prefix, limit, offset });
+  if (!Array.isArray(data)) throw new Error('Unexpected Storage list response');
+  return data;
+}
+async function enumerateStorageObjects(bucketName, listPage = listStorageFiles, limit = 100) {
+  const objects = [], seen = new Set(), prefixes = [''], visited = new Set();
+  while (prefixes.length) {
+    const prefix = prefixes.shift();
+    if (visited.has(prefix)) continue;
+    visited.add(prefix);
+    for (let offset = 0; ; offset += limit) {
+      const entries = await listPage(bucketName, prefix, limit, offset);
+      if (!Array.isArray(entries)) throw new Error('Unexpected Storage page format');
+      for (const entry of entries) {
+        const name = safeStoragePath(entry.name);
+        const relative = prefix + name;
+        if (entry.id == null && entry.metadata == null) {
+          prefixes.push(relative + '/');
+          continue;
+        }
+        safeStoragePath(relative);
+        if (seen.has(relative)) throw new Error('Duplicate Storage object: ' + relative);
+        seen.add(relative);
+        objects.push({ name: relative, size: entry.metadata?.size });
+      }
+      if (entries.length < limit) break;
+    }
+  }
+  return objects.sort((a,b) => a.name.localeCompare(b.name));
+}
+async function downloadStorageFile(bucketName, filePath, localPath) {
+  const encoded = safeStoragePath(filePath).split('/').map(encodeURIComponent).join('/');
+  const url = new URL(SUPABASE_URL + '/storage/v1/object/authenticated/' + encodeURIComponent(bucketName) + '/' + encoded);
+  const output = localPath + '.partial';
+  try {
+    await new Promise((resolve, reject) => {
+      const req = https.request(url, { method:'GET', timeout:30000, headers:{ Authorization:'Bearer ' + SUPABASE_SERVICE_ROLE_KEY } }, res => {
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          res.resume();
+          reject(new Error('Storage download HTTP ' + res.statusCode));
+          return;
+        }
+        pipeline(res, fs.createWriteStream(output, { mode:0o600 })).then(resolve, reject);
+      });
+      req.on('timeout', () => req.destroy(new Error('Storage download timeout')));
+      req.on('error', reject);
+      req.end();
+    });
+    fs.renameSync(output, localPath);
+    return fs.statSync(localPath).size;
+  } catch(e) { fs.rmSync(output, { force:true }); throw e; }
+}
+async function exportStorageBucket(bucketName) {
+  const bucketDir = path.join(LOCAL_BACKUP_DIR, SUFFIX_DATE, bucketName);
+  setupSecureTempDir(bucketDir);
+  const inventory = await enumerateStorageObjects(bucketName), files = [];
+  for (const item of inventory) {
+    const destination = path.join(bucketDir, item.name);
+    setupSecureTempDir(path.dirname(destination));
+    const size = await downloadStorageFile(bucketName, item.name, destination);
+    if (item.size != null && Number(item.size) !== size) throw new Error('Storage size mismatch: ' + item.name);
+    files.push({ name:item.name, size, sha256:hashFile(destination) });
+  }
   const stats = getDirectoryStats(bucketDir);
-
-  log('Bucket ' + bucketName + ': ' + totalFiles + ' files, ' + downloadErrors + ' errors, ' + stats.size + ' bytes');
-
-  return {
-    path: bucketDir,
-    count: totalFiles,
-    expected: totalFiles,
-    errors: downloadErrors,
-    size: stats.size,
-    sha256: stats.sha256,
-    files: stats.files,
-    remoteInventory: remoteInventory
-  };
+  if (stats.count !== inventory.length) throw new Error('Storage inventory mismatch');
+  return { path:bucketDir, count:inventory.length, expected:inventory.length, errors:0, size:stats.size, sha256:stats.sha256, files, remoteInventory:inventory };
 }
 
 async function runBackup() {
@@ -451,6 +373,8 @@ async function runBackup() {
   }
 
   // CORRECCIÓN 12: Secure temp directories with proper permissions
+  if (!PGHOST || !PGPASSWORD) throw new Error('Missing PostgreSQL credentials');
+  setupSecureTempDir(LOCAL_BACKUP_DIR);
   setupSecureTempDir(TEMP_DIR);
   fs.mkdirSync(LOCAL_BACKUP_DIR, { recursive: true });
 
@@ -496,26 +420,15 @@ async function runBackup() {
     process.exit(1);
   }
 
-  // 4. Comprimir base de datos
-  const dbGzPath = path.join(LOCAL_BACKUP_DIR, DB_DUMP_FILE + '.gz');
-  const gzipPromise = spawn('gzip', ['-c', path.join(LOCAL_BACKUP_DIR, DB_DUMP_FILE)], {
-    stdio: ['ignore', 'pipe', 'inherit']
-  });
-
-  await new Promise((resolve, reject) => {
-    const writeStream = fs.createWriteStream(dbGzPath);
-    gzipPromise.stdout.pipe(writeStream);
-    writeStream.on('finish', resolve);
-    writeStream.on('error', reject);
-    gzipPromise.on('error', reject);
-  });
-
-  fs.rmSync(path.join(LOCAL_BACKUP_DIR, DB_DUMP_FILE));
-  log('Database compressed');
-
-  // 5. Verificar integridad antes de cifrar
+  const dbPath = path.join(LOCAL_BACKUP_DIR, DB_DUMP_FILE);
+  const dbGzPath = dbPath + '.gz';
+  await pipeline(fs.createReadStream(dbPath), createGzip(), fs.createWriteStream(dbGzPath, { mode:0o600 }));
+  fs.rmSync(dbPath);
   const dbHash = hashFile(dbGzPath);
-  log('Database hash: ' + dbHash);
+  const backupDateDir = path.join(LOCAL_BACKUP_DIR, SUFFIX_DATE);
+  setupSecureTempDir(backupDateDir);
+  const encryptedBase = path.join(LOCAL_BACKUP_DIR, SUFFIX_DATE + '-encrypted');
+  setupSecureTempDir(encryptedBase);
 
   // 6. Aplicar cifrado (obligatorio)
   const backupDateDir = path.join(LOCAL_BACKUP_DIR, SUFFIX_DATE);
@@ -539,68 +452,35 @@ async function runBackup() {
     encryptFile(srcFile, encFile, SUPABASE_PASSWORD);
   }
 
-  // Cifrar archivos de Storage
   for (const bucketResult of results.buckets) {
-    const encryptedBucketDir = path.join(encryptedBase, 'storage', path.basename(bucketResult.path));
-    fs.mkdirSync(encryptedBucketDir, { recursive: true });
-    const bucketFilesDir = bucketResult.path;
-    if (fs.existsSync(bucketFilesDir)) {
-      for (const file of fs.readdirSync(bucketFilesDir, { withFileTypes: true })) {
-        if (file.isDirectory()) {
-          const subDir = path.join(encryptedBucketDir, file.name);
-          fs.mkdirSync(subDir, { recursive: true });
-          for (const subFile of fs.readdirSync(path.join(bucketFilesDir, file.name))) {
-            const srcFile = path.join(bucketFilesDir, file.name, subFile);
-            const encFile = path.join(subDir, subFile + '.enc');
-            encryptFile(srcFile, encFile, SUPABASE_PASSWORD);
-          }
-        } else {
-          const srcFile = path.join(bucketFilesDir, file.name);
-          const encFile = path.join(encryptedBucketDir, file.name + '.enc');
-          encryptFile(srcFile, encFile, SUPABASE_PASSWORD);
-        }
-      }
+    for (const file of bucketResult.files) {
+      const src = path.join(bucketResult.path, file.name);
+      const dst = path.join(encryptedBase, 'storage', path.basename(bucketResult.path), file.name + '.enc');
+      setupSecureTempDir(path.dirname(dst));
+      encryptFile(src, dst, SUPABASE_PASSWORD);
     }
   }
 
   // Eliminar archivos sin cifrar del directorio temporal
   fs.rmSync(path.join(LOCAL_BACKUP_DIR, SUFFIX_DATE), { recursive: true });
 
-  // CORRECCIÓN 9: Manifest con hashes SHA-256 completos, rutas relativas
-  const manifest = {
-    created_at: new Date().toISOString(),
-    date: SUFFIX_DATE,
-    encrypted: true,
-    db: {
-      path: DB_DUMP_FILE + '.gz.enc',
-      hash: hashFile(path.join(encryptedBase, DB_DUMP_FILE + '.gz.enc'))
-    },
-    auth: {
-      count: results.auth?.count || 0,
-      files: 2,
-      users_count: results.auth?.count || 0
-    },
-    buckets: results.buckets.map(b => ({
-      name: path.basename(b.path),
-      count: b.count,
-      expected: b.expected,
-      errors: b.errors,
-      size: b.size,
-      sha256: b.sha256
-    }))
-  };
-  fs.writeFileSync(path.join(encryptedBase, 'manifest.json'), JSON.stringify(manifest, null, 2));
-
-  // Validar integridad del backup cifrado
-  const testPath = path.join(LOCAL_BACKUP_DIR, 'restore-test-' + Date.now());
-  try {
-    decryptFile(path.join(encryptedBase, DB_DUMP_FILE + '.gz.enc'), path.join(testPath, 'test.sql.gz'), SUPABASE_PASSWORD);
-    fs.rmSync(testPath, { recursive: true, force: true });
-    log('Backup validation passed');
-  } catch (e) {
-    log('Backup validation failed: ' + e.message, 'error');
-    process.exit(1);
+  const manifest = { created_at:new Date().toISOString(), date:SUFFIX_DATE, encrypted:true, files:[] };
+  function scan(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes:true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) scan(full);
+      else if (entry.isFile() && entry.name.endsWith('.enc')) {
+        manifest.files.push({ path:path.relative(encryptedBase,full).split(path.sep).join('/'), sha256:hashFile(full) });
+      }
+    }
   }
+  scan(encryptedBase);
+  manifest.files.sort((a,b) => a.path.localeCompare(b.path));
+  manifest.db = { path: DB_DUMP_FILE + '.gz.enc', sha256:hashFile(encryptedDb), plaintext_sha256:dbHash };
+  manifest.auth = { files:2 };
+  manifest.buckets = results.buckets.map(b => ({ name:path.basename(b.path), count:b.count, expected:b.expected, errors:b.errors }));
+  fs.writeFileSync(path.join(encryptedBase,'manifest.json'),JSON.stringify(manifest,null,2),{mode:0o600});
+  if (!validateBackupDirectory(encryptedBase,SUPABASE_PASSWORD)) throw new Error('Encrypted backup validation failed');
 
   const duration = Math.round((Date.now() - startTime) / 1000);
   log('Backup completed in ' + duration + 's');
@@ -613,107 +493,58 @@ async function runBackup() {
   return { success: true, duration, dir: encryptedBase };
 }
 
-// Retention policy
-// CORRECCIÓN 10: Isolated restore validation with fake data
-async function validateRestore(encryptedPath, password) {
-  log('Validating restore from: ' + encryptedPath);
-  const testPath = path.join(LOCAL_BACKUP_DIR, 'restore-test-' + Date.now());
-
+function validateBackupDirectory(directory, password) {
+  const mf = path.join(directory,'manifest.json');
+  if (!fs.existsSync(mf)) return false;
+  const manifest = JSON.parse(fs.readFileSync(mf,'utf8'));
+  if (!manifest.encrypted || !Array.isArray(manifest.files) || manifest.files.length < 3) return false;
+  const expected = new Set(manifest.files.map(e => e.path));
+  if (expected.size !== manifest.files.length) return false;
+  const found = [];
+  function scan(dir) {
+    for (const entry of fs.readdirSync(dir,{withFileTypes:true})) {
+      const full=path.join(dir,entry.name);
+      if(entry.isDirectory())scan(full);
+      else if(entry.name.endsWith('.enc'))found.push(path.relative(directory,full).split(path.sep).join('/'));
+    }
+  }
+  scan(directory);
+  if(found.length!==expected.size || found.some(p=>!expected.has(p)))return false;
+  setupSecureTempDir(LOCAL_BACKUP_DIR);
+  const tmp=fs.mkdtempSync(path.join(LOCAL_BACKUP_DIR,'restore-check-'));
   try {
-    fs.mkdirSync(testPath, { recursive: true });
-
-    // Decrypt test file
-    const testDbPath = path.join(testPath, 'parking-db.sql.gz');
-    decryptFile(encryptedPath, testDbPath, password);
-
-    // Verify decryption worked (check file is not empty)
-    const stats = fs.statSync(testDbPath);
-    if (stats.size === 0) {
-      throw new Error('Decrypted file is empty');
+    for (const item of manifest.files) {
+      safeStoragePath(item.path);
+      if(!item.path.endsWith('.enc'))return false;
+      const src=path.join(directory,item.path);
+      if(hashFile(src)!==item.sha256)return false;
+      const dst=path.join(tmp,item.path.slice(0,-4));
+      setupSecureTempDir(path.dirname(dst));
+      decryptFile(src,dst,password);
     }
-
-    // Verify all components in manifest
-    const manifestPath = path.join(path.dirname(encryptedPath), 'manifest.json');
-    if (fs.existsSync(manifestPath)) {
-      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-
-      // Verify db hash in manifest matches
-      const actualDbHash = hashFile(testDbPath);
-      if (manifest.db.hash !== actualDbHash) {
-        throw new Error('Database hash mismatch');
-      }
-      log('Manifest verified - database hash matches');
-    }
-
-    // Cleanup test directory
-    fs.rmSync(testPath, { recursive: true, force: true });
-
-    log('Validation passed - all checks successful');
-    return true;
-  } catch (error) {
-    log('Validation failed: ' + error.message, 'error');
-
-    // Security cleanup: ensure test directory removed
-    if (fs.existsSync(testPath)) {
-      fs.rmSync(testPath, { recursive: true, force: true });
-    }
-
-    return false;
-  }
+    return hashFile(path.join(tmp,DB_DUMP_FILE+'.gz'))===manifest.db.plaintext_sha256;
+  } finally { fs.rmSync(tmp,{recursive:true,force:true}); }
 }
-
-function cleanupOldBackups(maxVersions) {
-  maxVersions = maxVersions || 5;
-  log('Applying retention policy (max ' + maxVersions + ' versions)...');
-
-  if (!fs.existsSync(ICLOUD_BACKUP_DIR)) {
-    log('iCloud backup directory does not exist');
-    return;
-  }
-
-  const backups = fs.readdirSync(ICLOUD_BACKUP_DIR, { withFileTypes: true })
-    .filter(d => d.isDirectory() && /^\d{4}-\d{2}-\d{2}$/.test(d.name))
-    .map(d => ({ name: d.name, path: path.join(ICLOUD_BACKUP_DIR, d.name) }))
-    .sort((a, b) => b.name.localeCompare(a.name));
-
-  // CORRECCIÓN 12: Never delete the last valid backup
-  const toPreserve = 1;
-  const keepCount = Math.max(maxVersions, toPreserve);
-  const toRemove = backups.slice(keepCount);
-
-  for (const item of toRemove) {
-    try {
-      fs.rmSync(item.path, { recursive: true, force: true });
-      log('Removed old backup: ' + item.name);
-    } catch (e) {
-      log('Failed to remove ' + item.name + ': ' + e.message, 'warn');
-    }
-  }
-  log('Preserved last ' + toPreserve + ' valid backup(s)');
+async function validateRestore(encryptedPath,password) {
+  const dir=fs.statSync(encryptedPath).isDirectory()?encryptedPath:path.dirname(encryptedPath);
+  return validateBackupDirectory(dir,password);
 }
-
-// Copy to iCloud
 function copyToIcloud() {
-  const sourceDir = fs.existsSync(path.join(LOCAL_BACKUP_DIR, SUFFIX_DATE + '-encrypted'))
-    ? path.join(LOCAL_BACKUP_DIR, SUFFIX_DATE + '-encrypted')
-    : path.join(LOCAL_BACKUP_DIR, SUFFIX_DATE);
-
-  if (!fs.existsSync(sourceDir)) {
-    log('No backup found to copy to iCloud', 'warn');
-    return false;
-  }
-
-  const destDir = path.join(ICLOUD_BACKUP_DIR, SUFFIX_DATE);
-  fs.mkdirSync(path.dirname(destDir), { recursive: true });
-
+  const src=path.join(LOCAL_BACKUP_DIR,SUFFIX_DATE+'-encrypted');
+  if(!SUPABASE_PASSWORD || !fs.existsSync(src) || !validateBackupDirectory(src,SUPABASE_PASSWORD))throw new Error('Validated encrypted backup required');
+  fs.mkdirSync(ICLOUD_BACKUP_DIR,{recursive:true,mode:0o700});
+  const dst=path.join(ICLOUD_BACKUP_DIR,SUFFIX_DATE),staging=dst+'.partial';
+  if(fs.existsSync(dst)||fs.existsSync(staging))throw new Error('Backup destination already exists; refusing overwrite');
   try {
-    execSync('rsync -av --delete "' + sourceDir + '/" "' + destDir + '/"', { stdio: 'inherit' });
-    log('Backup copied to iCloud: ' + destDir);
+    fs.cpSync(src,staging,{recursive:true});
+    if(!validateBackupDirectory(staging,SUPABASE_PASSWORD))throw new Error('Copied backup verification failed');
+    fs.renameSync(staging,dst);
     return true;
-  } catch (error) {
-    log('Failed to copy to iCloud: ' + error.message, 'error');
-    return false;
-  }
+  } catch(e){fs.rmSync(staging,{recursive:true,force:true});throw e;}
+}
+function cleanupOldBackups(maxVersions=5) {
+  // Retention disabled until a separately verified recovery procedure exists.
+  log('Automatic deletion disabled to preserve existing valid backups','warn');
 }
 
 // Main entry point
@@ -732,12 +563,12 @@ if (import.meta.url === 'file://' + process.argv[1]) {
       console.error('No encrypted backup found');
       process.exit(1);
     }
-    validateRestore(path.join(LOCAL_BACKUP_DIR, dateDir, DB_DUMP_FILE + '.gz.enc'), SUPABASE_PASSWORD)
+    validateRestore(path.join(LOCAL_BACKUP_DIR, dateDir), SUPABASE_PASSWORD)
       .then(v => process.exit(v ? 0 : 1));
   } else if (action === 'cleanup') {
     cleanupOldBackups();
   } else if (action === 'icloud') {
-    copyToIcloud();
+    try { copyToIcloud(); } catch(e) { console.error(e.message); process.exitCode = 1; }
   } else {
     runBackup()
       .then(result => {
@@ -755,6 +586,9 @@ export {
   runBackup,
   cleanupOldBackups,
   validateRestore,
+  validateBackupDirectory,
+  enumerateStorageObjects,
+  safeStoragePath,
   copyToIcloud,
   encryptFile,
   decryptFile,

@@ -20,7 +20,7 @@ SUPABASE_SERVICE_ROLE_KEY="xxxx"
 PGHOST="db.supabase.co"
 PGUSER="postgres"
 PGDATABASE="postgres"
-PGPASSWORD="xxxx"  # o usar SUPABASE_SERVICE_ROLE_KEY
+PGPASSWORD="xxxx"  # contraseña real de PostgreSQL, nunca service_role
 SUPABASE_PASSWORD="mi-contraseña-de-cifrado"  # REQUIRED for encryption
 ```
 
@@ -74,7 +74,7 @@ Uses Supabase Admin API v1 with correct pagination (`page`/`per_page` parameters
 
 Storage files are exported via native HTTPS Node.js API instead of curl, eliminating credential exposure in logs or process lists.
 
-Files are downloaded with pagination support, and integrity is verified by comparing expected vs actual file counts.
+Files are enumerated by prefix recursively. Downloads use authenticated object URLs; failures abort. The encrypted manifest is verified for each file before copies are accepted.
 
 ## Manifest Schema
 
@@ -134,7 +134,7 @@ launchctl load ~/Library/LaunchAgents/com.parking.backup.plist
 
 ## Encryption
 
-**Encryption is mandatory.** Backups will abort if no encryption password is provided.
+**Encryption is mandatory.** Backups abort without the encryption password and separate PostgreSQL credentials. Automatic retention deletion is disabled pending a recovery drill.
 
 - AES-256-GCM encryption
 - scrypt key derivation with fixed salt
