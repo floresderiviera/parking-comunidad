@@ -136,7 +136,7 @@ Do not run launchctl yet: first replace PROJECT_REF and POSTGRES_HOST_FROM_SUPAB
 
 ## Encryption
 
-**Encryption is mandatory.** Backups abort without the encryption password and separate PostgreSQL credentials. Automatic retention deletion is disabled pending a recovery drill.
+**Encryption is mandatory.** Backups abort without the encryption password and separate PostgreSQL credentials. A failed export removes unencrypted temporary database, Auth and Storage files. A second run on the same UTC date is blocked instead of overwriting an existing copy. Automatic retention deletion is disabled pending a recovery drill.
 
 - AES-256-GCM encryption
 - scrypt key derivation with fixed salt

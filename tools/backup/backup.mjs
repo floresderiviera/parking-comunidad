@@ -362,22 +362,28 @@ async function exportStorageBucket(bucketName) {
 }
 
 async function runBackup() {
+  const rawDir = path.join(LOCAL_BACKUP_DIR, SUFFIX_DATE);
+  const encryptedDir = path.join(LOCAL_BACKUP_DIR, SUFFIX_DATE + '-encrypted');
+  const rawDb = path.join(LOCAL_BACKUP_DIR, DB_DUMP_FILE);
+  const gzDb = rawDb + '.gz';
+  // Never reuse or overwrite another run's files.
+  if ([rawDir, encryptedDir, rawDb, gzDb].some(p => fs.existsSync(p))) {
+    throw new Error('Backup output already exists; inspect it before starting a new run');
+  }
+  let complete = false;
+  try {
   const startTime = Date.now();
   let results = { db: null, auth: null, buckets: [] };
   let hasCriticalError = false;
 
   // Validate credentials first
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
-    console.error('ERROR: Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY environment variables');
-    console.error('  Set them in ~/.backup.env or export before running');
-    process.exit(1);
+    throw new Error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY');
   }
 
   // CORRECCIÓN 5: ENCRYPTION REQUIRED - Abort if no password
   if (ENCRYPTION_REQUIRED && !SUPABASE_PASSWORD) {
-    console.error('ERROR: SUPABASE_PASSWORD is required for encryption. Aborting.');
-    console.error('  Set SUPABASE_PASSWORD environment variable or in .backup.env');
-    process.exit(1);
+    throw new Error('Encryption password is required');
   }
 
   // CORRECCIÓN 12: Secure temp directories with proper permissions
@@ -425,7 +431,7 @@ async function runBackup() {
     if (fs.existsSync(TEMP_DIR)) {
       fs.rmSync(TEMP_DIR, { recursive: true, force: true });
     }
-    process.exit(1);
+    throw new Error('Critical backup component failed');
   }
 
   const dbPath = path.join(LOCAL_BACKUP_DIR, DB_DUMP_FILE);
@@ -492,7 +498,16 @@ async function runBackup() {
     fs.rmSync(TEMP_DIR, { recursive: true, force: true });
   }
 
+  complete = true;
   return { success: true, duration, dir: encryptedBase };
+  } finally {
+    // A failed export must never leave plaintext database, Auth or Storage files behind.
+    fs.rmSync(rawDb, { force: true });
+    fs.rmSync(gzDb, { force: true });
+    fs.rmSync(rawDir, { recursive: true, force: true });
+    fs.rmSync(TEMP_DIR, { recursive: true, force: true });
+    if (!complete) fs.rmSync(encryptedDir, { recursive: true, force: true });
+  }
 }
 
 function validateBackupDirectory(directory, password) {
