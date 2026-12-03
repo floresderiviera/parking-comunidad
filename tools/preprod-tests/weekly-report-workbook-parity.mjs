@@ -25,4 +25,25 @@ assert.match(src,/\['Generado el \(Madrid\)'/);
 assert.match(src,/if\(current.data\?\.state==='ready'\)/);
 assert.match(src,/upsert:false/g);
 for(const name of ['Por vivienda','Por propietario','Detalle incidencias','Pendientes anteriores','Reincidencias','Resumen semanal'])assert.ok(src.includes("'"+name+"'"));
-console.log('Weekly XLSX Madrid timestamps, DST, historical cut-off, 365-day window: OK');
+const labelStart=src.indexOf('function weeklyDwellingLabel(');
+const labelEnd=src.indexOf('async function buildWorkbook(',labelStart);
+assert.ok(labelStart>=0&&labelEnd>labelStart);
+const labelCtx={};
+vm.runInNewContext(src.slice(labelStart,labelEnd).replace('dwelling: RecordRow | undefined','dwelling')+
+  '\nthis.label=weeklyDwellingLabel;',labelCtx);
+const housing=labelCtx.label;
+assert.equal(housing({block:'3',floor:'2',apartment:'a',display_name:'Vieja etiqueta'}),'Bloque 3, 2A');
+assert.equal(housing({block:'Bloque 4',floor:'1',apartment:'B'}),'Bloque 4, 1B');
+assert.equal(housing({block:'3',floor:'0',apartment:'B'}),'Bloque 3, 0B');
+assert.equal(housing({block:'',floor:'2',apartment:'A',display_name:'Nombre existente'}),'Nombre existente');
+assert.equal(housing(undefined),'Sin vivienda identificada');
+assert.match(src,/const names=\(r:RecordRow\)=>weeklyDwellingLabel\(ds\.get\(r\.dwelling_id\)\)/);
+assert.match(src,/const id=r\.dwelling_id\|\|'SIN_VIVIENDA'/);
+assert.match(src,/repeatGroup\('Vivienda',r=>r\.dwelling_id\|\|r\.id,names\)/);
+// Verify construction order without mutating ExcelJS workbook views at runtime.
+const makeSheetNames=[...src.matchAll(/const (?:summary|vivienda|owners|detailSheet|pending|repeat)=makeSheet\(workbook,'([^']+)'/g)].map(m=>m[1]);
+assert.deepEqual(makeSheetNames,
+  ['Resumen semanal','Por vivienda','Por propietario','Detalle incidencias','Pendientes anteriores','Reincidencias']);
+assert.match(src,/if\(action==='download-current-weekly-report'\)/);
+assert.match(src,/const result=await buildWorkbook\(community,period,appUrl,now\)/);
+console.log('Weekly XLSX Madrid timestamps, DST, historical cut-off, 365-day window, housing labels and first summary tab: OK');

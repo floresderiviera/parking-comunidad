@@ -44,7 +44,11 @@ assert.equal(
 assert.equal(incidentPdfFilename({ID_Incidencia:'safe',Estado:'Abierta'}),
   'Informe_SIN_VIVIENDA_SIN_MATRICULA_SAFE.pdf');
 assert.equal(incidentPdfFilename({ID_Incidencia:'case1',Bloque:'B',Planta:'2',Apartamento:'A',MatriculaObservada:'1234ABC'}),
-  'Informe_B_2_A_1234ABC_CASE1.pdf');
+  'Informe_Bloque_B_2A_1234ABC_CASE1.pdf');
+assert.equal(incidentPdfFilename({ID_Incidencia:'n2',Bloque:'3',Planta:'2',Apartamento:'A',MatriculaObservada:'5451JMG'}),
+  'Informe_Bloque_3_2A_5451JMG_N2.pdf');
+assert.equal(incidentPdfFilename({ID_Incidencia:'n3',Bloque:'Bloque 4',Planta:'1',Apartamento:'B',MatriculaObservada:'1234ABC'}),
+  'Informe_Bloque_4_1B_1234ABC_N3.pdf');
 assert.equal(incidentPdfFilename({ID_Incidencia:'ABC/../../secret',MatriculaObservada:'  á-b #123  ',Estado:'Abierta'}),
   'Informe_SIN_VIVIENDA_A-B123_ABCSECRET.pdf');
 

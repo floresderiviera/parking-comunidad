@@ -82,8 +82,15 @@ function incidentPdfFilename(row){
     .replace(/[\u0300-\u036f]/g,'').toUpperCase()
     .replace(/[^A-Z0-9_-]/g,'').slice(0,100);
   const id=token(row?.ID_Incidencia)||'SIN_ID';
-  const vivienda=token(row?.Vivienda||[row?.Bloque,row?.Planta,row?.Apartamento].filter(Boolean).join('_')||
-    row?.ID_Vivienda)||'SIN_VIVIENDA';
+  // Nombre legible: Bloque N, planta N y puerta A/B (ej. Bloque_3_2A).
+  // La vivienda histórica se identifica por sus campos, no por una asociación posterior.
+  const block=token(row?.Bloque).replace(/^BLOQUE_?/,'');
+  const floor=token(row?.Planta);
+  const door=token(row?.Apartamento);
+  const vivienda=block&&floor&&door
+    ? 'Bloque_'+block+'_'+floor+door
+    : token(row?.Vivienda||[row?.Bloque,row?.Planta,row?.Apartamento].filter(Boolean).join('_')||
+      row?.ID_Vivienda)||'SIN_VIVIENDA';
   const plate=token(row?.MatriculaObservada||row?.MatriculaInfraccion||
     row?.MatriculaHabitualOrigen||row?.MatriculaHabitualVehiculo)||'SIN_MATRICULA';
   return `Informe_${vivienda}_${plate}_${id}.pdf`;
@@ -429,19 +436,23 @@ async function uploadIncidentCloseReports(row,housingLabel){
 }
 
 function unregisteredCollageItems(rows){
-  const items=[],seen=new Set();
+  const items=[],seenIncidents=new Set();
   for(const row of rows||[]){
-    if(row?.Tipo!=='Matrícula no registrada')continue;
+    if(row?.Tipo!=='Matrícula no registrada'||row?.Estado!=='Abierta')continue;
+    const incidentId=String(row.ID_Incidencia||'');
+    if(incidentId&&seenIncidents.has(incidentId))continue;
     const plate=normalizePlateClient(row.MatriculaObservada||row.MatriculaInfraccion)||'SIN_MATRICULA';
-    const sources=[row,...(Array.isArray(row.Seguimientos)?row.Seguimientos:[])];
-    for(const entry of sources){
-      for(const url of incidentPhotoUrls(entry)){
-        const key=url; // An evidence image is represented only once, even across incident IDs.
-        if(seen.has(key))continue;
-        seen.add(key);
-        items.push({plate,url,incidentId:row.ID_Incidencia||'',date:entry.FechaHora||row.FechaHora||''});
-      }
-    }
+    // Un solo retrato actual por incidencia: priorizar el seguimiento
+    // con foto más reciente; sin seguimiento fotografiado, usar el alta.
+    const followups=Array.isArray(row.Seguimientos)?row.Seguimientos:[];
+    const byLatest=[...followups].sort((a,b)=>
+      (Date.parse(b.FechaHora||'')||0)-(Date.parse(a.FechaHora||'')||0));
+    const lastWithPhoto=byLatest.find(entry=>incidentPhotoUrls(entry).length>0);
+    const photos=lastWithPhoto?incidentPhotoUrls(lastWithPhoto):incidentPhotoUrls(row);
+    const url=lastWithPhoto?photos[photos.length-1]:photos[0];
+    if(!url)continue;
+    if(incidentId)seenIncidents.add(incidentId);
+    items.push({plate,url,incidentId,date:lastWithPhoto?.FechaHora||row.FechaHora||''});
   }
   return items.sort((a,b)=>a.plate.localeCompare(b.plate,'es')||
     String(a.date).localeCompare(String(b.date)));

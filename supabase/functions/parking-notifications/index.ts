@@ -197,6 +197,16 @@ function addSafe(sheet:ExcelJS.Worksheet, values:unknown[]) {
   }
   return row;
 }
+// Etiqueta de vivienda única para las hojas semanales. Agrupar siempre por UUID,
+// no por esta etiqueta: dos viviendas nunca deben fusionarse por un nombre similar.
+function weeklyDwellingLabel(dwelling: RecordRow | undefined) {
+  if (!dwelling) return 'Sin vivienda identificada';
+  const block=String(dwelling.block ?? '').trim().replace(/^Bloque\s+/i,'');
+  const floor=String(dwelling.floor ?? '').trim();
+  const apartment=String(dwelling.apartment ?? '').trim().toUpperCase();
+  if (block && floor && apartment) return `Bloque ${block}, ${floor}${apartment}`;
+  return String(dwelling.display_name || '').trim() || 'Sin vivienda identificada';
+}
 async function buildWorkbook(community:RecordRow, period:{start:string;end:string}, appUrl:string,
     provisionalCutoff?:Date) {
   const [incidents,dwellings,profiles,followups] = await Promise.all([
@@ -231,7 +241,7 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
   const byId=new Map<string,RecordRow>();
   for(const r of [...createdInPeriod,...closedThisWeek,...previous])byId.set(r.id,r);
   const relevant=[...byId.values()];
-  const names=(r:RecordRow)=>ds.get(r.dwelling_id)?.display_name || 'Sin vivienda identificada';
+  const names=(r:RecordRow)=>weeklyDwellingLabel(ds.get(r.dwelling_id));
   const owner=(r:RecordRow)=>{const u=ps.get(r.responsible_at_event_user_id);return u?.name||u?.email||'Atribución pendiente';};
   const propertyOwner=(r:RecordRow)=>{
     const u=ps.get(ds.get(r.dwelling_id)?.responsible_user_id);
@@ -255,6 +265,8 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
   const workbook=new ExcelJS.Workbook();
   workbook.creator='Parking Comunidad';
   workbook.created=new Date();
+  // El orden de creación determina el orden de las pestañas: Resumen semanal
+  // debe ser la primera tanto en la semana vigente como en informes cerrados.
   const summary=makeSheet(workbook,'Resumen semanal',['Indicador','Valor'],[46,42]);
 
   // 1. Una sola fila por vivienda afectada, con identificador estable (no por nombre).
