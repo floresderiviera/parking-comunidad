@@ -35,6 +35,16 @@ const home=rows.filter(x=>x.ID_Vivienda==='h1');
 const owner=rows.filter(x=>x.ID_PropietarioAlHecho==='o1');
 assert.equal(score(home,{now}).score,88,'Open incidents and followups');
 assert.equal(score(owner,{now}).score,69,'Owner across two homes');
+const lateDwellingCase={...row('late-dwelling','h1','','Abierta','Normal',1),
+  ViviendaAtribuidaPosteriormente:true};
+const afterLateAssignment=[...rows,lateDwellingCase];
+assert.equal(score(afterLateAssignment.filter(x=>x.ID_Vivienda==='h1'),{now}).score,85,
+  'Late plate attribution penalizes dwelling once under existing v1 rules');
+assert.equal(score(afterLateAssignment.filter(x=>x.ID_PropietarioAlHecho==='o1'),{now}).score,69,
+  'Owner score is unchanged without verified historical attribution');
+assert.equal(score([...home,lateDwellingCase,lateDwellingCase],{now}).score,85,
+  'Late-linked repeated row cannot charge the dwelling twice');
+
 assert.equal(score(home,{now,closeId:'a',action:'Aviso al propietario'}).score,85,'Single-case closure preview');
 assert.equal(score(home,{now,closeId:'a',action:'Sin actuación'}).score,91,'No-action closure removes provisional cost');
 assert.equal(score([...home,home[0]],{now}).score,88,'Identical incident IDs deduplicated');

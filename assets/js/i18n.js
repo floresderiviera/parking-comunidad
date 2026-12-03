@@ -285,6 +285,8 @@ Object.assign(PARKING_I18N.en,{
 
 
 const PARKING_UI_EN_EXACT={
+  'Vivienda atribuida posteriormente por matrícula.': 'Dwelling linked later by registration plate.',
+  'La incidencia cuenta en el índice de esta vivienda, pero no identifica al propietario responsable en la fecha del hecho.': 'This incident counts toward the dwelling score but does not identify the property owner responsible at the time.',
   'No se pudo cerrar sesión; reintentá.': 'Could not sign out; please try again.',
   'Sesión cerrada en este dispositivo; no se confirmó el cierre remoto.': 'Signed out on this device; remote sign-out could not be confirmed.',
 
