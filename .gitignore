@@ -10,3 +10,7 @@ test-results/
 dist/
 
 supabase/.branches/
+
+.backup.env
+.backups/
+tools/backup/test-temp-run/

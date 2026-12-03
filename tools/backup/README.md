@@ -6,9 +6,9 @@ Mac M1-compatible backup script that exports PostgreSQL, Auth and Storage bucket
 
 ## Requirements
 
-- **Node.js**: v18+ (built into macOS Sonoma+)
+- **Node.js**: v18+ (install via Homebrew; not included by default with macOS)
 - **PostgreSQL client tools**: `brew install postgresql` (for `pg_dump`)
-- **rsync**: for iCloud synchronization
+- **iCloud Drive**: enabled on the Mac; files are copied using native Node.js APIs
 - **iCloud Drive**: synced at `~/Library/Mobile Documents/com~apple~CloudDocs/Parking-Comunidad/Backups`
 
 ## Setup
@@ -30,7 +30,7 @@ SUPABASE_PASSWORD="mi-contraseña-de-cifrado"  # REQUIRED for encryption
 
 ```bash
 # Basic backup (encrypted by default)
-./tools/backup/backup.mjs
+node tools/backup/backup.mjs
 
 # Validate encrypted backup
 SUPABASE_PASSWORD="mi-contraseña-segura" ./tools/backup/backup.mjs validate
@@ -38,7 +38,7 @@ SUPABASE_PASSWORD="mi-contraseña-segura" ./tools/backup/backup.mjs validate
 # Copy latest backup to iCloud
 ./tools/backup/backup.mjs icloud
 
-# Cleanup old backups (keep last 5)
+# Retention is disabled until a complete recovery drill
 ./tools/backup/backup.mjs cleanup
 ```
 
@@ -95,9 +95,9 @@ Files are enumerated by prefix recursively. Downloads use authenticated object U
 
 ### What CAN be fully restored:
 
-1. **Database**: Requires `psql` to restore. Use `gzip -dc backup.sql.gz.enc | node decrypt.js | psql -h $PGHOST -U $PGUSER $PGDATABASE`
-   - All data is restored with extensions and policies
-   - Row-level security policies are preserved
+1. **Database**: Requires a validated decrypt/decompress procedure and `psql` against an isolated database. Do not pipe encrypted backups directly into `psql`.
+   - A restoration runbook and an isolated PostgreSQL restore are still required.
+   - Roles, grants, managed Supabase services and platform settings may need separate recovery.
 
 2. **Auth Users**: API-only export. Can recreate users but:
    - Password hashes for local auth may need regeneration
@@ -111,15 +111,17 @@ Files are enumerated by prefix recursively. Downloads use authenticated object U
 
 ## launchd Integration (Automatic Daily Backups)
 
-### 1. Store password in Keychain:
+### 1. Store three independent secrets in Keychain (interactive prompts, no passwords in command arguments):
 
 ```bash
-security add-generic-password -a $USER -s "parking-backup" -w "mi-contraseña-segura"
+security add-generic-password -a "$USER" -s parking-backup -w
+security add-generic-password -a "$USER" -s parking-supabase-service-role -w
+security add-generic-password -a "$USER" -s parking-postgres-password -w
 ```
 
 ### 2. Create wrapper script (backup-wrapper.sh):
 
-The wrapper retrieves passwords from Keychain at runtime, never storing them in the plist.
+The wrapper retrieves the encryption password, Supabase service role and PostgreSQL password from Keychain at runtime. It aborts on any export or iCloud copy failure. It requires the public SUPABASE_URL and PGHOST to be set in the installed plist. It does not run unless explicitly installed and enabled.
 
 ### 3. Install launchd plist:
 
@@ -129,7 +131,7 @@ cp tools/backup/templates/com.parking.backup.plist ~/Library/LaunchAgents/
 
 # Load (modify paths for your system first)
 sed -i '' 's|/Users/username|/Users/'"$(whoami)"'|g' ~/Library/LaunchAgents/com.parking.backup.plist
-launchctl load ~/Library/LaunchAgents/com.parking.backup.plist
+Do not run launchctl yet: first replace PROJECT_REF and POSTGRES_HOST_FROM_SUPABASE_DASHBOARD and verify a recovery rehearsal
 ```
 
 ## Encryption
@@ -144,11 +146,11 @@ launchctl load ~/Library/LaunchAgents/com.parking.backup.plist
 
 1. Copy encrypted backup to a test directory
 2. Run: `SUPABASE_PASSWORD="mi-contraseña" ./tools/backup/backup.mjs validate`
-3. The script decrypts a test file and verifies integrity against manifest
+3. The script decrypts all encrypted files into a temporary local directory and verifies the manifest hashes; it does not restore PostgreSQL or Supabase Auth.
 
 ## Retention Policy
 
-By default, keeps the last 5 backup versions. The last valid backup is **never deleted**.
+Automatic deletion is disabled; no existing iCloud backup is removed until an isolated disaster recovery rehearsal is completed.
 
 ## Files
 
@@ -165,3 +167,7 @@ By default, keeps the last 5 backup versions. The last valid backup is **never d
 - Storage bucket CORS settings are not preserved
 - OAuth provider configs and email templates are not exported
 - JWT secret cannot be recovered (must regenerate in dashboard)
+
+## Review gate
+
+Do not activate launchd or run with live credentials before a controlled dry-run and isolated database restore. Existing encrypted backups remain untouched. `.backup.env` and `.backups/` are excluded from Git.

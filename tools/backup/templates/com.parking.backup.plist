@@ -13,7 +13,15 @@
   </array>
   <key>EnvironmentVariables</key>
   <dict>
-    <!-- No credentials stored here - retrieved from Keychain at runtime -->
+    <!-- Only public connection settings; secrets come from Keychain. -->
+    <key>SUPABASE_URL</key>
+    <string>https://PROJECT_REF.supabase.co</string>
+    <key>PGHOST</key>
+    <string>POSTGRES_HOST_FROM_SUPABASE_DASHBOARD</string>
+    <key>PGUSER</key>
+    <string>postgres</string>
+    <key>PGDATABASE</key>
+    <string>postgres</string>
   </dict>
   <key>StartCalendarInterval</key>
   <dict>

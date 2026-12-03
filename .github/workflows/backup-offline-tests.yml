@@ -1,0 +1,33 @@
+name: Parking encrypted backups - offline tests
+on:
+  pull_request:
+    paths:
+      - "tools/backup/**"
+      - ".github/workflows/backup-offline-tests.yml"
+  push:
+    branches:
+      - feat/icloud-backup-no-docker
+    paths:
+      - "tools/backup/**"
+      - ".github/workflows/backup-offline-tests.yml"
+permissions:
+  contents: read
+jobs:
+  offline-backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Static checks
+        run: |
+          node --check tools/backup/backup.mjs
+          bash -n tools/backup/backup-wrapper.sh
+          bash -n tools/backup/setup-env.sh
+          bash -n tools/backup/CREATE_PR.sh
+          git diff --check
+      - name: Functional fixtures without credentials
+        run: |
+          node tools/backup/tests/backup.tests.mjs
+          node tools/backup/tests/backup-functional.test.mjs
