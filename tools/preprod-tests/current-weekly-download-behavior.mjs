@@ -1,7 +1,7 @@
 // Behavioral, credential-free acceptance of current-week Excel in PRE.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { AsyncFunction } from 'node:vm';
+const AsyncFunction = (async function(){}).constructor;
 const router=fs.readFileSync(new URL('../../assets/js/supabase/router.js',import.meta.url),'utf8');
 const admin=fs.readFileSync(new URL('../../assets/js/admin/incidents.js',import.meta.url),'utf8');
 const from=router.indexOf("case 'downloadCurrentWeeklyReport': {");
@@ -44,7 +44,7 @@ const dateAt=iso=>{
   return new Function('Date','Intl',weekCode+'return currentWeekMadrid();')(Frozen,Intl);
 };
 assert.deepEqual(dateAt('2026-12-03T11:00:00Z'),{start:'2026-11-30',end:'2026-12-07'});
-assert.deepEqual(dateAt('2027-01-03T22:30:00Z'),{start:'2027-01-04',end:'2027-01-11'});
+assert.deepEqual(dateAt('2027-01-03T23:30:00Z'),{start:'2027-01-04',end:'2027-01-11'});
 assert.deepEqual(dateAt('2026-03-29T21:59:00Z'),{start:'2026-03-23',end:'2026-03-30'});
 assert.deepEqual(dateAt('2026-10-25T23:15:00Z'),{start:'2026-10-26',end:'2026-11-02'});
 console.log('Current weekly XLSX: ADMIN/ROOT authorized, CONTROL/OWNER denied, binary response, error handling, Madrid week/DST OK');
