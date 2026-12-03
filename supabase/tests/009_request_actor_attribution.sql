@@ -15,12 +15,21 @@ values
   -- User with no membership in the community
   ('81000000-0000-4000-8000-000000000004','00000000-0000-0000-0000-000000000000','authenticated','authenticated','outsider@test.invalid','',now(),'{}','{}',now(),now(),'','','','');
 
+-- ROOT fixture must be provisioned as service_role (same restriction as production).
+-- These test-only JWT settings are transaction-local and restored immediately.
+select set_config('request.jwt.claim.role', 'service_role', true);
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+
 insert into public.profiles (user_id, email, name, is_root, state)
 values
   ('81000000-0000-4000-8000-000000000001','root@test.invalid','ROOT',true,'Activo'),
   ('81000000-0000-4000-8000-000000000002','admin@test.invalid','Admin',false,'Activo'),
   ('81000000-0000-4000-8000-000000000003','owner@test.invalid','Owner',false,'Activo'),
   ('81000000-0000-4000-8000-000000000004','outsider@test.invalid','Outsider',false,'Activo');
+
+-- Restore the default JWT context before role-authorization scenarios.
+select set_config('request.jwt.claim.role', '', true);
+select set_config('request.jwt.claims', '{}', true);
 
 insert into public.communities (id, slug, name)
 values ('82000000-0000-4000-8000-000000000001','actor-test','Actor Test Community');
