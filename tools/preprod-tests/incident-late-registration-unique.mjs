@@ -41,6 +41,15 @@ const other=factory.mapIncident({...incident,type:'QR no presentado'},refs([vehi
 assert.equal(other.ID_VehiculoRegularizado,'');
 assert.equal(other.EstadoAsociacionPosterior,'No aplica');
 assert.equal(incident.vehicle_id,null);
+const attributed=factory.mapIncident({
+  ...incident,dwelling_id:'home-v-1',dwelling_attributed_late:true,
+  dwelling_attributed_at:'2026-12-03T19:00:00Z',
+  dwelling_attributed_vehicle_id:'v-1'
+},knownHousingRefs,[]);
+assert.equal(attributed.ID_Vivienda,'home-v-1');
+assert.equal(attributed.ViviendaAtribuidaPosteriormente,true);
+assert.equal(attributed.ID_PropietarioAlHecho,'');
+assert.equal(attributed.FechaAtribucionVivienda,'2026-12-03T19:00:00Z');
 assert.equal(incident.dwelling_id,null);
 assert.equal(incident.responsible_at_event_user_id,null);
 const ui=fs.readFileSync('assets/js/admin/incidents.js','utf8');
@@ -53,4 +62,5 @@ assert.match(uiSource,/Actual: /);
 assert.match(uiSource,/r\.EtiquetaViviendaRegularizada/);
 assert.match(uiSource,/\(sin atribución histórica\)/);
 assert.match(uiSource,/esc\(incidentHouse\(r\)\)/);
+assert.match(uiSource,/Vivienda atribuida posteriormente por matrícula/);
 console.log('Late registration: unique vs ambiguous, historical attribution unchanged, UI warnings OK');

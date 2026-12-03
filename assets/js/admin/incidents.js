@@ -590,7 +590,9 @@ async function incidents(openId=''){
     const incidentPlate=r=>normalizePlateClient(r.MatriculaInfraccion||r.MatriculaHabitualOrigen||r.MatriculaObservada||r.MatriculaHabitualVehiculo||'')||'SIN MATRÍCULA';
     const incidentHouse=r=>{
       // El dato histórico nunca se sustituye por la vivienda actual.
-      if(r.ID_Vivienda)return recordHousingLabel(r,housingMap[r.ID_Vivienda]);
+      if(r.ID_Vivienda)return r.ViviendaAtribuidaPosteriormente
+        ? recordHousingLabel(r,housingMap[r.ID_Vivienda])+' (atribuida posteriormente por matrícula)'
+        : recordHousingLabel(r,housingMap[r.ID_Vivienda]);
       if(r.Tipo==='Matrícula no registrada'&&r.ViviendaRegularizada){
         const current=housingMap[r.ViviendaRegularizada];
         const label=r.EtiquetaViviendaRegularizada
@@ -632,6 +634,9 @@ async function incidents(openId=''){
       const relationHtml=qrLinked&&relatedPlates.length?`<div class="message"><b>Vehículos relacionados (${relatedPlates.length}):</b><div>${relatedPlates.map(x=>`<span class="subtle"><b>${esc(x)}</b></span>`).join(' · ')}</div></div>`:(!qrLinked&&r.MatriculaRelacionada?`<div class="message"><b>Relacionado con:</b> ${esc(r.MatriculaRelacionada)}${r.ID_Evento?` · Evento ${esc(r.ID_Evento)}`:''}</div>`:'');
       const linkedHtml=relatedCases.length?`<div class="message"><b>${qrLinked?'Incidencias vinculadas por uso de QR':'Incidencias vinculadas'}:</b><div class="actions">${relatedCases.map(x=>`<button type="button" class="secondary inc-linked" data-id="${esc(x.ID_Incidencia)}">${esc(linkedLabel(x))}</button>`).join('')}</div></div>`:'';
       const meaningful=v=>{const x=String(v??'').trim();return x&&!['—','-','No aplica'].includes(x)};
+      const attributionNote=r.ViviendaAtribuidaPosteriormente
+        ? '<div class="message"><b>Vivienda atribuida posteriormente por matrícula.</b> La incidencia cuenta en el índice de esta vivienda, pero no identifica al propietario responsable en la fecha del hecho.</div>'
+        : '';
       const identificationMethod=r.OrigenControl==='QR'?'QR':(r.Tipo==='QR no presentado'?'Matrícula · QR no presentado':'Matrícula');
       const observedIncidentPlate=r.MatriculaObservada||r.MatriculaInfraccion||r.MatriculaHabitualOrigen||r.MatriculaHabitualVehiculo||'';
       const qrAssociatedPlate=r.OrigenControl==='QR'?(r.MatriculaAutorizada||r.MatriculaRelacionada||''):'';
@@ -736,7 +741,7 @@ async function incidents(openId=''){
               <section class="parking-case-section">        <section class="incident-detail-section">
           <div class="incident-section-title"><div><span class="eyebrow">REGISTRO INICIAL</span><h4>Hechos registrados</h4></div></div>
           <div class="incident-narrative">${esc(r.Descripcion||'Sin descripción.')}</div>
-          ${relationHtml}${linkedHtml}
+          ${attributionNote}${relationHtml}${linkedHtml}
           ${r.MatriculaAutorizada&&['QR no corresponde con matrícula','Uso indebido','Acceso no autorizado'].includes(r.Tipo)&&r.OrigenControl==='QR'?`<div class="subtle"><b>Matrícula asociada al QR:</b> ${esc(r.MatriculaAutorizada)}</div>`:''}
           <div class="incident-evidence-section">
             <div class="incident-section-title compact"><h4>Evidencias iniciales</h4></div>
