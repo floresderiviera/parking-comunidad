@@ -19,4 +19,5 @@ assert.match(ui,/downloadUnregisteredCollage/);
 assert.match(ui,/id="incident-unregistered-collage"/);
 assert.match(client,/ID_VehiculoRegularizado/);
 assert.match(client,/registeredLater/);
+assert.match(client,/query && normalizePlate\(row.MatriculaObservada \|\| row.MatriculaInfraccion\) === query/);
 console.log('Incident comments, collage and late-registration association: OK');

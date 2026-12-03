@@ -442,7 +442,10 @@
       };
     };
     return open
-      .filter((row) => (vehicle && row.ID_Vehiculo === vehicle.ID_Vehiculo) || (!vehicle && query && normalizePlate(row.MatriculaObservada) === query))
+      // A plate can become registered after the original unregistered incident.
+      // Keep that open incident visible without rewriting its historical vehicle_id.
+      .filter((row) => (vehicle && row.ID_Vehiculo === vehicle.ID_Vehiculo) ||
+        (query && normalizePlate(row.MatriculaObservada || row.MatriculaInfraccion) === query))
       .map((row) => {
         const own = brief(row);
         const qrLinked = isLinkedQr(row);
