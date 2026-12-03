@@ -9,7 +9,6 @@ const service = createClient(url, serviceKey, { auth: { persistSession: false, a
 const zone = 'Europe/Madrid';
 const bucket = 'parking-private-reports';
 const OPERATIONAL_EMAILS_DISABLED = true;
-const PARKING_ADMIN_COPY_EMAIL = 'parkinggestioncomunidad@gmail.com';
 
 
 // Bridge transport function for MailApp via Apps Script
@@ -390,18 +389,14 @@ async function saveReport(community:RecordRow, period:{start:string;end:string},
     // RPC is private; use a restricted public wrapper if supported by schema exposure.
     if(queued.error) {
       const admins=await adminRecipients(community.id);
-      const primary=admins.sort((a,b)=>{
-        const ak=String(a.email||'').trim().toLowerCase();
-        const bk=String(b.email||'').trim().toLowerCase();
-        return Number(ak===PARKING_ADMIN_COPY_EMAIL)-Number(bk===PARKING_ADMIN_COPY_EMAIL) ||
-          ak.localeCompare(bk);
-      })[0];
-      if(!primary)throw new Error('Weekly report requires an active primary ADMIN');
-      const result=await service.from('parking_notification_outbox').upsert({
-        community_id:community.id,event_type:'weekly.report',entity_id:record.id,
-        recipient_user_id:primary.user_id,recipient_email:primary.email,recipient_kind:'ADMIN',attachment_path:path
-      },{onConflict:'community_id,event_type,entity_id,recipient_email',ignoreDuplicates:true});
-      if(result.error)throw result.error;
+      if(!admins.length)throw new Error('Weekly report requires active ADMIN recipients');
+      for(const admin of admins){
+        const result=await service.from('parking_notification_outbox').upsert({
+          community_id:community.id,event_type:'weekly.report',entity_id:record.id,
+          recipient_user_id:admin.user_id,recipient_email:admin.email,recipient_kind:'ADMIN',attachment_path:path
+        },{onConflict:'community_id,event_type,entity_id,recipient_email',ignoreDuplicates:true});
+        if(result.error)throw result.error;
+      }
     }
     return {status:'ready',community:community.slug,...generated};
   }catch(e){
@@ -576,8 +571,8 @@ async function processOutbox(appUrl:string,limit=20) {
         continue;
       }
       // Resolve active admins server-side. Owner notifications require admin copies.
-      // Every event has exactly one primary recipient. Only the designated
-      // active ADMIN mailbox is copied; never CC all admins individually.
+      // Owner-facing events: one owner email copied to every active ADMIN.
+      // Admin-only events: one direct notification per active ADMIN, no CC.
       const ownerEvent = ['incident.created', 'incident.closed', 'request.resolved'].includes(row.event_type);
       const adminEvent = ['request.created', 'weekly.report'].includes(row.event_type);
       if ((ownerEvent && row.recipient_kind !== 'OWNER') ||
@@ -586,11 +581,12 @@ async function processOutbox(appUrl:string,limit=20) {
         throw new Error('Legacy recipient routing detected; manual review required');
       }
       const activeAdmins = await adminRecipients(row.community_id);
-      const copyIsActive = activeAdmins.some((admin: RecordRow) =>
-        String(admin.email || '').trim().toLowerCase() === PARKING_ADMIN_COPY_EMAIL);
-      if (!copyIsActive) throw new Error('Mandatory admin CC inactive; sending blocked');
+      if(!activeAdmins.length) throw new Error('No active ADMIN recipients; sending blocked');
       const targetEmail = String(row.recipient_email || '').trim().toLowerCase();
-      const ownerCopies = targetEmail === PARKING_ADMIN_COPY_EMAIL ? [] : [PARKING_ADMIN_COPY_EMAIL];
+      const ownerCopies = ownerEvent
+        ? [...new Set(activeAdmins.map((admin: RecordRow) => String(admin.email || '').trim().toLowerCase()))]
+            .filter((email: string) => email !== targetEmail)
+        : [];
       if (adminEvent && !activeAdmins.some((admin: RecordRow) =>
         String(admin.email || '').trim().toLowerCase() === targetEmail)) {
         throw new Error('Primary ADMIN no longer active');

@@ -1,8 +1,8 @@
--- Single-message recipient routing. Apply AFTER 20261203000000_parking_recovery_queue.sql.
+-- Owner-message and all-ADMIN routing. Apply AFTER 20261203000000_parking_recovery_queue.sql.
 -- PRE and PRO share one database. Does NOT rewrite historical outbox or obsolete records.
 -- Routing:
 -- incident.created/incident.closed -> one responsible owner, admin mailbox in CC at delivery
--- request.created/weekly.report -> one primary ADMIN, admin mailbox in CC at delivery
+-- request.created/weekly.report -> all active ADMINs, individually addressed
 -- request.resolved -> one responsible owner, admin mailbox in CC at delivery
 -- Owner-less events fail closed: do not disclose the incident to unrelated users.
 
@@ -35,23 +35,15 @@ begin
        )
     on conflict (community_id,event_type,entity_id,recipient_email) do nothing;
   elsif target_event = 'request.created' then
-    -- Choose a single administrative destination; prefer a different mailbox
-    -- from the mandated CC sender. Deterministic ordering avoids duplicates.
-    select cm.user_id into primary_admin
+    -- Every active ADMIN receives the request-created notification.
+    insert into public.parking_notification_outbox
+      (community_id,event_type,entity_id,recipient_user_id,recipient_email,recipient_kind)
+    select target_community,target_event,target_entity,p.user_id,lower(trim(p.email)),'ADMIN'
       from public.community_members cm
       join public.profiles p on p.user_id=cm.user_id
      where cm.community_id=target_community and cm.state='Activo'
        and 'ADMIN'=any(cm.roles) and p.state='Activo'
        and p.email~* '^[^ @]+@[^ @]+[.][^ @]+$'
-     order by case when lower(trim(p.email)) = 'parkinggestioncomunidad@gmail.com' then 1 else 0 end,
-              lower(trim(p.email)), cm.user_id
-     limit 1;
-
-    if primary_admin is null then return; end if;
-    insert into public.parking_notification_outbox
-      (community_id,event_type,entity_id,recipient_user_id,recipient_email,recipient_kind)
-    select target_community,target_event,target_entity,p.user_id,lower(trim(p.email)),'ADMIN'
-      from public.profiles p where p.user_id=primary_admin
     on conflict (community_id,event_type,entity_id,recipient_email) do nothing;
   else
     raise exception 'Unsupported parking notification event %', target_event;
@@ -101,9 +93,6 @@ begin
    where cm.community_id=r.community_id and cm.state='Activo'
      and p.state='Activo' and 'ADMIN'=any(cm.roles)
      and p.email~* '^[^ @]+@[^ @]+[.][^ @]+$'
-   order by case when lower(trim(p.email)) = 'parkinggestioncomunidad@gmail.com' then 1 else 0 end,
-            lower(trim(p.email)), cm.user_id
-   limit 1
   on conflict (community_id,event_type,entity_id,recipient_email) do nothing;
 end;
 $$;

@@ -166,20 +166,14 @@ const checks = [
   ['adminRecoverObsoleteOutbox checks outbox for duplicates', edgeFunction.includes('already_in_outbox')],
   ['adminRecoverObsoleteOutbox returns eligible and excluded', edgeFunction.includes('eligible') && edgeFunction.includes('excluded')],
   ['Recovery preview originates from created_at incidents', edgeFunction.includes(".gte('created_at', cutoff)")],
-  ['Recovery preview iterates every active ADMIN', edgeFunction.includes('for (const admin of admins)')],
+  ['Legacy recovery preview retained as read-only audit', edgeFunction.includes('for (const admin of admins)')],
   ['Recovery preview supports incidents without obsolete history', edgeFunction.includes('obsolete?.id || null')],
   ['Recovery preview paginates results', edgeFunction.includes('.range(offset, offset + 499)')],
   
   // Edge Function checks - adminExecuteRecovery
   ['adminExecuteRecovery requires ROOT', edgeFunction.includes('await isAdminRoot(req, communityId)')],
-  ['adminExecuteRecovery requires explicit confirm=true', edgeFunction.includes('body.confirm === true')],
+  ['Legacy recovery execution blocked on old ADMIN routing', edgeFunction.includes('disabled-routing-migration')],
   ['adminExecuteRecovery receives parsed body', edgeFunction.includes('communityId: string, body:Record<string, unknown>')],
-  ['adminExecuteRecovery returns preview if no confirm', edgeFunction.includes('preview-only-confirmation-required')],
-  ['adminExecuteRecovery double-checks incident state before insert', edgeFunction.includes('Re-verify incident is still open')],
-  ['adminExecuteRecovery checks cutoff date again', edgeFunction.includes('before_cutoff_date')],
-  ['adminExecuteRecovery inserts into parking_recovery_queue', edgeFunction.includes('from(\'parking_recovery_queue\').insert')],
-  ['adminExecuteRecovery includes original_obsolete_id', edgeFunction.includes('original_obsolete_id: cand.obsoleteId')],
-  ['adminExecuteRecovery has UNIQUE constraint protection', edgeFunction.includes('already_in_recovery_queue')],
   ['Operational path does not update obsolete records', !edgeFunction.slice(edgeFunction.indexOf('async function processOutbox('), edgeFunction.indexOf('async function authenticatedAdmin(')).includes(".eq('state','obsolete')")],
   
   // Edge Function checks - processRecoveryQueue

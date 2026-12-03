@@ -266,18 +266,24 @@ function processOutboxMessage(outboxId, recipient, message) {
     throw new Error('Destinatario no autorizado: ' + email);
   }
 
-  // Only the designated admin management mailbox is allowed as CC.
+  // Only OWNER notifications may CC active admins; each copied address must
+  // be allowlisted. Supabase derives active membership, MailApp verifies addresses.
+  const ownerEvent = ['incident.created', 'incident.closed', 'request.resolved'].indexOf(message.event_type) !== -1;
+  const adminEvent = ['request.created', 'weekly.report'].indexOf(message.event_type) !== -1;
+  if ((ownerEvent && message.recipient_kind !== 'OWNER') ||
+      (adminEvent && message.recipient_kind !== 'ADMIN')) {
+    throw new Error('Destinatario incompatible con el evento');
+  }
   const rawCc = message.cc == null ? [] : message.cc;
-  if (!Array.isArray(rawCc) || rawCc.length > 10) throw new Error('Lista CC no válida');
+  if (!Array.isArray(rawCc) || rawCc.length > 50) throw new Error('Lista CC no válida');
   const cc = rawCc.map(function (item) { return String(item || '').trim().toLowerCase(); });
   const distinctCc = Array.from(new Set(cc));
   const allowlist = String(props.getProperty('PARKING_MAILAPP_ALLOWED_EMAILS') || '')
     .split(',').map(function (item) { return item.trim().toLowerCase(); }).filter(Boolean);
-  const copyEmail = 'parkinggestioncomunidad@gmail.com';
-  if (email !== copyEmail && (distinctCc.length !== 1 || distinctCc[0] !== copyEmail))
-    throw new Error('Toda notificación requiere el correo de gestión en CC');
-  if (email === copyEmail && distinctCc.length)
-    throw new Error('El correo de gestión no puede repetirse en Para y CC');
+  if (ownerEvent && distinctCc.length === 0)
+    throw new Error('El correo al propietario requiere administradores activos en CC');
+  if (adminEvent && distinctCc.length)
+    throw new Error('El correo a administradores no requiere copias adicionales');
   if (cc.length !== distinctCc.length || distinctCc.some(function (address) {
     return !/^[^\s@<>\r\n]+@[^\s@<>\r\n]+\.[^\s@<>\r\n]+$/.test(address)
       || address === email || allowlist.indexOf(address) < 0;
