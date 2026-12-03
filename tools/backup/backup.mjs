@@ -430,12 +430,6 @@ async function runBackup() {
   const encryptedBase = path.join(LOCAL_BACKUP_DIR, SUFFIX_DATE + '-encrypted');
   setupSecureTempDir(encryptedBase);
 
-  // 6. Aplicar cifrado (obligatorio)
-  const backupDateDir = path.join(LOCAL_BACKUP_DIR, SUFFIX_DATE);
-  fs.mkdirSync(backupDateDir, { recursive: true });
-  const encryptedBase = path.join(LOCAL_BACKUP_DIR, SUFFIX_DATE + '-encrypted');
-  fs.mkdirSync(encryptedBase, { recursive: true });
-
   log('Encrypting backup files...');
 
   // Cifrar base de datos
