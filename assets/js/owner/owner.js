@@ -100,6 +100,29 @@ async function ownerHome(){
     const longstay=reqs.filter(r=>r.Tipo==='PERMANENCIA_PROLONGADA'&&r.Estado==='Aprobada');
 
     const available=Math.max(0,hs.length*2-withSlot.length);
+    // Las acciones del inicio reutilizan los flujos existentes, sin escribir en Supabase.
+    const activeForActions=vs.filter(v=>v.Estado==='Activo');
+    const pendingFor=(v,type)=>reqs.some(r=>r.ID_Vehiculo===v.ID_Vehiculo
+      &&r.Tipo===type&&r.Estado==='Abierta');
+    const attention=vs.flatMap(v=>{
+      if(v.Estado==='Baja'||v.Estado==='Suspendido'){
+        return pendingFor(v,'REACTIVACION_VEHICULO')?[]:
+          [{v,kind:'reactivate',title:v.MatriculaHabitual+' está '+(v.Estado==='Baja'?'dado de baja.':'suspendido.'),
+            detail:v.Estado==='Baja'?'Si querés volver a utilizar este vehículo, solicitá su reactivación.':
+              'Su reactivación requiere aprobación de Administración.',
+            cta:'Solicitar reactivación'}];
+      }
+      if(v.Estado==='Desasignado'&&v.Tipo!=='Moto'){
+        return [{v,kind:'manage',title:v.MatriculaHabitual+' está registrado pero no tiene slot asignado.',
+          detail:'Gestioná el vehículo desde Mis vehículos.',cta:'Gestionar vehículo'}];
+      }
+      if(v.Estado==='Activo'&&v.Tipo!=='Moto'&&['1','2'].includes(String(v.Slot||''))
+        &&v.QR_Estado==='Revocado'&&!pendingFor(v,'RENOVACION_QR')){
+        return [{v,kind:'renew',title:'El QR de '+v.MatriculaHabitual+' está revocado.',
+          detail:'Necesita aprobación para emitir uno nuevo.',cta:'Solicitar nuevo QR'}];
+      }
+      return [];
+    });
 
     const card=(value,label,detail='',action='',alert=false)=>`
       <article
@@ -133,7 +156,12 @@ async function ownerHome(){
           ${
             v
               ? `<b>${esc(v.MatriculaHabitual||'Sin matrícula')}</b>
-                 <small>${esc([v.Marca,v.Modelo].filter(Boolean).join(' ')||'Vehículo activo')}</small>`
+                 <small>${esc([v.Marca,v.Modelo].filter(Boolean).join(' ')||'Vehículo activo')}</small>
+                 <small>${esc(v.QR_Estado==='Revocado'?'QR revocado':v.QR_Estado==='Activo'?'QR activo':'Sin QR activo')}</small>
+                 ${v.Estado==='Activo'&&v.Tipo!=='Moto'&&['1','2'].includes(String(v.Slot||''))
+                    &&v.QR_Estado==='Activo'&&v.QR_Token
+                      ? `<button type="button" class="secondary owner-home-slot-qr"
+                           data-vehicle-id="${esc(v.ID_Vehiculo)}">Ver QR</button>` : ''}`
               : `<b>Libre</b>
                  <small>Disponible para asignar</small>`
           }
@@ -193,6 +221,26 @@ async function ownerHome(){
       <section class="hero">
         <h1>Inicio</h1>
         <p>Resumen de tus viviendas, vehículos y gestiones.</p>
+      </section>
+
+      <section class="summary-section owner-home-houses-section">
+        <div class="head">
+          <div>
+            <h2>Mis viviendas</h2>
+            <div class="muted">
+              ${hs.length===1
+                ? '1 vivienda asociada a tu usuario'
+                : `${hs.length} viviendas asociadas a tu usuario`}
+            </div>
+          </div>
+        </div>
+
+        <div class="owner-home-houses">
+          ${
+            houseCards ||
+            '<div class="card empty">No tienes viviendas asociadas.</div>'
+          }
+        </div>
       </section>
 
       <section class="summary-section">
@@ -262,25 +310,35 @@ async function ownerHome(){
         </div>
       </section>
 
-      <section class="summary-section owner-home-houses-section">
-        <div class="head">
-          <div>
-            <h2>Mis viviendas</h2>
-            <div class="muted">
-              ${hs.length===1
-                ? '1 vivienda asociada a tu usuario'
-                : `${hs.length} viviendas asociadas a tu usuario`}
-            </div>
-          </div>
-        </div>
 
-        <div class="owner-home-houses">
-          ${
-            houseCards ||
-            '<div class="card empty">No tienes viviendas asociadas.</div>'
-          }
+      <section class="summary-section owner-home-quick-section">
+        <div class="head"><h2>Acciones rápidas</h2></div>
+        <div class="owner-home-quick-grid">
+          <article class="card owner-home-quick-card">
+            <h3>Vehículo temporal</h3>
+            <p>Usá otro vehículo temporalmente sin perder tu QR actual.</p>
+            <button type="button" class="secondary owner-home-quick-action"
+              data-action="temporary" ${activeForActions.length?'':'disabled'}>Asignar vehículo temporal</button>
+          </article>
+          <article class="card owner-home-quick-card">
+            <h3>Reemplazar vehículo</h3>
+            <p>Sustituí tu vehículo actual por uno nuevo. El vehículo anterior quedará de baja.</p>
+            <button type="button" class="secondary owner-home-quick-action"
+              data-action="replace" ${activeForActions.length?'':'disabled'}>Reemplazar vehículo</button>
+          </article>
         </div>
       </section>
+      ${attention.length?`<section class="summary-section owner-home-attention-section">
+        <div class="head"><h2>Requiere tu atención</h2></div>
+        <div class="owner-home-attention-list">
+          ${attention.map((item,i)=>`<article class="card owner-home-attention-item">
+            <div><h3>${esc(item.title)}</h3><p>${esc(item.detail)}</p></div>
+            <button type="button" class="secondary owner-home-attention-action"
+              data-attention-index="${i}">${esc(item.cta)}</button>
+          </article>`).join('')}
+        </div>
+      </section>`:''}
+      <div id="owner-editor"></div>
     `;
 
     document.querySelectorAll('[data-owner-summary]').forEach(el=>{
@@ -352,6 +410,51 @@ async function ownerHome(){
         go('ownerVehicles');
       };
     });
+    document.querySelectorAll('.owner-home-slot-qr').forEach(button=>{
+      button.onclick=()=>{
+        const vehicle=vs.find(v=>v.ID_Vehiculo===button.dataset.vehicleId);
+        if(vehicle&&vehicle.Estado==='Activo'&&vehicle.Tipo!=='Moto'&&
+           ['1','2'].includes(String(vehicle.Slot||''))&&
+           vehicle.QR_Estado==='Activo'&&vehicle.QR_Token)ownerQr(vehicle);
+      };
+    });
+    document.querySelectorAll('.owner-home-quick-action').forEach(button=>{
+      button.onclick=()=>{
+        const action=button.dataset.action,eligible=activeForActions;
+        const editor=$('#owner-editor');
+        editor.innerHTML=`<section class="card owner-home-action-picker">
+          <div class="head"><h3>${action==='temporary'?'Asignar vehículo temporal':'Reemplazar vehículo'}</h3>
+            <button type="button" class="secondary" id="owner-home-picker-close">Cerrar</button></div>
+          <p>Seleccioná el vehículo activo sobre el que querés realizar la gestión.</p>
+          <div class="actions">
+          ${eligible.map(v=>`<button type="button" class="secondary owner-home-select-vehicle"
+            data-vehicle-id="${esc(v.ID_Vehiculo)}">${esc(v.MatriculaHabitual)}</button>`).join('')}
+          </div></section>`;
+        $('#owner-home-picker-close').onclick=()=>editor.innerHTML='';
+        document.querySelectorAll('.owner-home-select-vehicle').forEach(select=>{
+          select.onclick=()=>{
+            const v=eligible.find(item=>item.ID_Vehiculo===select.dataset.vehicleId);
+            if(!v||v.Estado!=='Activo')return;
+            if(action==='replace')ownerReplaceVehicle(v);
+            else temporaryPeriodsPanel(v,ownerVehicles);
+          };
+        });
+        editor.scrollIntoView({behavior:'smooth',block:'start'});
+      };
+    });
+    document.querySelectorAll('.owner-home-attention-action').forEach(button=>{
+      button.onclick=()=>{
+        const item=attention[Number(button.dataset.attentionIndex)];
+        if(!item)return;
+        if(item.kind==='reactivate')ownerRequest(item.v,'REACTIVACION_VEHICULO');
+        else if(item.kind==='renew')ownerRequest(item.v,'RENOVACION_QR');
+        else {
+          state.cache.ownerHousingFilter=item.v.ID_Vivienda;
+          go('ownerVehicles');
+        }
+      };
+    });
+
 
   }catch(e){
     err(e);
