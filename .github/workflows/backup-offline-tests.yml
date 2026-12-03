@@ -31,3 +31,10 @@ jobs:
         run: |
           node tools/backup/tests/backup.tests.mjs
           node tools/backup/tests/backup-functional.test.mjs
+      - name: Install native PostgreSQL for isolated restore
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql postgresql-client
+          echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
+      - name: Encrypted PostgreSQL backup and isolated restore
+        run: bash tools/backup/tests/postgres-restore.sh

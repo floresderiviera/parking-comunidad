@@ -159,6 +159,10 @@ Automatic deletion is disabled; no existing iCloud backup is removed until an is
 - `tools/backup/backup-wrapper.sh` - Secure wrapper for launchd
 - `tools/backup/templates/com.parking.backup.plist` - launchd configuration template
 
+## Automated PostgreSQL restoration test
+
+The `backup-offline-tests` GitHub Action installs native PostgreSQL on an ephemeral runner and performs `pg_dump` → gzip → the actual AES-GCM encrypt/decrypt functions → `psql` restore, comparing all fixture records. No Docker, Supabase credentials, production data or live network access to Supabase are used. You can run it on macOS with PostgreSQL tools on PATH: `bash tools/backup/tests/postgres-restore.sh`.
+
 ## Known Limitations
 
 - Supabase local mode not required for database dump (uses pg_dump directly)
