@@ -285,6 +285,22 @@ Object.assign(PARKING_I18N.en,{
 
 
 const PARKING_UI_EN_EXACT={
+  'Vehículo temporal': 'Temporary vehicle',
+  'Usá otro vehículo temporalmente sin perder tu QR actual.': 'Use another vehicle temporarily without losing your current QR.',
+  'Asignar vehículo temporal': 'Assign temporary vehicle',
+  'Reemplazar vehículo': 'Replace vehicle',
+  'Sustituí tu vehículo actual por uno nuevo. El vehículo anterior quedará de baja.': 'Replace your current vehicle with a new one. The previous vehicle will be deactivated.',
+  'Requiere tu atención': 'Needs your attention',
+  'Solicitar reactivación': 'Request reactivation',
+  'Gestionar vehículo': 'Manage vehicle',
+  'Solicitar nuevo QR': 'Request a new QR',
+  'QR activo': 'QR active',
+  'QR revocado': 'QR revoked',
+  'Sin QR activo': 'No active QR',
+  'Ver QR': 'View QR',
+  'Seleccioná el vehículo activo sobre el que querés realizar la gestión.': 'Choose the active vehicle to manage.',
+  'Vehículo registrado sin slot': 'Registered vehicle without a parking slot',
+
   'Vivienda atribuida posteriormente por matrícula.': 'Dwelling linked later by registration plate.',
   'La incidencia cuenta en el índice de esta vivienda, pero no identifica al propietario responsable en la fecha del hecho.': 'This incident counts toward the dwelling score but does not identify the property owner responsible at the time.',
   'No se pudo cerrar sesión; reintentá.': 'Could not sign out; please try again.',

@@ -2019,3 +2019,20 @@ button.vehicle-alert-chip:hover{filter:brightness(.97)}
 .incident-weekly-hint {color:#748782;font-size:.72rem;line-height:1.4}
 @media(max-width:900px){.incident-weekly-body{grid-template-columns:1fr}.incident-weekly-generate{border-right:0;border-bottom:1px solid #e7efec}}
 @media(max-width:580px){.incident-weekly-heading{align-items:flex-start;padding:15px;flex-direction:column;gap:8px}.incident-weekly-status{align-self:flex-start}.incident-weekly-generate,.incident-weekly-history{padding:16px 15px}.incident-weekly-history-controls{flex-direction:column}.incident-weekly-history-controls select,.incident-weekly-history-controls button{width:100%;flex:auto}.incident-weekly-history-controls button{min-height:42px}.incidents-head .incident-export-actions{width:100%}}
+
+/* Inicio de propietario: acciones contextuales, alertas y QR por plaza */
+.owner-home-slot-qr{align-self:flex-start;margin-top:.5rem;min-height:36px}
+.owner-home-quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.owner-home-quick-card{display:flex;flex-direction:column;align-items:flex-start;gap:.65rem}
+.owner-home-quick-card h3,.owner-home-attention-item h3{margin:0;font-size:1rem}
+.owner-home-quick-card p,.owner-home-attention-item p{margin:0;color:var(--muted);line-height:1.55}
+.owner-home-quick-card button{margin-top:auto}
+.owner-home-attention-list{display:grid;gap:.7rem}
+.owner-home-attention-item{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.owner-home-action-picker{margin-top:1rem}
+.owner-home-action-picker .actions{display:flex;flex-wrap:wrap;gap:.5rem}
+@media(max-width:720px){
+  .owner-home-quick-grid{grid-template-columns:1fr}
+  .owner-home-attention-item{flex-direction:column;align-items:stretch}
+  .owner-home-attention-item button{width:100%}
+}
