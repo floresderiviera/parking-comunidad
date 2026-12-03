@@ -20,12 +20,13 @@ values
 select set_config('request.jwt.claim.role', 'service_role', true);
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 
-insert into public.profiles (user_id, email, name, is_root, state)
-values
-  ('81000000-0000-4000-8000-000000000001','root@test.invalid','ROOT',true,'Activo'),
-  ('81000000-0000-4000-8000-000000000002','admin@test.invalid','Admin',false,'Activo'),
-  ('81000000-0000-4000-8000-000000000003','owner@test.invalid','Owner',false,'Activo'),
-  ('81000000-0000-4000-8000-000000000004','outsider@test.invalid','Outsider',false,'Activo');
+-- auth.users already creates these profiles via on_auth_user_created.
+-- Promote only the synthetic ROOT profile under the test-only service_role context.
+update public.profiles
+   set is_root = true,
+       name = 'ROOT',
+       state = 'Activo'
+ where user_id = '81000000-0000-4000-8000-000000000001';
 
 -- Restore the default JWT context before role-authorization scenarios.
 select set_config('request.jwt.claim.role', '', true);
