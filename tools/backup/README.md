@@ -179,3 +179,7 @@ The `backup-offline-tests` GitHub Action installs native PostgreSQL on an epheme
 ## Review gate
 
 Do not activate launchd or run with live credentials before a controlled dry-run and isolated database restore. Existing encrypted backups remain untouched. `.backup.env` and `.backups/` are excluded from Git.
+
+## Supabase read-only connectivity check
+
+After configuring the `parking-supabase-service-role` Keychain item, run `node tools/backup/supabase-readonly-check.mjs` on macOS. It performs a one-user Auth Admin permissions probe and recursively counts Storage objects across `parking-private` and `parking-private-reports`. It never displays credentials, user details, filenames or file contents. This is a read-only connectivity gate, not a backup or restore validation. Compare the counts with the contemporaneous Storage inventory before the first full export.
