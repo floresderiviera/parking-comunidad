@@ -195,12 +195,24 @@
     const creator = includeActors ? (refs.profiles.get(row.created_by) || {}) : {};
     const closer = includeActors ? (refs.profiles.get(row.closed_by) || {}) : {};
     const eventOwner = refs.profiles.get(row.responsible_at_event_user_id) || {};
-    // Link a newly registered vehicle by its normalized habitual plate for DISPLAY only.
-    // The historical incident owner, vehicle_id, dwelling and snapshot remain untouched.
+    // A current plate match is only a display hint, NOT proof of ownership at the event.
+    // Require one distinct vehicle; ambiguous matches must never pick the first match.
+    // Historical dwelling/vehicle/responsible_at_event and compliance remain unchanged.
+    const possibleLateMatch = !row.vehicle_id && row.type === 'Matrícula no registrada';
     const observed = normalizePlate(row.infraction_plate || row.observed_plate);
-    const registeredLater = !row.vehicle_id && row.type === 'Matrícula no registrada' && observed
-      ? (refs.vehicles || []).find(item => normalizePlate(item.MatriculaHabitual) === observed) || null
-      : null;
+    const matchesById = new Map();
+    if (possibleLateMatch && observed) {
+      for (const item of refs.vehicles || []) {
+        const id = item.ID_Vehiculo || item.id;
+        if (id && normalizePlate(item.MatriculaHabitual) === observed) matchesById.set(id, item);
+      }
+    }
+    const registeredLater = matchesById.size === 1 ? [...matchesById.values()][0] : null;
+    const lateMatchStatus = !possibleLateMatch ? 'No aplica'
+      : !observed ? 'Sin matrícula'
+      : matchesById.size > 1 ? 'Revisión manual: coincidencias múltiples'
+      : matchesById.size === 1 ? 'Coincidencia actual única (no confirma responsabilidad histórica)'
+      : 'Sin coincidencia actual';
     return {
       ID_Incidencia: row.id,
       ID_PropietarioAlHecho: row.responsible_at_event_user_id || '',
@@ -208,7 +220,9 @@
       ID_Evento: row.event_id || '',
       ID_Vivienda: row.dwelling_id || '',
       ID_Vehiculo: row.vehicle_id || '',
-      ID_VehiculoRegularizado: registeredLater?.ID_Vehiculo || '',
+      ID_VehiculoRegularizado: registeredLater?.ID_Vehiculo || registeredLater?.id || '',
+      EstadoAsociacionPosterior: lateMatchStatus,
+      NumeroCoincidenciasPosteriores: matchesById.size,
       MatriculaRegularizada: registeredLater?.MatriculaHabitual || '',
       ViviendaRegularizada: registeredLater?.ID_Vivienda || '',
       EstadoVehiculoRegularizado: registeredLater?.Estado || '',
