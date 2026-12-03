@@ -265,9 +265,8 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
   const workbook=new ExcelJS.Workbook();
   workbook.creator='Parking Comunidad';
   workbook.created=new Date();
-  // Resumen semanal es la primera pestaña y la pestaña activa al abrir el XLSX.
-  // El mismo buildWorkbook genera tanto la semana vigente como los informes cerrados.
-  workbook.views=[{activeTab:0,firstSheet:0,visibility:'visible'}];
+  // El orden de creación determina el orden de las pestañas: Resumen semanal
+  // debe ser la primera tanto en la semana vigente como en informes cerrados.
   const summary=makeSheet(workbook,'Resumen semanal',['Indicador','Valor'],[46,42]);
 
   // 1. Una sola fila por vivienda afectada, con identificador estable (no por nombre).
@@ -374,11 +373,6 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
     ['Nota histórica','Sin historial de reaperturas no es posible reconstruir transiciones intermedias']
   ];
   summaryRows.forEach(v=>addSafe(summary,v));
-  const expectedSheetOrder=['Resumen semanal','Por vivienda','Por propietario',
-    'Detalle incidencias','Pendientes anteriores','Reincidencias'];
-  if(workbook.worksheets.map(sheet=>sheet.name).join('|')!==expectedSheetOrder.join('|')){
-    throw new Error('El XLSX semanal no tiene Resumen semanal como primera hoja.');
-  }
   const buffer=await workbook.xlsx.writeBuffer();
   return {bytes:new Uint8Array(buffer as ArrayBuffer),created:createdInPeriod.length,openNew:openNew.length,closedThisWeek:closedThisWeek.length,previous:previous.length};
 }

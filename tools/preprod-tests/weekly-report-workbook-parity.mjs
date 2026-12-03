@@ -40,13 +40,10 @@ assert.equal(housing(undefined),'Sin vivienda identificada');
 assert.match(src,/const names=\(r:RecordRow\)=>weeklyDwellingLabel\(ds\.get\(r\.dwelling_id\)\)/);
 assert.match(src,/const id=r\.dwelling_id\|\|'SIN_VIVIENDA'/);
 assert.match(src,/repeatGroup\('Vivienda',r=>r\.dwelling_id\|\|r\.id,names\)/);
-// Workbook tab order is contractual for current-week and completed-week Excel exports.
-const order=src.match(/const expectedSheetOrder=\[([\s\S]*?)\];/);
-assert.ok(order,'Workbook must explicitly enforce worksheet order');
-assert.deepEqual([...order[1].matchAll(/'([^']+)'/g)].map(m=>m[1]),
+// Verify construction order without mutating ExcelJS workbook views at runtime.
+const makeSheetNames=[...src.matchAll(/const (?:summary|vivienda|owners|detailSheet|pending|repeat)=makeSheet\(workbook,'([^']+)'/g)].map(m=>m[1]);
+assert.deepEqual(makeSheetNames,
   ['Resumen semanal','Por vivienda','Por propietario','Detalle incidencias','Pendientes anteriores','Reincidencias']);
-assert.match(src,/workbook\.views=\[\{activeTab:0,firstSheet:0,visibility:'visible'\}\]/);
-assert.match(src,/workbook\.worksheets\.map\(sheet=>sheet\.name\)/);
 assert.match(src,/if\(action==='download-current-weekly-report'\)/);
 assert.match(src,/const result=await buildWorkbook\(community,period,appUrl,now\)/);
 console.log('Weekly XLSX Madrid timestamps, DST, historical cut-off, 365-day window, housing labels and first summary tab: OK');
