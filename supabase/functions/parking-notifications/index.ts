@@ -335,22 +335,25 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
 
   // 5. Reincidencias: solo grupos con >=2 casos en 365 días hasta cierre, sin filas vacías.
   const repeat=makeSheet(workbook,'Reincidencias',
-    ['Ámbito','Vivienda / propietario','Incidencias 365 días','Abiertas al cierre','Tipos','Último hecho','IDs de incidencias'],
-    [19,43,24,20,69,24,80]);
+    ['Vivienda','Propietario actual (referencial)','Incidencias 365 días','Abiertas al cierre','Tipos','Último hecho','IDs de incidencias'],
+    [32,43,24,20,69,24,80]);
   const since=madridMidnightUtc(shiftDay(period.end,-365));
   const effectiveSince=provisionalCutoff?madridMidnightUtc(shiftDay(localParts(toDate).date,-365)):since;
   const trailing=historical.filter(r=>r.occurred_at>=effectiveSince);
-  const repeatGroup=(kind:'Vivienda'|'Propietario', key:(r:RecordRow)=>string, label:(r:RecordRow)=>string)=>{
-    const groups=new Map<string,RecordRow[]>();
-    for(const r of trailing){const id=key(r);groups.set(id,[...(groups.get(id)||[]),r]);}
-    for(const [,rows] of [...groups].filter(([,rows])=>rows.length>=2).sort((a,b)=>b[1].length-a[1].length)){
-      const row=addSafe(repeat,[kind,label(rows[0]),rows.length,rows.filter(openAtEnd).length,
-        breakdown(rows),madridExcelDate(lastDate(rows)),rows.map(r=>r.id).join('; ')]);
-      row.getCell(6).numFmt='dd/mm/yyyy hh:mm';
-    }
-  };
-  repeatGroup('Vivienda',r=>r.dwelling_id||r.id,names);
-  repeatGroup('Propietario',r=>r.responsible_at_event_user_id||r.id,owner);
+  // Mostrar solo reincidencias atribuibles históricamente a una vivienda.
+  // Las incidencias sin vivienda no se imputan a la vivienda actual del vehículo.
+  const recurrenceByDwelling=new Map<string,RecordRow[]>();
+  for(const r of trailing){
+    if(!r.dwelling_id)continue;
+    recurrenceByDwelling.set(r.dwelling_id,[...(recurrenceByDwelling.get(r.dwelling_id)||[]),r]);
+  }
+  for(const [,rows] of [...recurrenceByDwelling].filter(([,rows])=>rows.length>=2)
+    .sort((a,b)=>b[1].length-a[1].length||names(a[1][0]).localeCompare(names(b[1][0])))){
+    const row=addSafe(repeat,[names(rows[0]),propertyOwner(rows[0]),rows.length,
+      rows.filter(openAtEnd).length,breakdown(rows),madridExcelDate(lastDate(rows)),
+      rows.map(r=>r.id).join('; ')]);
+    row.getCell(6).numFmt='dd/mm/yyyy hh:mm';
+  }
 
   // 6. Completar la primera hoja, Resumen semanal.
   const summaryRows=[
