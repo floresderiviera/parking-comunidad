@@ -26,10 +26,14 @@ process.chdir(root);
 // Cargar .env si existe
 const envFile = path.join(root, '.backup.env');
 if (fs.existsSync(envFile)) {
+  const allowed = new Set(['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','PGHOST','PGUSER','PGDATABASE','PGPASSWORD','SUPABASE_PASSWORD']);
   const envContent = fs.readFileSync(envFile, 'utf8');
   for (const line of envContent.split('\n')) {
-    const match = line.match(/^([^=]+)=(.*)$/);
-    if (match) process.env[match[1]] = match[2];
+    const match = line.match(/^([A-Z][A-Z0-9_]*)=(.*)$/);
+    if (!match || !allowed.has(match[1]) || process.env[match[1]] !== undefined) continue;
+    const value = match[2].trim();
+    process.env[match[1]] = value.length >= 2 && value[0] === '"' && value.at(-1) === '"'
+      ? value.slice(1, -1) : value;
   }
 }
 
@@ -41,7 +45,7 @@ const ICLOUD_BACKUP_DIR = path.join(
 const LOCAL_BACKUP_DIR = path.join(root, '.backups');
 
 // Credenciales de PostgreSQL (de .backup.env o variables de entorno)
-const PGHOST = process.env.PGHOST || process.env.SUPABASE_URL?.replace('https://', '').replace('.supabase.co', '');
+const PGHOST = process.env.PGHOST;
 const PGUSER = process.env.PGUSER || 'postgres';
 const PGDATABASE = process.env.PGDATABASE || 'postgres';
 const PGPASSWORD = process.env.PGPASSWORD;
@@ -130,6 +134,7 @@ function httpsGet(url, authKey) {
       port: parsedUrl.port || 443,
       path: parsedUrl.pathname + parsedUrl.search,
       method: 'GET',
+      timeout: 30000,
       headers: {
         'Authorization': 'Bearer ' + authKey,
         'Content-Type': 'application/json'
@@ -157,6 +162,7 @@ function httpsGet(url, authKey) {
       });
     });
 
+    req.on('timeout', () => req.destroy(new Error('Supabase API timeout')));
     req.on('error', reject);
     req.end();
   });
@@ -172,6 +178,7 @@ function httpsPost(url, authKey, body) {
       port: parsedUrl.port || 443,
       path: parsedUrl.pathname,
       method: 'POST',
+      timeout: 30000,
       headers: {
         'Authorization': 'Bearer ' + authKey,
         'Content-Type': 'application/json',
@@ -200,6 +207,7 @@ function httpsPost(url, authKey, body) {
       });
     });
 
+    req.on('timeout', () => req.destroy(new Error('Supabase API timeout')));
     req.on('error', reject);
     req.write(bodyStr);
     req.end();

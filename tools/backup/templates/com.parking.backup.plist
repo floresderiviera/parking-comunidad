@@ -19,7 +19,7 @@
     <key>PGHOST</key>
     <string>POSTGRES_HOST_FROM_SUPABASE_DASHBOARD</string>
     <key>PGUSER</key>
-    <string>postgres</string>
+    <string>POSTGRES_USER_FROM_SUPABASE_CONNECT</string>
     <key>PGDATABASE</key>
     <string>postgres</string>
   </dict>

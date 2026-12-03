@@ -17,14 +17,14 @@ Mac M1-compatible backup script that exports PostgreSQL, Auth and Storage bucket
 ```bash
 SUPABASE_URL="https://xxxx.supabase.co"
 SUPABASE_SERVICE_ROLE_KEY="xxxx"
-PGHOST="db.supabase.co"
+PGHOST="HOST_FROM_SUPABASE_CONNECT_SETTINGS"
 PGUSER="postgres"
 PGDATABASE="postgres"
-PGPASSWORD="xxxx"  # contraseña real de PostgreSQL, nunca service_role
-SUPABASE_PASSWORD="mi-contraseña-de-cifrado"  # REQUIRED for encryption
+PGPASSWORD="xxxx"
+SUPABASE_PASSWORD="mi-contraseña-de-cifrado"
 ```
 
-2. Store the file securely - **never commit to GitHub**
+2. Store the file securely (permissions 0600) - **never commit to GitHub**. For scheduled runs use Keychain instead of a plaintext `.backup.env`. Environment variables from Keychain take precedence over `.backup.env` values. `PGHOST`, `PGUSER`, and `PGDATABASE` must match the Supabase Connect dialog; a Session Pooler often needs a project-qualified database username.
 
 ## Usage
 
@@ -121,7 +121,7 @@ security add-generic-password -a "$USER" -s parking-postgres-password -w
 
 ### 2. Create wrapper script (backup-wrapper.sh):
 
-The wrapper retrieves the encryption password, Supabase service role and PostgreSQL password from Keychain at runtime. It aborts on any export or iCloud copy failure. It requires the public SUPABASE_URL and PGHOST to be set in the installed plist. It does not run unless explicitly installed and enabled.
+The wrapper resolves native Homebrew Node.js and PostgreSQL binaries explicitly because launchd does not load the interactive shell PATH. It retrieves the encryption password, Supabase service role and PostgreSQL password from Keychain at runtime. It aborts on any export or iCloud copy failure. It requires the public SUPABASE_URL and PGHOST to be set in the installed plist. It does not run unless explicitly installed and enabled.
 
 ### 3. Install launchd plist:
 

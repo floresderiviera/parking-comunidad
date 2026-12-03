@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 umask 077
+# launchd does not load ~/.zprofile; resolve native Homebrew binaries explicitly on Mac M1.
+export PATH="/opt/homebrew/opt/postgresql@17/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BACKUP_SCRIPT="$SCRIPT_DIR/backup.mjs"
 LOG_FILE="$HOME/Library/Logs/parking-backup.log"
