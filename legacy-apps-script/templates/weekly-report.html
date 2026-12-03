@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Informe semanal · Urbanización Flores de Riviera</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      background-color: #f3f6f5;
+      color: #333;
+    }
+    .wrapper {
+      width: 100%;
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+    .header {
+      background-color: #075b46;
+      color: white;
+      padding: 16px 24px;
+      text-align: center;
+      margin-bottom: 24px;
+      border-radius: 8px 8px 0 0;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 600;
+    }
+    .card {
+      background: white;
+      border-radius: 0 0 8px 8px;
+      padding: 24px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+    .card h2 {
+      margin: 0 0 16px 0;
+      font-size: 18px;
+      font-weight: 600;
+      color: #075b46;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 16px;
+    }
+    th, td {
+      padding: 8px 12px;
+      text-align: left;
+      border-bottom: 1px solid #eee;
+    }
+    th {
+      background-color: #f3f6f5;
+      font-weight: 600;
+      color: #075b46;
+      font-size: 13px;
+    }
+    td {
+      font-size: 13px;
+    }
+    tr:nth-child(even) {
+      background-color: #f9fbfc;
+    }
+    .footer {
+      margin-top: 24px;
+      padding: 16px;
+      background: white;
+      border-radius: 8px;
+      text-align: center;
+      font-size: 12px;
+      color: #666;
+    }
+    .footer a {
+      color: #075b46;
+      text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <div class="header">
+      <h1>Informe semanal</h1>
+    </div>
+    <div class="card">
+      <h2>Resumen para la semana del {{WEEK_START}} al {{WEEK_END}}</h2>
+      <p>Este informe contiene datos de incidencias y solicitudes de la semana anterior.</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Indicador</th>
+            <th>Valor</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Incidencias nuevas</td>
+            <td>{{NEW_INCIDENTS}}</td>
+          </tr>
+          <tr>
+            <td>Incidencias cerradas</td>
+            <td>{{CLOSED_INCIDENTS}}</td>
+          </tr>
+          <tr>
+            <td>Incidencias abiertas</td>
+            <td>{{OPEN_INCIDENTS}}</td>
+          </tr>
+          <tr>
+            <td>Solicitudes creadas</td>
+            <td>{{NEW_REQUESTS}}</td>
+          </tr>
+          <tr>
+            <td>Solicitudes resueltas</td>
+            <td>{{RESOLVED_REQUESTS}}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>El informe completo con detalle de incidencias está disponible como archivo adjunto.</p>
+    </div>
+    <div class="footer">
+      <p>Este informe semanal corresponde a <strong>Urbanización Flores de Riviera</strong>.</p>
+      <p>Si tienes dudas, visita <a href="{{APP_URL}}">la aplicación</a> o contacta con el administrador.</p>
+    </div>
+  </div>
+</body>
+</html>

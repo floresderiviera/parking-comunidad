@@ -67,6 +67,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Deno check and publish first compiler diagnostic
+        id: deno_check
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -88,6 +89,14 @@ jobs:
             "https://api.github.com/repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
             --data @status.json || true
           exit "$result"
+
+      - name: Preserve Deno compiler diagnostic for PR debugging
+        if: always() && steps.deno_check.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: deno-check-diagnostics
+          path: deno-check.log
+          retention-days: 7
 
   database:
     runs-on: ubuntu-latest

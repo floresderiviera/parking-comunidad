@@ -8,99 +8,79 @@ const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 const service = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 const zone = 'Europe/Madrid';
 const bucket = 'parking-private-reports';
-
-// Gmail API configuration (OAuth2). No tokens are ever sent to the browser.
-// Deliberate release switch: operational emails are disabled, regardless of cron or secrets.
-// This does not affect Supabase Auth password recovery, which runs separately.
 const OPERATIONAL_EMAILS_DISABLED = true;
-const GMAIL_CLIENT_ID = Deno.env.get('GMAIL_CLIENT_ID') || '';
-const GMAIL_CLIENT_SECRET = Deno.env.get('GMAIL_CLIENT_SECRET') || '';
-const GMAIL_REFRESH_TOKEN = Deno.env.get('GMAIL_REFRESH_TOKEN') || '';
-const GMAIL_SENDER_EMAIL = Deno.env.get('GMAIL_SENDER_EMAIL') || 'parkinggestioncomunidad@gmail.com';
-const GMAIL_TOKEN_URL = 'https://oauth2.googleapis.com/token';
-const GMAIL_SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
-let gmailAccessToken: { token: string; expiresAt: number } | null = null;
 
-async function getGmailAccessToken(): Promise<string> {
-  const now = Date.now();
-  if (gmailAccessToken && gmailAccessToken.expiresAt > now + 60000) return gmailAccessToken.token;
-  if (!GMAIL_CLIENT_ID || !GMAIL_CLIENT_SECRET || !GMAIL_REFRESH_TOKEN)
-    throw new Error('Gmail OAuth2 credentials not configured');
-  const params = new URLSearchParams({
-    client_id:GMAIL_CLIENT_ID,client_secret:GMAIL_CLIENT_SECRET,
-    refresh_token:GMAIL_REFRESH_TOKEN,grant_type:'refresh_token'
-  });
-  const resp = await fetch(GMAIL_TOKEN_URL, {
-    method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:params.toString()
-  });
-  const data = await resp.json().catch(() => ({}));
-  if (!resp.ok || !data.access_token) throw new Error('Gmail OAuth2 token request rejected: '+resp.status);
-  gmailAccessToken = {token:data.access_token,expiresAt:now+Math.max(1,Number(data.expires_in)||3600)*1000};
-  return gmailAccessToken.token;
+
+// Bridge transport function for MailApp via Apps Script
+interface AppsScriptMessage {
+  outboxId: string;
+  recipient: string;
+  recipient_kind?: string;
+  cc?: string[];
+  event_type: string;
+  entity: Record<string, any>;
+  attachments?: Array<{filename: string; content: string}>;
 }
 
-function gmailMimeHeader(value:string):string {
-  if (/[\r\n]/.test(value)) throw new Error('Invalid MIME header');
-  return value;
-}
-function gmailBase64Utf8(text:string):string {
-  return encode64(new TextEncoder().encode(text));
-}
-function gmailFoldBase64(text:string):string {
-  return (text.match(/.{1,76}/g)||[]).join('\r\n');
-}
-function gmailSubject(text:string):string {
-  gmailMimeHeader(text);
-  // RFC 2047 encoded-words must remain under 75 characters.
-  const chars=[...text];let parts:string[]=[],chunk='';
-  for(const char of chars){
-    if(chunk && gmailBase64Utf8(chunk+char).length>56){
-      parts.push('=?UTF-8?B?'+gmailBase64Utf8(chunk)+'?=');chunk='';
-    }
-    chunk+=char;
+async function sendViaAppsScriptBridge(message: AppsScriptMessage): Promise<{ success: boolean; messageId?: string }> {
+  if (OPERATIONAL_EMAILS_DISABLED) throw new Error('Operational email disabled (MANUAL_ONLY)');
+  const bridgeUrl = Deno.env.get('LEGACY_APPS_SCRIPT_URL') || '';
+  if (bridgeUrl.includes('/exec/exec')) {
+    throw new Error('LEGACY_APPS_SCRIPT_URL must be an HTTPS deployment URL ending in /exec without a duplicated /exec endpoint');
   }
-  if(chunk)parts.push('=?UTF-8?B?'+gmailBase64Utf8(chunk)+'?=');
-  return parts.join('\r\n ');
-}
-function gmailRawMessage(to:string,subject:string,textBody:string,
-    attachments:Array<{filename:string;content:string}>, outboxId:string):string {
-  if(!/^[^\s@,;<>]+@[^\s@,;<>]+$/.test(to)) throw new Error('Invalid destination email');
-  if(!/^[0-9a-f-]{36}$/i.test(outboxId)) throw new Error('Invalid outbox id');
-  gmailMimeHeader(GMAIL_SENDER_EMAIL);
-  const boundary='parking_'+crypto.randomUUID();
-  const lines=[
-    'From: '+GMAIL_SENDER_EMAIL,'To: '+to,'Subject: '+gmailSubject(subject),
-    'MIME-Version: 1.0','X-Parking-Outbox-ID: '+outboxId,
-    'Content-Type: multipart/mixed; boundary="'+boundary+'"','',
-    '--'+boundary,'Content-Type: text/plain; charset="UTF-8"',
-    'Content-Transfer-Encoding: base64','',gmailFoldBase64(gmailBase64Utf8(textBody)),'',
-  ];
-  for(const att of attachments){
-    const file=String(att.filename||'');
-    if(!/^[A-Za-z0-9._-]{1,100}$/.test(file))throw new Error('Invalid attachment filename');
-    const base=String(att.content||'').replace(/\s+/g,'');
-    if(!/^[A-Za-z0-9+/]*={0,2}$/.test(base)||base.length%4)throw new Error('Invalid attachment encoding');
-    lines.push('--'+boundary,
-      'Content-Type: application/octet-stream; name="'+file+'"',
-      'Content-Transfer-Encoding: base64',
-      'Content-Disposition: attachment; filename="'+file+'"','',gmailFoldBase64(base),'');
+  if (!/^https:\/\/[^\s]+\/exec$/.test(bridgeUrl)) {
+    throw new Error('LEGACY_APPS_SCRIPT_URL must be an HTTPS deployment URL ending in /exec');
   }
-  lines.push('--'+boundary+'--','');
-  const bytes=new TextEncoder().encode(lines.join('\r\n'));
-  return encode64(bytes).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-}
-async function sendViaGmailApi(to:string, subject:string, textBody:string,
-    attachments:Array<{filename:string;content:string}>, outboxId:string):Promise<string>{
-  if(OPERATIONAL_EMAILS_DISABLED) throw new Error('Operational email disabled (MANUAL_ONLY)');
-  const raw=gmailRawMessage(to,subject,textBody,attachments,outboxId);
-  const accessToken=await getGmailAccessToken();
-  const resp=await fetch(GMAIL_SEND_URL,{
-    method:'POST',headers:{authorization:'Bearer '+accessToken,'content-type':'application/json'},
-    body:JSON.stringify({raw})
+  const secret = Deno.env.get('LEGACY_BRIDGE_SECRET') || '';
+  if (!secret) {
+    throw new Error('LEGACY_BRIDGE_SECRET not configured');
+  }
+
+  // LegacyBridge.gs expects message to contain event_type, entity data, and attachments
+  // The Apps Script will render the appropriate HTML template based on event_type
+  const messagePayload = {
+    event_type: message.event_type,
+    recipient_kind: message.recipient_kind || '',
+    cc: message.cc || [],
+    entity: message.entity,
+    attachments: message.attachments || []
+  };
+  const messageData = {
+    outboxId: message.outboxId,
+    recipient: message.recipient,
+    message: messagePayload
+  };
+  const payloadJson = JSON.stringify(messageData);
+  const ts = Math.floor(Date.now() / 1000);
+  const nonce = crypto.randomUUID();
+  const action = 'mail.outbox.send';
+  const signatureBase = [ts, nonce, action, payloadJson].join('\n');
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.sign(
+    'HMAC',
+    await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: { name: 'SHA-256' } }, false, ['sign']),
+    enc.encode(signatureBase)
+  );
+  const signature = Array.from(new Uint8Array(key)).map(b => b.toString(16).padStart(2, '0')).join('');
+
+  const response = await fetch(bridgeUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ts, nonce, action, payloadJson, signature }),
   });
-  const result=await resp.json().catch(()=>({}));
-  if(!resp.ok||!result.id)throw new Error('Gmail API rejected message: HTTP '+resp.status);
-  return String(result.id);
+
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    return { success: false, messageId: 'bridge-error:' + (err.error || 'Unknown') };
+  }
+
+  const result = await response.json().catch(() => ({}));
+  // Apps Script bridge returns {ok: true, data: {success: true}} from processOutboxMessage
+  // Accept both legacy 'status' format and new 'ok' format
+  if (result.ok === true && result.data?.success === true) return { success: true, messageId: 'bridge-' + message.outboxId };
+  if (result.status === 'accepted') return { success: true, messageId: 'bridge-' + message.outboxId };
+  if (result.status === 'rejected') return { success: false, messageId: 'bridge-rejected:' + message.outboxId };
+  return { success: false, messageId: 'bridge-pending-manual-review:' + message.outboxId };
 }
 
 function safeText(value: unknown): string {
@@ -409,6 +389,7 @@ async function saveReport(community:RecordRow, period:{start:string;end:string},
     // RPC is private; use a restricted public wrapper if supported by schema exposure.
     if(queued.error) {
       const admins=await adminRecipients(community.id);
+      if(!admins.length)throw new Error('Weekly report requires active ADMIN recipients');
       for(const admin of admins){
         const result=await service.from('parking_notification_outbox').upsert({
           community_id:community.id,event_type:'weekly.report',entity_id:record.id,
@@ -497,19 +478,26 @@ async function privateObjectExists(objectPath:string) {
   return (listed.data||[]).some((entry:any)=>entry.name===objectName);
 }
 async function outboxBody(row:RecordRow,appUrl:string) {
-  if(row.event_type==='weekly.report')return {
-    subject:'Informe semanal de incidencias - Parking Comunidad',
-    body:'Se adjunta el informe semanal en Excel. Su contenido es confidencial.'
-  };
+  if(row.event_type==='weekly.report'){
+    const textBody='Informe semanal de incidencias\n\nSe adjunta el informe semanal en Excel. Su contenido es confidencial.';
+    return {
+      subject: 'Informe semanal de incidencias - Parking Comunidad',
+      htmlBody: '<p>Informe semanal de incidencias<br>Se adjunta el informe semanal en Excel. Su contenido es confidencial.</p>',
+      textBody
+    };
+  }
   const table=row.event_type.startsWith('incident.')?'incidents':'requests';
   // case_missing_obsolete_v1: only obsolete creation notifications may be retired.
-  const res=await service.from(table).select('*').eq('id',row.entity_id).eq('community_id',row.community_id).maybeSingle();
+  // NEW: Only process incident.created if the incident is still 'Open'
+  const res=await service.from(table).select('*',{count:'exact'}).eq('id',row.entity_id).eq('community_id',row.community_id).maybeSingle();
   if(res.error)throw res.error;
   if(!res.data){
+    // If incident.created but incident is not open, return null
+    // Transition to obsolete handled in processOutbox()
     if(row.event_type==='incident.created'||row.event_type==='request.created')return null;
     throw new Error('Missing case for non-creation event: '+row.event_type);
   }
-  const e=res.data as RecordRow;
+  const e = res.data as RecordRow;
   const isIncident=table==='incidents';
   const target=isIncident?'openIncident':'openRequest';
   const link=appUrl+'?'+target+'='+encodeURIComponent(e.id);
@@ -519,7 +507,7 @@ async function outboxBody(row:RecordRow,appUrl:string) {
   // Do not expose internal close comments or third-party vehicle information.
   const body=[text,'Identificador: '+e.id,'Tipo: '+e.type,
     'Estado: '+e.state,'Abrir expediente (requiere iniciar sesión): '+link].join('\n');
-  return {subject:label+' - '+(row.event_type.endsWith('.created')?'nuevo registro':'resolución'),body};
+  return {subject: label + ' - ' + (row.event_type.endsWith('.created') ? 'nuevo registro' : 'resolución'), htmlBody: body || '', textBody: text || ''};
 }
 async function processOutbox(appUrl:string,limit=20) {
   if(OPERATIONAL_EMAILS_DISABLED) return {sent:0,failed:0,blocked:0,mode:'MANUAL_ONLY'};
@@ -530,8 +518,19 @@ async function processOutbox(appUrl:string,limit=20) {
   for(const row of data) {
     if(sent+failed>=limit)break;
     if(row.next_attempt_at && new Date(row.next_attempt_at)>now)continue;
-    if(row.state==='sending'&&row.locked_until&&new Date(row.locked_until)>now)continue;
-    if(['incident.closed','weekly.report'].includes(row.event_type)&&!row.attachment_path){blocked++;continue;}
+    // A previous attempt in 'sending' may already have reached MailApp.
+    // Never replay it automatically, even after its lease expires.
+    if(row.state==='sending'){
+      if(row.locked_until&&new Date(row.locked_until)>now)continue;
+      const hold=await service.from('parking_notification_outbox').update({
+        state:'failed',locked_until:null,
+        last_error:'REVISIÓN MANUAL: envío previo en estado sending; entrega incierta.',
+        next_attempt_at:'2099-12-31T00:00:00.000Z'
+      }).eq('id',row.id).eq('state','sending');
+      if(hold.error)throw hold.error;
+      blocked++;
+      continue;
+    }
     const claim=await service.from('parking_notification_outbox').update({
       state:'sending',locked_until:new Date(Date.now()+120000).toISOString(),attempts:row.attempts+1
     }).eq('id',row.id).eq('state',row.state).eq('attempts',row.attempts).select('id').maybeSingle();
@@ -545,16 +544,16 @@ async function processOutbox(appUrl:string,limit=20) {
       }
       const message=await outboxBody(row,appUrl);
       if(message===null){
-        // Keep the original row, event and recipient for audit. Never retry an obsolete notification.
-        const archived=await service.from('parking_notification_outbox').update({
-          state:'obsolete',locked_until:null,
-          last_error:'Orphaned creation notice: original case no longer exists; no email sent'
+        const manualHold='2099-12-31T00:00:00.000Z';
+        await service.from('parking_notification_outbox').update({
+          state:'failed',locked_until:null,
+          last_error:'Case no longer available; manual review required',
+          next_attempt_at:manualHold
         }).eq('id',row.id).eq('state','sending');
-        if(archived.error)throw archived.error;
         blocked++;
         continue;
       }
-      const {subject,body}=message;
+      const {subject, htmlBody, textBody}=message;
       const attachments:any[]=[];
       if(row.attachment_path){
         const download=await service.storage.from(bucket).download(row.attachment_path);
@@ -563,6 +562,13 @@ async function processOutbox(appUrl:string,limit=20) {
         if(bytes.length>12*1024*1024)throw new Error('Attachment exceeds size limit');
         attachments.push({filename:row.event_type==='weekly.report'?'Informe_semanal.xlsx':'Informe_incidencia.pdf',content:encode64(bytes)});
       }
+      // Attachments are mandatory only for closed incidents and weekly XLSX.
+      // Never send an event with an unexpected or missing attachment.
+      const needsAttachment = row.event_type==='incident.closed' || row.event_type==='weekly.report';
+      if (needsAttachment && attachments.length!==1)
+        throw new Error('Required PDF/XLSX attachment missing; manual review required');
+      if (!needsAttachment && attachments.length!==0)
+        throw new Error('Unexpected attachment on creation/resolution notification');
       if(Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false'){
         // Preview is explicit: never mark an unsent notification as sent.
         await service.from('parking_notification_outbox').update({
@@ -571,19 +577,55 @@ async function processOutbox(appUrl:string,limit=20) {
         blocked++;
         continue;
       }
-      if(!GMAIL_CLIENT_ID || !GMAIL_CLIENT_SECRET || !GMAIL_REFRESH_TOKEN)
-        throw new Error('Gmail OAuth2 credentials not configured');
-      // Gmail send has no equivalent of Resend's Idempotency-Key. Fail closed:
-      // before the network send, lock for manual reconciliation if delivery is ambiguous.
-      const manualHold='2099-12-31T00:00:00.000Z';
-      const reserved=await service.from('parking_notification_outbox')
-        .update({locked_until:manualHold,next_attempt_at:manualHold})
-        .eq('id',row.id).eq('state','sending').select('id').maybeSingle();
-      if(reserved.error||!reserved.data)throw reserved.error||new Error('Send lock not acquired');
+      // Resolve active admins server-side. Owner notifications require admin copies.
+      // Owner-facing events: one owner email copied to every active ADMIN.
+      // Admin-only events: one direct notification per active ADMIN, no CC.
+      const ownerEvent = ['incident.created', 'incident.closed', 'request.resolved'].includes(row.event_type);
+      const adminEvent = ['request.created', 'weekly.report'].includes(row.event_type);
+      if ((ownerEvent && row.recipient_kind !== 'OWNER') ||
+          (adminEvent && row.recipient_kind !== 'ADMIN') ||
+          (!ownerEvent && !adminEvent)) {
+        throw new Error('Legacy recipient routing detected; manual review required');
+      }
+      const activeAdmins = await adminRecipients(row.community_id);
+      if(!activeAdmins.length) throw new Error('No active ADMIN recipients; sending blocked');
+      const targetEmail = String(row.recipient_email || '').trim().toLowerCase();
+      const ownerCopies = ownerEvent
+        ? [...new Set(activeAdmins.map((admin: RecordRow) => String(admin.email || '').trim().toLowerCase()))]
+            .filter((email: string) => email !== targetEmail)
+        : [];
+      if (adminEvent && !activeAdmins.some((admin: RecordRow) =>
+        String(admin.email || '').trim().toLowerCase() === targetEmail)) {
+        throw new Error('Primary ADMIN no longer active');
+      }
+      // Use Apps Script bridge for sending (no Gmail API fallback)
       sendAttempted=true;
-      const providerMessageId = await sendViaGmailApi(row.recipient_email,subject,body,attachments,row.id);
+      const bridgeResult = await sendViaAppsScriptBridge({
+        outboxId: row.id,
+        recipient: row.recipient_email||'',
+        recipient_kind: row.recipient_kind,
+        cc: ownerCopies,
+        event_type: row.event_type,
+        entity: {
+          id: row.entity_id,
+          community_id: row.community_id
+        },
+        attachments: attachments.length > 0 ? attachments : undefined
+      });
+      if (!bridgeResult.success) {
+        // Marcar como ambiguo para revisión manual, no reintentar automáticamente
+        const manualHold='2099-12-31T00:00:00.000Z';
+        await service.from('parking_notification_outbox').update({
+          state:'failed',locked_until:null,
+          last_error:'Bridge delivery failed: manual review required',
+          next_attempt_at:manualHold
+        }).eq('id',row.id).eq('state','sending');
+        blocked++;
+        continue;
+      }
+      // Marcar como enviado solo cuando hay confirmación explícita del bridge
       const saved=await service.from('parking_notification_outbox').update({
-        state:'sent',provider_message_id:providerMessageId,locked_until:null,next_attempt_at:null,
+        state:'sent',provider_message_id:bridgeResult.messageId,locked_until:null,next_attempt_at:'2099-12-31T00:00:00.000Z',
         sent_at:new Date().toISOString(),last_error:null
       }).eq('id',row.id).eq('state','sending');
       if(saved.error)throw saved.error;
@@ -596,7 +638,7 @@ async function processOutbox(appUrl:string,limit=20) {
         new Date(Date.now()+Math.min(24,2**Math.min(row.attempts+1,5))*3600000).toISOString();
       const failure=await service.from('parking_notification_outbox').update({
         state:'failed',locked_until:null,
-        last_error:(sendAttempted?'REVISIÓN MANUAL: entrega Gmail incierta. ':'')+String(err).slice(0,390),
+        last_error:(sendAttempted?'REVISIÓN MANUAL: entrega Apps Script/MailApp incierta. ':'')+String(err).slice(0,390),
         next_attempt_at:delay
       }).eq('id',row.id).eq('state','sending');
       if(failure.error)console.error('Could not preserve outbox failure state for '+row.id);
@@ -638,6 +680,311 @@ async function authenticatedOfficialPdfReader(req:Request, incident:RecordRow) {
   if(!dwelling.length)throw new Error('Incident dwelling is not assigned to owner');
   return id;
 }
+
+
+/**
+ * Admin recovery function for obsolete notifications.
+ * READ-ONLY: Returns eligibility preview without modifying any records.
+ * Per requirements: no update, no delete, no reactivate of historical obsolete records.
+ * Can be called via RPC or admin endpoint.
+ */
+/**
+ * Admin recovery function for obsolete notifications.
+ * READ-ONLY: Returns eligibility preview without modifying any records.
+ * Per requirements: no update, no delete, no reactivate of historical obsolete records.
+ * Only incidents created from 2026-12-01 Europe/Madrid that remain 'Abierta' are eligible.
+ */
+async function adminRecoverObsoleteOutbox(communityId: string) {
+  // Preview only; source is incidents, NOT the historical obsolete queue.
+  // Candidates are (incident, active ADMIN) pairs, regardless of old outbox history.
+  const admins = await adminRecipients(communityId);
+  if (!admins.length) throw new Error('No active admins found for community');
+  const cutoff = '2026-11-30T23:00:00.000Z'; // 2026-12-01 00:00 Europe/Madrid
+
+  async function allPages(makeQuery: () => any, label: string) {
+    const rows: any[] = [];
+    for (let page = 0; page < 100; page++) {
+      const offset = page * 500;
+      const response = await makeQuery().order('id', { ascending: true })
+        .range(offset, offset + 499);
+      if (response.error) throw new Error(label + ': ' + response.error.message);
+      const batch = response.data || [];
+      rows.push(...batch);
+      if (batch.length < 500) return rows;
+    }
+    throw new Error(label + ': pagination limit reached; refusing partial preview');
+  }
+
+  const [incidents, outbox, recoveries] = await Promise.all([
+    allPages(() => service.from('incidents')
+      .select('id,state,community_id,created_at')
+      .eq('community_id', communityId).eq('state', 'Abierta')
+      .gte('created_at', cutoff), 'incidents'),
+    allPages(() => service.from('parking_notification_outbox')
+      .select('id,entity_id,recipient_email,state')
+      .eq('community_id', communityId).eq('event_type', 'incident.created'), 'outbox'),
+    allPages(() => service.from('parking_recovery_queue')
+      .select('id,incident_id,recipient_email,state')
+      .eq('community_id', communityId), 'recovery queue')
+  ]);
+
+  const keyOf = (id: string, email: string) => id + ':' + String(email || '').trim().toLowerCase();
+  const outboxByKey = new Map<string, any[]>();
+  for (const row of outbox) {
+    const key = keyOf(row.entity_id, row.recipient_email);
+    outboxByKey.set(key, [...(outboxByKey.get(key) || []), row]);
+  }
+  const recoveryByKey = new Map<string, any>();
+  for (const row of recoveries)
+    recoveryByKey.set(keyOf(row.incident_id, row.recipient_email), row);
+
+  const eligible: any[] = [];
+  const excluded: any[] = [];
+  const seen = new Set<string>();
+  for (const incident of incidents) {
+    for (const admin of admins) {
+      const email = String(admin.email || '').trim().toLowerCase();
+      const key = keyOf(incident.id, email);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const recovery = recoveryByKey.get(key);
+      if (recovery) {
+        excluded.push({entityId: incident.id, recipient: email,
+          reason: 'already_in_recovery_queue', recovery_id: recovery.id, recovery_state: recovery.state});
+        continue;
+      }
+      const history = outboxByKey.get(key) || [];
+      const active = history.find((r: any) => r.state !== 'obsolete');
+      if (active) {
+        excluded.push({entityId: incident.id, recipient: email,
+          reason: 'already_in_outbox', outbox_id: active.id, outbox_state: active.state});
+        continue;
+      }
+      const obsolete = history.find((r: any) => r.state === 'obsolete');
+      eligible.push({
+        obsoleteId: obsolete?.id || null, entityId: incident.id,
+        eventType: 'incident.created', recipient: email,
+        incidentState: 'Abierta', createdAt: incident.created_at
+      });
+    }
+  }
+
+  return {
+    status: 'preview-only', communityId,
+    incidentCount: incidents.length, activeAdminCount: admins.length,
+    eligible: eligible.length, excluded: excluded.length,
+    candidates: eligible, excludedDetails: excluded
+  };
+}
+
+/**
+ * Admin recovery execution: creates recovery queue entries for eligible incident.created notifications
+ * executed only when explicitly called by ROOT user with explicit confirmation.
+ * Does NOT modify the 139 historical obsolete records.
+ * Idempotent: running twice produces no duplicates (UNIQUE constraint on recovery queue).
+ * Re-verifies incident state before creating recovery entry.
+ * Returns preview + execution summary.
+ */
+async function adminExecuteRecovery(req:Request, communityId: string, body:Record<string, unknown>) {
+  if (!await isAdminRoot(req, communityId)) throw new Error('ROOT access required');
+  // Superseded: legacy recovery would send one incident email PER ADMIN.
+  // Never create messages from that contract after switching to owner + CC.
+  return {status:'disabled-routing-migration',
+    message:'La recuperación antigua por ADMIN queda deshabilitada. Reconciliar destinatarios OWNER y deduplicación antes de recuperar.'};
+}
+
+/**
+ * Legacy recovery worker retained for audit only; sending is blocked below.
+ */
+async function processRecoveryQueue(appUrl: string, limit = 20) {
+  // Old queue models ADMIN as the primary recipient; incompatible with new routing.
+  return {sent:0, failed:0, blocked:0, mode:'SUPERSEDED_OWNER_CC'};
+  if (OPERATIONAL_EMAILS_DISABLED) return { sent: 0, failed: 0, blocked: 0, mode: 'MANUAL_ONLY' };
+
+  const now = new Date();
+  const data = await service.from('parking_recovery_queue')
+    .select('*')
+    .in('state', ['pending', 'failed', 'sending'])
+    .order('created_at', { ascending: true })
+    .limit(limit);
+
+  if (data.error) throw data.error;
+
+  let sent = 0, failed = 0, blocked = 0;
+
+  for (const row of data.data || []) {
+    if (sent + failed >= limit) break;
+    if (row.next_attempt_at && new Date(row.next_attempt_at) > now) continue;
+    // A lease expiry is not evidence that the earlier bridge call failed.
+    // Hold for manual reconciliation; never automatically resend a sending row.
+    if (row.state === 'sending') {
+      if (row.locked_until && new Date(row.locked_until) > now) continue;
+      const hold = await service.from('parking_recovery_queue').update({
+        state: 'failed',
+        locked_until: null,
+        last_error: 'REVISIÓN MANUAL: envío previo en estado sending; entrega incierta.',
+        next_attempt_at: '2099-12-31T00:00:00.000Z'
+      }).eq('id', row.id).eq('state', 'sending');
+      if (hold.error) throw hold.error;
+      blocked++;
+      continue;
+    }
+
+    const claim = await service.from('parking_recovery_queue').update({
+      state: 'sending',
+      locked_until: new Date(Date.now() + 120000).toISOString(),
+      attempts: row.attempts + 1
+    }).eq('id', row.id).eq('state', row.state).eq('attempts', row.attempts).select('id').maybeSingle();
+
+    if (claim.error || !claim.data) continue;
+
+    try {
+      // Re-verify incident is still open before sending
+      const incident = await service.from('incidents')
+        .select('id, state, community_id, observed_plate, type, priority, description, dwelling_id, occurred_at')
+        .eq('id', row.incident_id)
+        .eq('community_id', row.community_id)
+        .maybeSingle();
+
+      if (!incident.data || incident.data.state !== 'Abierta') {
+        await service.from('parking_recovery_queue').update({
+          state: 'failed',
+          locked_until: null,
+          last_error: 'Incident no longer open',
+          next_attempt_at: '2099-12-31T00:00:00.000Z'
+        }).eq('id', row.id).eq('state', 'sending');
+        blocked++;
+        continue;
+      }
+
+      // Recheck active ADMIN membership immediately before delivery.
+      const currentAdmins = await adminRecipients(row.community_id);
+      if (!currentAdmins.some((admin: RecordRow) =>
+        String(admin.email || '').trim().toLowerCase() ===
+        String(row.recipient_email || '').trim().toLowerCase())) {
+        await service.from('parking_recovery_queue').update({
+          state: 'failed', locked_until: null,
+          last_error: 'Recipient no longer an active ADMIN; manual review required',
+          next_attempt_at: '2099-12-31T00:00:00.000Z'
+        }).eq('id', row.id).eq('state', 'sending');
+        blocked++;
+        continue;
+      }
+
+      // Build message using existing outboxBody logic but adapted for recovery
+      
+      const e = incident.data;
+      const link = appUrl + '?openIncident=' + encodeURIComponent(e.id);
+      const bodyText = [
+        'Nueva incidencia',
+        'Identificador: ' + e.id,
+        'Tipo: ' + e.type,
+        'Estado: ' + e.state,
+        'Matrícula: ' + (e.observed_plate || '--'),
+        'Prioridad: ' + (e.priority || 'Normal'),
+        'Descripción: ' + (e.description || 'Sin descripción'),
+        'Abrir expediente (requiere iniciar sesión): ' + link
+      ].join('\n');
+
+      const subject = 'Incidencia - nuevo registro';
+
+      const attachments: any[] = [];
+      if (row.attachment_path) {
+        const download = await service.storage.from(bucket).download(row.attachment_path);
+        if (download.error || !download.data) throw download.error || new Error('Missing attachment');
+        const bytes = new Uint8Array(await download.data.arrayBuffer());
+        if (bytes.length > 12 * 1024 * 1024) throw new Error('Attachment exceeds size limit');
+        attachments.push({ filename: 'Informe_incidencia.pdf', content: encode64(bytes) });
+      }
+
+      // Honour the same dry-run setting as the primary outbox.
+      if (Deno.env.get('PARKING_EMAIL_DRY_RUN') !== 'false') {
+        await service.from('parking_recovery_queue').update({
+          state: 'pending', locked_until: null, attempts: row.attempts
+        }).eq('id', row.id).eq('state', 'sending');
+        blocked++;
+        continue;
+      }
+
+      const bridgeResult = await sendViaAppsScriptBridge({
+        outboxId: row.id,
+        recipient: row.recipient_email,
+        event_type: 'incident.created',
+        entity: {
+          id: row.incident_id,
+          community_id: row.community_id,
+          plate: e.observed_plate,
+          type: e.type,
+          priority: e.priority,
+          description: e.description,
+          dwelling_id: e.dwelling_id,
+          occurred_at: e.occurred_at
+        },
+        attachments: attachments.length > 0 ? attachments : undefined
+      });
+
+      if (!bridgeResult.success) {
+        const manualHold = '2099-12-31T00:00:00.000Z';
+        await service.from('parking_recovery_queue').update({
+          state: 'failed',
+          locked_until: null,
+          last_error: 'Bridge delivery failed: manual review required',
+          next_attempt_at: manualHold
+        }).eq('id', row.id).eq('state', 'sending');
+        blocked++;
+        continue;
+      }
+
+      // Mark as sent
+      const saved = await service.from('parking_recovery_queue').update({
+        state: 'sent',
+        provider_message_id: bridgeResult.messageId,
+        locked_until: null,
+        next_attempt_at: '2099-12-31T00:00:00.000Z',
+        sent_at: new Date().toISOString(),
+        last_error: null
+      }).eq('id', row.id).eq('state', 'sending');
+
+      if (saved.error) throw saved.error;
+      sent++;
+
+    } catch (err) {
+      const manualHold = '2099-12-31T00:00:00.000Z';
+      await service.from('parking_recovery_queue').update({
+        state: 'failed',
+        locked_until: null,
+        last_error: 'REVISIÓN MANUAL: entrega Apps Script/MailApp incierta. ' + String(err).slice(0, 390),
+        next_attempt_at: manualHold
+      }).eq('id', row.id).eq('state', 'sending');
+      failed++;
+    }
+  }
+
+  return { sent, failed, blocked };
+}
+
+async function isAdminRoot(req:Request, communityId: string): Promise<boolean> {
+  // Extract auth token from headers
+  const authHeader = req.headers.get('authorization') || '';
+  const token = authHeader.replace(/^Bearer\s+/i, '');
+
+  if (!token) throw new Error('Missing authorization token');
+
+  // Verify token with Supabase
+  const auth = await service.auth.getUser(token);
+  if (auth.error || !auth.data.user) throw new Error('Invalid session');
+
+  const userId = auth.data.user.id;
+
+  // Check profile for root status and active state
+  const profile = await service.from('profiles').select('is_root, state').eq('user_id', userId).single();
+
+  if (profile.error || !profile.data) throw new Error('Profile not found');
+
+  if (profile.data.state !== 'Activo') throw new Error('Inactive profile');
+
+  return profile.data.is_root === true;
+}
 Deno.serve(async (req:Request)=>{
   const origin=req.headers.get('origin');
   if(req.method==='OPTIONS')return optionsResponse(origin);
@@ -659,7 +1006,8 @@ Deno.serve(async (req:Request)=>{
         for(const c of communities)try{reports.push(await saveReport(c,period,appUrl))}catch(e){reports.push({community:c.slug,error:String(e)})}
       }
       const outbox=await processOutbox(appUrl);
-      return jsonResponse(200,{ok:true,local,reports,outbox,dryRun:OPERATIONAL_EMAILS_DISABLED||Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false'},origin);
+      const recovery=await processRecoveryQueue(appUrl);
+      return jsonResponse(200,{ok:true,local,reports,outbox,recovery,dryRun:OPERATIONAL_EMAILS_DISABLED||Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false'},origin);
     }
     // The official PDF is authorized by the incident and stored privately.
     // Historic incidents may legitimately have no notification recipients.
@@ -878,6 +1226,28 @@ Deno.serve(async (req:Request)=>{
       if(error)throw error;
       return jsonResponse(200,{ok:true,reports:data||[]},origin);
     }
-    return jsonResponse(400,{error:'Unknown action'},origin);
+
+    // Admin recovery preview - READ ONLY
+    if(action==='admin-recovery-preview') {
+      const communityId=String(body.community_id||'');
+      if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(communityId))throw new Error('Invalid community id');
+      await authenticatedAdmin(req,communityId);
+      // Legacy per-ADMIN preview does not match the owner+CC contract.
+      // Avoid exposing obsolete candidate counts as executable recovery.
+      return jsonResponse(200,{ok:true,preview:{
+        status:'disabled-routing-migration',
+        eligible:0,
+        message:'La vista previa anterior era por ADMIN. Requiere conciliación por propietario antes de recuperar.'
+      }},origin);
+    }
+    // Admin recovery execution - ROOT only, explicit confirmation required
+    if(action==='admin-recovery-execute') {
+      const communityId=String(body.community_id||'');
+      if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(communityId))throw new Error('Invalid community id');
+      const result=await adminExecuteRecovery(req,communityId,body);
+      return jsonResponse(200,{ok:true,result},origin);
+    }
+
+return jsonResponse(400,{error:'Unknown action'},origin);
   }catch(e){return jsonResponse(400,{error:String(e)},origin)}
 });

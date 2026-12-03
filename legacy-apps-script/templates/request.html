@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Solicitud creada · Urbanización Flores de Riviera</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      background-color: #f3f6f5;
+      color: #333;
+    }
+    .wrapper {
+      width: 100%;
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+    .header {
+      background-color: #075b46;
+      color: white;
+      padding: 16px 24px;
+      text-align: center;
+      margin-bottom: 24px;
+      border-radius: 8px 8px 0 0;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 600;
+    }
+    .card {
+      background: white;
+      border-radius: 0 0 8px 8px;
+      padding: 24px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+    .card h2 {
+      margin: 0 0 16px 0;
+      font-size: 18px;
+      font-weight: 600;
+      color: #075b46;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .row-label {
+      font-weight: 500;
+      color: #666;
+      font-size: 14px;
+    }
+    .row-value {
+      color: #333;
+      font-size: 14px;
+    }
+    .row-full {
+      flex-basis: 100%;
+    }
+    .row-full .row-label {
+      display: block;
+      margin-bottom: 4px;
+    }
+    .footer {
+      margin-top: 24px;
+      padding: 16px;
+      background: white;
+      border-radius: 8px;
+      text-align: center;
+      font-size: 12px;
+      color: #666;
+    }
+    .footer a {
+      color: #075b46;
+      text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <div class="header">
+      <h1>Solicitud creada</h1>
+    </div>
+    <div class="card">
+      <h2>Solicitud #{{REQUEST_ID}}</h2>
+      <div class="row">
+        <div style="flex: 1; min-width: 120px;">
+          <div class="row-label">Tipo</div>
+          <div class="row-value">{{REQUEST_TYPE}}</div>
+        </div>
+        <div style="flex: 1; min-width: 120px;">
+          <div class="row-label">Motivo</div>
+          <div class="row-value">{{REQUEST_MOTIVE}}</div>
+        </div>
+        <div style="flex: 1; min-width: 120px;">
+          <div class="row-label">Fecha</div>
+          <div class="row-value">{{REQUEST_DATE}}</div>
+        </div>
+      </div>
+      <div class="row">
+        <div style="flex: 1; min-width: 120px;">
+          <div class="row-label">Matrícula</div>
+          <div class="row-value">{{VEHICLE_PLATE}}</div>
+        </div>
+        <div style="flex: 1; min-width: 120px;">
+          <div class="row-label">Vivienda</div>
+          <div class="row-value">{{HOUSING}}</div>
+        </div>
+      </div>
+    </div>
+    <div class="footer">
+      <p>Esta notificación corresponde a una solicitud de parking en <strong>Urbanización Flores de Riviera</strong>.</p>
+      <p>Si tienes dudas, visita <a href="{{APP_URL}}">la aplicación</a> o contacta con el administrador.</p>
+    </div>
+  </div>
+</body>
+</html>
