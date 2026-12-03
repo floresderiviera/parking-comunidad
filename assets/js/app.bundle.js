@@ -4878,8 +4878,15 @@ function incidentPdfFilename(row){
     .replace(/[\u0300-\u036f]/g,'').toUpperCase()
     .replace(/[^A-Z0-9_-]/g,'').slice(0,100);
   const id=token(row?.ID_Incidencia)||'SIN_ID';
-  const vivienda=token(row?.Vivienda||[row?.Bloque,row?.Planta,row?.Apartamento].filter(Boolean).join('_')||
-    row?.ID_Vivienda)||'SIN_VIVIENDA';
+  // Nombre legible: Bloque N, planta N y puerta A/B (ej. Bloque_3_2A).
+  // La vivienda histórica se identifica por sus campos, no por una asociación posterior.
+  const block=token(row?.Bloque).replace(/^BLOQUE_?/,'');
+  const floor=token(row?.Planta);
+  const door=token(row?.Apartamento);
+  const vivienda=block&&floor&&door
+    ? 'Bloque_'+block+'_'+floor+door
+    : token(row?.Vivienda||[row?.Bloque,row?.Planta,row?.Apartamento].filter(Boolean).join('_')||
+      row?.ID_Vivienda)||'SIN_VIVIENDA';
   const plate=token(row?.MatriculaObservada||row?.MatriculaInfraccion||
     row?.MatriculaHabitualOrigen||row?.MatriculaHabitualVehiculo)||'SIN_MATRICULA';
   return `Informe_${vivienda}_${plate}_${id}.pdf`;
