@@ -379,6 +379,67 @@ test('MailApp receives required Excel attachments for weekly reports', () => {
   ), /requiere un adjunto XLSX/);
 });
 
+test('OWNER messages copy active admins from the server through the bridge', async () => {
+  const outboxId = '00000000-0000-4000-8000-000000000022';
+  const supabase = createSupabaseStub({
+    parking_notification_outbox: [{
+      id: outboxId, community_id: 'community', entity_id: 'incident', recipient_email: 'owner@example.com',
+      recipient_kind: 'OWNER', recipient_user_id: 'owner', event_type: 'incident.created',
+      state: 'pending', attempts: 0, next_attempt_at: null, attachment_path: null,
+      created_at: '2026-12-02T00:00:00Z', test_body: { subject: 'Incident', htmlBody: 'Body', textBody: 'Body' },
+    }],
+    profiles: [
+      { user_id: 'owner', state: 'Activo', email: 'owner@example.com' },
+      { user_id: 'admin1', state: 'Activo', email: 'admin.one@example.com' },
+      { user_id: 'admin2', state: 'Activo', email: 'admin.two@example.com' },
+    ],
+    community_members: [
+      { community_id: 'community', user_id: 'owner', state: 'Activo', roles: ['PROPIETARIO'] },
+      { community_id: 'community', user_id: 'admin1', state: 'Activo', roles: ['ADMIN'] },
+      { community_id: 'community', user_id: 'admin2', state: 'Activo', roles: ['ADMIN'] },
+    ],
+  });
+  const captured = [];
+  const workers = loadEdgeWorkers(supabase.service, async (_url, options) => {
+    captured.push(JSON.parse(options.body));
+    return { ok: true, json: async () => ({ ok: true, data: { success: true } }) };
+  });
+  const outcome = await workers.processOutbox('https://app.example');
+  assert.equal(outcome.sent, 1);
+  assert.equal(captured.length, 1);
+  const payload = JSON.parse(captured[0].payloadJson);
+  assert.equal(payload.message.recipient_kind, 'OWNER');
+  assert.deepEqual(Array.from(payload.message.cc).sort(), ['admin.one@example.com', 'admin.two@example.com']);
+});
+
+test('MailApp OWNER delivery requires approved CC recipients', () => {
+  const sent = [];
+  const context = loadAppsScriptFile(notifications, {
+    HtmlService: { createTemplateFromFile: () => ({ getRawContent: () => '<p>{{INCIDENT_ID}}</p>' }) },
+    parkingBridgeExecutionIdentity_: () => ({ email: 'parkinggestioncomunidad@gmail.com' }),
+    parkingBridgeProps_: () => ({ getProperty: (key) => key.includes('ENABLED') ? 'true'
+      : key === 'PARKING_MAILAPP_ALLOWED_EMAILS'
+        ? 'owner@example.com,admin.one@example.com,admin.two@example.com' : null }),
+    parkingMailAppReserve_: () => true,
+    parkingMailAppMark_: () => true,
+    MailApp: { getRemainingDailyQuota: () => 10, sendEmail: (message) => sent.push(message) },
+    Utilities: { base64Decode: () => [], newBlob: () => ({ getBytes: () => [] }) },
+  });
+  const baseMessage = { event_type: 'incident.created', recipient_kind: 'OWNER', entity: { id: 'incident' } };
+  assert.throws(() => context.processOutboxMessage(
+    '00000000-0000-4000-8000-000000000023', 'owner@example.com', baseMessage
+  ), /requiere administradores activos en CC/);
+  assert.equal(sent.length, 0);
+  const result = context.processOutboxMessage(
+    '00000000-0000-4000-8000-000000000023', 'owner@example.com',
+    { ...baseMessage, cc: ['admin.one@example.com', 'admin.two@example.com'] }
+  );
+  assert.equal(result.success, true);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, 'owner@example.com');
+  assert.equal(sent[0].cc, 'admin.one@example.com,admin.two@example.com');
+});
+
 test('Recovery worker completes sending transition without violating NOT NULL', async () => {
   const rowId = '00000000-0000-4000-8000-000000000010';
   const supabase = createSupabaseStub({

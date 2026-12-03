@@ -15,6 +15,8 @@ const OPERATIONAL_EMAILS_DISABLED = true;
 interface AppsScriptMessage {
   outboxId: string;
   recipient: string;
+  recipient_kind?: string;
+  cc?: string[];
   event_type: string;
   entity: Record<string, any>;
   attachments?: Array<{filename: string; content: string}>;
@@ -38,6 +40,8 @@ async function sendViaAppsScriptBridge(message: AppsScriptMessage): Promise<{ su
   // The Apps Script will render the appropriate HTML template based on event_type
   const messagePayload = {
     event_type: message.event_type,
+    recipient_kind: message.recipient_kind || '',
+    cc: message.cc || [],
     entity: message.entity,
     attachments: message.attachments || []
   };
@@ -565,11 +569,21 @@ async function processOutbox(appUrl:string,limit=20) {
         blocked++;
         continue;
       }
+      // Resolve active admins server-side. Owner notifications require admin copies.
+      const ownerCopies = row.recipient_kind === 'OWNER'
+        ? (await adminRecipients(row.community_id)).map((admin: RecordRow) => String(admin.email || '').trim().toLowerCase())
+            .filter((email: string) => email !== String(row.recipient_email || '').trim().toLowerCase())
+        : [];
+      if (row.recipient_kind === 'OWNER' && !ownerCopies.length) {
+        throw new Error('OWNER notification requires at least one active ADMIN in CC');
+      }
       // Use Apps Script bridge for sending (no Gmail API fallback)
       sendAttempted=true;
       const bridgeResult = await sendViaAppsScriptBridge({
         outboxId: row.id,
         recipient: row.recipient_email||'',
+        recipient_kind: row.recipient_kind,
+        cc: ownerCopies,
         event_type: row.event_type,
         entity: {
           id: row.entity_id,
