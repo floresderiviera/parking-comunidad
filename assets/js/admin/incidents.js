@@ -818,7 +818,9 @@ async function incidents(openId=''){
     const bulkEnabled=hasUiRole('ADMIN');
     const bulkButton=$('#incident-bulk-download');
     const collageButton=$('#incident-unregistered-collage');
-    const collageCandidates=filteredRows=>filteredRows.filter(row=>row.Tipo==='Matrícula no registrada'&&unregisteredCollageItems([row]).length>0);
+    // Collage always includes every OPEN unregistered vehicle incident in this authorized community.
+    // Existing table filters and bulk ZIP selection do not affect its contents.
+    const collageCandidates=()=>rows.filter(row=>row.Tipo==='Matrícula no registrada'&&row.Estado==='Abierta'&&unregisteredCollageItems([row]).length>0);
     const bulkSelectedRows=()=>rows.filter(r=>bulkSelection.has(String(r.ID_Incidencia)));
     function updateBulkControls(filteredRows){
       if(!bulkEnabled||!bulkButton)return;
@@ -827,11 +829,9 @@ async function incidents(openId=''){
       bulkButton.textContent=`Descargar ZIP (${count})`;
       bulkButton.disabled=!count;
       if(collageButton){
-        const eligible=collageCandidates(filteredRows);
-        const selected=eligible.filter(row=>bulkSelection.has(String(row.ID_Incidencia)));
+        const eligible=collageCandidates();
         collageButton.disabled=!eligible.length;
-        collageButton.textContent=selected.length
-          ? 'Descargar collage ('+selected.length+')' : 'Descargar collage ('+eligible.length+')';
+        collageButton.textContent='Descargar collage ('+eligible.length+')';
       }
       const selectedVisible=$('#incident-select-visible');
       if(selectedVisible){
@@ -848,14 +848,12 @@ async function incidents(openId=''){
     };
     const clearBulk=$('#incident-bulk-clear');
     if(clearBulk)clearBulk.onclick=()=>{bulkSelection.clear();render()};
-    // Preview only the eligible incidents in the current filtered view; never use all loaded rows.
+    // Preview all open unregistered vehicle incidents, regardless of UI filters or ZIP selection.
     if(collageButton)collageButton.onclick=async()=>{
       if(!bulkEnabled)return;
-      const eligible=collageCandidates(filtered());
-      const selected=eligible.filter(row=>bulkSelection.has(String(row.ID_Incidencia)));
-      const source=selected.length?selected:eligible;
+      const source=collageCandidates();
       const items=unregisteredCollageItems(source);
-      if(!items.length){toast('No hay fotografías de vehículos no registrados en la selección.',true);return}
+      if(!items.length){toast('No hay fotografías de incidencias abiertas de vehículos no registrados.',true);return}
       const existing=document.getElementById('incident-collage-preview');
       if(existing)existing.remove();
       const overlay=document.createElement('div');
@@ -867,7 +865,7 @@ async function incidents(openId=''){
       overlay.innerHTML=`<section class="card" style="width:min(780px,100%);max-height:90vh;overflow:auto;padding:1rem" role="document">
         <h2>Previsualizar collage</h2>
         <p>${source.length} incidencias · ${new Set(items.map(item=>item.plate)).size} matrículas · ${items.length} fotografías</p>
-        <p class="muted">${selected.length?'Se utilizarán las incidencias seleccionadas que cumplen los filtros.':'Sin selección: se utilizarán todas las incidencias con fotos que cumplen los filtros actuales.'}</p>
+        <p class="muted">Incluye todas las incidencias abiertas de tipo «Matrícula no registrada» con fotografías, independientemente de los filtros de la tabla.</p>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.75rem;max-height:48vh;overflow:auto">
           ${items.map(item=>`<figure style="margin:0"><img src="${esc(item.url)}" alt="Evidencia ${esc(item.plate)}" loading="lazy" style="width:100%;height:130px;object-fit:contain"><figcaption>${esc(item.plate)} · ${esc(String(item.date).slice(0,10))} · INC ${esc(String(item.incidentId).slice(0,8))}</figcaption></figure>`).join('')}
         </div>
