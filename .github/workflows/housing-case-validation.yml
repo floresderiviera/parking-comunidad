@@ -93,6 +93,14 @@ jobs:
             --data @status.json || true
           exit "$result"
 
+      - name: Preserve Deno compiler diagnostic for PR debugging
+        if: always() && steps.deno_check.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.deno_check.outputs.artifact_label }}
+          path: deno-check.log
+          retention-days: 1
+
   database:
     runs-on: ubuntu-latest
     timeout-minutes: 18
@@ -121,10 +129,3 @@ jobs:
             "https://api.github.com/repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
             --data @db-status.json || true
           exit "$result"
-      - name: Preserve Deno compiler diagnostic for PR debugging
-        if: always() && steps.deno_check.outcome == 'failure'
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ steps.deno_check.outputs.artifact_label }}
-          path: deno-check.log
-          retention-days: 1
