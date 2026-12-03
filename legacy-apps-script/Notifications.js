@@ -294,28 +294,34 @@ function processOutboxMessage(outboxId, recipient, message) {
     throw new Error('Cuota MailApp agotada');
   }
 
-  // Renderizar la plantilla según event_type
+  // No files for creation or request resolution. Exactly one PDF for
+  // incident closure and one XLSX for the weekly report.
+  const attachedFiles = validateAndBuildAttachments_(message.attachments);
   const eventType = message.event_type;
+  if (eventType === 'incident.closed' &&
+      (attachedFiles.length !== 1 || !/\.pdf$/i.test(attachedFiles[0].getName()))) {
+    throw new Error('incident.closed requiere exactamente un PDF');
+  }
+  if (eventType === 'weekly.report' &&
+      (attachedFiles.length !== 1 || !/\.xlsx$/i.test(attachedFiles[0].getName()))) {
+    throw new Error('weekly.report requiere exactamente un XLSX');
+  }
+  if (['incident.created','request.created','request.resolved'].indexOf(eventType) !== -1 &&
+      attachedFiles.length) {
+    throw new Error('El evento no admite adjuntos');
+  }
+
+  // Renderizar la plantilla según event_type
   const entity = message.entity || {};
   let rendered;
 
   if (eventType === 'incident.created') {
     rendered = sendIncidentCreatedNotification(outboxId, entity);
   } else if (eventType === 'incident.closed') {
-    if (!validateAndBuildAttachments_(message.attachments).some(function (blob) {
-      return blob.getName().toLowerCase().endsWith('.pdf');
-    })) {
-      throw new Error('incident.closed requiere un adjunto PDF');
-    }
     rendered = sendIncidentClosedNotification(outboxId, entity);
   } else if (eventType === 'request.created' || eventType === 'request.resolved') {
     rendered = sendRequestNotification(outboxId, { ...entity, resolved: eventType === 'request.resolved' });
   } else if (eventType === 'weekly.report') {
-    if (!validateAndBuildAttachments_(message.attachments).some(function (blob) {
-      return blob.getName().toLowerCase().endsWith('.xlsx');
-    })) {
-      throw new Error('weekly.report requiere un adjunto XLSX');
-    }
     rendered = sendWeeklyReportNotification(outboxId, entity);
   } else {
     throw new Error('Tipo de evento no soportado: ' + eventType);
@@ -332,7 +338,7 @@ function processOutboxMessage(outboxId, recipient, message) {
       subject: rendered.subject,
       htmlBody: rendered.htmlBody,
       body: rendered.textBody,
-      attachments: validateAndBuildAttachments_(message.attachments),
+      attachments: attachedFiles,
       name: 'Parking Comunidad · No responder',
       from: PARKING_EMAIL_SENDER
     });

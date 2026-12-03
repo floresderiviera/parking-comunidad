@@ -1,9 +1,9 @@
 -- Owner-message and all-ADMIN routing. Apply AFTER 20261203000000_parking_recovery_queue.sql.
 -- PRE and PRO share one database. Does NOT rewrite historical outbox or obsolete records.
 -- Routing:
--- incident.created/incident.closed -> one responsible owner, admin mailbox in CC at delivery
+-- incident.created/incident.closed -> one responsible owner, all active admins in CC at delivery
 -- request.created/weekly.report -> all active ADMINs, individually addressed
--- request.resolved -> one responsible owner, admin mailbox in CC at delivery
+-- request.resolved -> one responsible owner, all active admins in CC at delivery
 -- Owner-less events fail closed: do not disclose the incident to unrelated users.
 
 create or replace function private.parking_queue_notification(
@@ -13,7 +13,6 @@ create or replace function private.parking_queue_notification(
 language plpgsql security definer set search_path = ''
 as $$
 declare
-  primary_admin uuid;
   owner_id uuid;
 begin
   if target_event in ('incident.created','incident.closed','request.resolved') then

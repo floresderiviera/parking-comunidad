@@ -562,6 +562,13 @@ async function processOutbox(appUrl:string,limit=20) {
         if(bytes.length>12*1024*1024)throw new Error('Attachment exceeds size limit');
         attachments.push({filename:row.event_type==='weekly.report'?'Informe_semanal.xlsx':'Informe_incidencia.pdf',content:encode64(bytes)});
       }
+      // Attachments are mandatory only for closed incidents and weekly XLSX.
+      // Never send an event with an unexpected or missing attachment.
+      const needsAttachment = row.event_type==='incident.closed' || row.event_type==='weekly.report';
+      if (needsAttachment && attachments.length!==1)
+        throw new Error('Required PDF/XLSX attachment missing; manual review required');
+      if (!needsAttachment && attachments.length!==0)
+        throw new Error('Unexpected attachment on creation/resolution notification');
       if(Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false'){
         // Preview is explicit: never mark an unsent notification as sent.
         await service.from('parking_notification_outbox').update({

@@ -203,7 +203,9 @@ const checks = [
   ['LegacyBridge accepts event_type/entity contract', legacyBridge.includes('!message.event_type||!message.entity')],
   ['LegacyBridge rejects old subject/htmlBody contract', !legacyBridge.includes('!message.subject||!message.htmlBody')],
   ['LegacyBridge validates active execution identity', read('legacy-apps-script/LegacyBridge.gs').includes('Session.getActiveUser().getEmail()||Session.getEffectiveUser().getEmail()')],
-  ['Notifications.js includes attachments in sendEmail', notifications.includes('attachments: validateAndBuildAttachments_(message.attachments)')],
+  ['Notifications.js includes validated attachments in sendEmail', notifications.includes('attachments: attachedFiles')],
+  ['Only closed incidents and weekly reports require attachments', notifications.includes("eventType === 'incident.closed'") && notifications.includes("eventType === 'weekly.report'") && notifications.includes('El evento no admite adjuntos')],
+  ['Edge validates required vs unexpected attachments', edgeFunction.includes('Required PDF/XLSX attachment missing') && edgeFunction.includes('Unexpected attachment on creation/resolution')],
   
   // Template checks
   ['incident-created.html template exists', fs.existsSync(resolve(repo, 'legacy-apps-script/templates/incident-created.html'))],
@@ -313,7 +315,8 @@ test('MailApp receives required PDF attachments for closed incidents', () => {
     HtmlService: { createTemplateFromFile: () => ({ getRawContent: () => '<p>{{INCIDENT_ID}}</p>' }) },
     isRecipientAllowed: () => true,
     parkingBridgeExecutionIdentity_: () => ({ email: 'parkinggestioncomunidad@gmail.com' }),
-    parkingBridgeProps_: () => ({ getProperty: (key) => key.includes('ENABLED') ? 'true' : null }),
+    parkingBridgeProps_: () => ({ getProperty: (key) => key.includes('ENABLED') ? 'true' :
+      key === 'PARKING_MAILAPP_ALLOWED_EMAILS' ? 'owner@example.com,admin.one@example.com' : null }),
     parkingMailAppReserve_: () => true,
     parkingMailAppMark_: () => true,
     MailApp: {
@@ -327,8 +330,8 @@ test('MailApp receives required PDF attachments for closed incidents', () => {
   });
   const result = context.processOutboxMessage(
     '00000000-0000-4000-8000-000000000001',
-    'parkinggestioncomunidad@gmail.com',
-    { event_type: 'incident.closed', entity: {}, attachments: [{ filename: 'incidencia.pdf', content: pdfBase64 }] },
+    'owner@example.com',
+    { event_type: 'incident.closed', recipient_kind: 'OWNER', cc: ['admin.one@example.com'], entity: {}, attachments: [{ filename: 'incidencia.pdf', content: pdfBase64 }] },
   );
   assert.equal(result.success, true);
   assert.equal(sent.length, 1);
@@ -336,9 +339,9 @@ test('MailApp receives required PDF attachments for closed incidents', () => {
   assert.equal(sent[0].attachments[0].getMimeType(), 'application/pdf');
   assert.throws(() => context.processOutboxMessage(
     '00000000-0000-4000-8000-000000000002',
-    'parkinggestioncomunidad@gmail.com',
-    { event_type: 'incident.closed', entity: {}, attachments: [] },
-  ), /requiere un adjunto PDF/);
+    'owner@example.com',
+    { event_type: 'incident.closed', recipient_kind: 'OWNER', cc: ['admin.one@example.com'], entity: {}, attachments: [] },
+  ), /requiere exactamente un PDF/);
 });
 
 test('MailApp receives required Excel attachments for weekly reports', () => {
@@ -365,7 +368,7 @@ test('MailApp receives required Excel attachments for weekly reports', () => {
     '00000000-0000-4000-8000-000000000003',
     'parkinggestioncomunidad@gmail.com',
     {
-      event_type: 'weekly.report',
+      event_type: 'weekly.report', recipient_kind: 'ADMIN',
       entity: { weekStart: '2026-11-30', weekEnd: '2026-12-06' },
       attachments: [{ filename: 'Informe_semanal.xlsx', content: xlsxBase64 }],
     },
@@ -375,8 +378,8 @@ test('MailApp receives required Excel attachments for weekly reports', () => {
   assert.throws(() => context.processOutboxMessage(
     '00000000-0000-4000-8000-000000000004',
     'parkinggestioncomunidad@gmail.com',
-    { event_type: 'weekly.report', entity: {}, attachments: [] },
-  ), /requiere un adjunto XLSX/);
+    { event_type: 'weekly.report', recipient_kind: 'ADMIN', entity: {}, attachments: [] },
+  ), /requiere exactamente un XLSX/);
 });
 
 test('OWNER messages copy active admins from the server through the bridge', async () => {
@@ -441,6 +444,39 @@ test('MailApp OWNER delivery requires approved CC recipients', () => {
   assert.equal(sent.length, 1);
   assert.equal(sent[0].to, 'owner@example.com');
   assert.equal(sent[0].cc, 'admin.one@example.com,admin.two@example.com');
+});
+
+test('MailApp rejects documents for creation and resolved requests', () => {
+  const calls = [];
+  const context = loadAppsScriptFile(notifications, {
+    HtmlService: { createTemplateFromFile: () => ({ getRawContent: () => '<p>OK</p>' }) },
+    parkingBridgeExecutionIdentity_: () => ({ email: 'parkinggestioncomunidad@gmail.com' }),
+    parkingBridgeProps_: () => ({ getProperty: (key) => key.includes('ENABLED') ? 'true'
+      : key === 'PARKING_MAILAPP_ALLOWED_EMAILS' ? 'owner@example.com,admin.one@example.com' : null }),
+    isRecipientAllowed: () => true,
+    parkingMailAppReserve_: () => true,
+    parkingMailAppMark_: () => true,
+    MailApp: { getRemainingDailyQuota: () => 10, sendEmail: (message) => calls.push(message) },
+    Utilities: {
+      base64Decode: (value) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0)),
+      newBlob: (bytes, mime, filename) => ({ getBytes: () => bytes, getMimeType: () => mime, getName: () => filename }),
+    },
+  });
+  const pdfBase64 = btoa('%PDF-1.4');
+  for (const eventType of ['incident.created','request.created','request.resolved']) {
+    const ownerEvent = eventType !== 'request.created';
+    const opts = { event_type: eventType, recipient_kind: ownerEvent ? 'OWNER' : 'ADMIN',
+      cc: ownerEvent ? ['admin.one@example.com'] : [], entity: { id: 'case' } };
+    const to = ownerEvent ? 'owner@example.com' : 'admin.one@example.com';
+    const sent = context.processOutboxMessage('00000000-0000-4000-8000-000000000080', to, opts);
+    assert.equal(sent.success, true);
+    assert.equal(calls.at(-1).attachments.length, 0);
+    assert.throws(() => context.processOutboxMessage(
+      '00000000-0000-4000-8000-000000000081', to,
+      { ...opts, attachments: [{ filename: 'case.pdf', content: pdfBase64 }] }
+    ), /no admite adjuntos/);
+  }
+  assert.equal(calls.length, 3);
 });
 
 test('Legacy recovery worker is disabled under owner-with-admin-CC routing', async () => {
