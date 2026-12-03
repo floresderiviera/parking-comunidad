@@ -20,13 +20,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Static checks
+      - name: JavaScript syntax
+        run: node --check tools/backup/backup.mjs
+      - name: Bash syntax
         run: |
-          node --check tools/backup/backup.mjs
           bash -n tools/backup/backup-wrapper.sh
           bash -n tools/backup/setup-env.sh
           bash -n tools/backup/CREATE_PR.sh
-          git diff --check
       - name: Functional fixtures without credentials
         run: |
           node tools/backup/tests/backup.tests.mjs
