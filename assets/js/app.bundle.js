@@ -285,6 +285,22 @@ Object.assign(PARKING_I18N.en,{
 
 
 const PARKING_UI_EN_EXACT={
+  'Vehículo temporal': 'Temporary vehicle',
+  'Usá otro vehículo temporalmente sin perder tu QR actual.': 'Use another vehicle temporarily without losing your current QR.',
+  'Asignar vehículo temporal': 'Assign temporary vehicle',
+  'Reemplazar vehículo': 'Replace vehicle',
+  'Sustituí tu vehículo actual por uno nuevo. El vehículo anterior quedará de baja.': 'Replace your current vehicle with a new one. The previous vehicle will be deactivated.',
+  'Requiere tu atención': 'Needs your attention',
+  'Solicitar reactivación': 'Request reactivation',
+  'Gestionar vehículo': 'Manage vehicle',
+  'Solicitar nuevo QR': 'Request a new QR',
+  'QR activo': 'QR active',
+  'QR revocado': 'QR revoked',
+  'Sin QR activo': 'No active QR',
+  'Ver QR': 'View QR',
+  'Seleccioná el vehículo activo sobre el que querés realizar la gestión.': 'Choose the active vehicle to manage.',
+  'Vehículo registrado sin slot': 'Registered vehicle without a parking slot',
+
   'Vivienda atribuida posteriormente por matrícula.': 'Dwelling linked later by registration plate.',
   'La incidencia cuenta en el índice de esta vivienda, pero no identifica al propietario responsable en la fecha del hecho.': 'This incident counts toward the dwelling score but does not identify the property owner responsible at the time.',
   'No se pudo cerrar sesión; reintentá.': 'Could not sign out; please try again.',
@@ -5379,7 +5395,7 @@ async function incidents(openId=''){
     // Auto-calculate previous week (Mon-Sun) in Madrid timezone
     const prevWeek = previousWeekMadrid();
     const activeWeek = currentWeekMadrid();
-    $('#main').innerHTML=`<div class="head incidents-head"><div><h1>Incidencias</h1><div class="muted">Bandeja de gestión con agrupación independiente por vivienda, propietario o matrícula.</div></div><div class="actions incident-export-actions">${exportButtonsHtml('incidents-export')}${hasUiRole('ADMIN')?'<button type="button" class="secondary" id="incident-bulk-select-filtered">Seleccionar todos los filtrados</button><button type="button" class="secondary" id="incident-bulk-clear">Limpiar selección</button><button type="button" class="secondary" id="incident-bulk-download" disabled>Descargar ZIP (0)</button><button type="button" class="secondary" id="incident-unregistered-collage">Collage no registrados</button>':''}</div></div>${hasUiRole('ADMIN')?`<section class="incident-weekly-workspace" aria-labelledby="incident-weekly-title"><div class="incident-weekly-heading"><div><div class="incident-weekly-eyebrow">REPORTES · ADMINISTRACIÓN</div><h2 id="incident-weekly-title">Informe semanal</h2><p>Generación y consulta de informes Excel.</p></div><div class="incident-weekly-status">Solo ADMIN / ROOT</div></div><div class="incident-weekly-body"><div class="incident-weekly-generate"><div class="incident-weekly-label">Semana anterior · hora Madrid</div><div class="incident-weekly-dates">${new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Madrid'}).format(new Date(prevWeek.start+'T12:00:00Z'))} – ${new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Madrid'}).format(new Date(prevWeek.end+'T12:00:00Z'))}</div><input type="hidden" id="incident-report-period" value="${prevWeek.start}"><input type="hidden" id="incident-report-period-end" value="${prevWeek.end}"><button type="button" class="incident-weekly-primary" id="incident-weekly-report">Generar Excel semanal</button><div class="incident-weekly-label" style="margin-top:.7rem">Semana vigente · informe provisional</div><div class="incident-weekly-dates">${activeWeek.start} – ${new Date(Date.parse(activeWeek.end+'T12:00:00Z')-86400000).toISOString().slice(0,10)}</div><button type="button" class="secondary" id="incident-weekly-current-download">Descargar semana vigente (provisional)</button></div><div class="incident-weekly-history"><label for="incident-report-history" class="incident-weekly-label">Informes guardados</label><div class="incident-weekly-history-controls"><select id="incident-report-history" aria-label="Informes guardados"><option value="">Seleccionar informe</option></select><button type="button" class="secondary" id="incident-download-weekly-report" disabled>Descargar informe</button></div><div class="incident-weekly-hint">Seleccioná un informe existente para descargarlo.</div><div class="actions" style="margin-top:.7rem;flex-wrap:wrap"><button type="button" class="secondary" id="incident-weekly-versions" disabled>Ver versiones</button><button type="button" class="secondary" id="incident-weekly-regenerate" disabled>Regenerar</button></div><div id="incident-weekly-version-controls" hidden><label for="incident-weekly-version-list">Versión disponible</label><select id="incident-weekly-version-list" aria-label="Versiones del informe"></select><button type="button" class="secondary" id="incident-weekly-restore">Restaurar versión seleccionada</button></div></div></div></section>`:''}<div id="incident-editor"></div><div id="incident-detail"></div><div id="incident-dossier"></div><div class="incident-overview" id="incident-overview"><div class="card incident-stat-card"><span>Incidencias abiertas</span><b id="inc-stat-open">0</b><small>Pendientes de resolver</small></div><div class="card incident-stat-card"><span>Críticas</span><b id="inc-stat-critical">0</b><small>Abiertas con prioridad crítica</small></div><div class="card incident-stat-card"><span>Vehículos afectados</span><b id="inc-stat-vehicles">0</b><small>Matrículas con casos abiertos</small></div><div class="card incident-stat-card"><span>Intentos abiertos</span><b id="inc-stat-attempts">0</b><small>Acumulados en incidencias abiertas</small></div></div><div class="mobile-filter-toggle-wrap">
+    $('#main').innerHTML=`<div class="head incidents-head"><div><h1>Incidencias</h1><div class="muted">Bandeja de gestión con agrupación independiente por vivienda, propietario o matrícula.</div></div><div class="actions incident-export-actions">${exportButtonsHtml('incidents-export')}${hasUiRole('ADMIN')?'<button type="button" class="secondary" id="incident-bulk-select-filtered">Seleccionar todos los filtrados</button><button type="button" class="secondary" id="incident-bulk-clear">Limpiar selección</button><button type="button" class="secondary" id="incident-bulk-download" disabled>Descargar ZIP (0)</button><button type="button" class="secondary" id="incident-unregistered-collage" disabled>Descargar collage</button>':''}</div></div>${hasUiRole('ADMIN')?`<section class="incident-weekly-workspace" aria-labelledby="incident-weekly-title"><div class="incident-weekly-heading"><div><div class="incident-weekly-eyebrow">REPORTES · ADMINISTRACIÓN</div><h2 id="incident-weekly-title">Informe semanal</h2><p>Generación y consulta de informes Excel.</p></div><div class="incident-weekly-status">Solo ADMIN / ROOT</div></div><div class="incident-weekly-body"><div class="incident-weekly-generate"><div class="incident-weekly-label">Semana anterior · hora Madrid</div><div class="incident-weekly-dates">${new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Madrid'}).format(new Date(prevWeek.start+'T12:00:00Z'))} – ${new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Madrid'}).format(new Date(prevWeek.end+'T12:00:00Z'))}</div><input type="hidden" id="incident-report-period" value="${prevWeek.start}"><input type="hidden" id="incident-report-period-end" value="${prevWeek.end}"><button type="button" class="incident-weekly-primary" id="incident-weekly-report">Generar Excel semanal</button><div class="incident-weekly-label" style="margin-top:.7rem">Semana vigente · informe provisional</div><div class="incident-weekly-dates">${activeWeek.start} – ${new Date(Date.parse(activeWeek.end+'T12:00:00Z')-86400000).toISOString().slice(0,10)}</div><button type="button" class="secondary" id="incident-weekly-current-download">Descargar semana vigente (provisional)</button></div><div class="incident-weekly-history"><label for="incident-report-history" class="incident-weekly-label">Informes guardados</label><div class="incident-weekly-history-controls"><select id="incident-report-history" aria-label="Informes guardados"><option value="">Seleccionar informe</option></select><button type="button" class="secondary" id="incident-download-weekly-report" disabled>Descargar informe</button></div><div class="incident-weekly-hint">Seleccioná un informe existente para descargarlo.</div><div class="actions" style="margin-top:.7rem;flex-wrap:wrap"><button type="button" class="secondary" id="incident-weekly-versions" disabled>Ver versiones</button><button type="button" class="secondary" id="incident-weekly-regenerate" disabled>Regenerar</button></div><div id="incident-weekly-version-controls" hidden><label for="incident-weekly-version-list">Versión disponible</label><select id="incident-weekly-version-list" aria-label="Versiones del informe"></select><button type="button" class="secondary" id="incident-weekly-restore">Restaurar versión seleccionada</button></div></div></div></section>`:''}<div id="incident-editor"></div><div id="incident-detail"></div><div id="incident-dossier"></div><div class="incident-overview" id="incident-overview"><div class="card incident-stat-card"><span>Incidencias abiertas</span><b id="inc-stat-open">0</b><small>Pendientes de resolver</small></div><div class="card incident-stat-card"><span>Críticas</span><b id="inc-stat-critical">0</b><small>Abiertas con prioridad crítica</small></div><div class="card incident-stat-card"><span>Vehículos afectados</span><b id="inc-stat-vehicles">0</b><small>Matrículas con casos abiertos</small></div><div class="card incident-stat-card"><span>Intentos abiertos</span><b id="inc-stat-attempts">0</b><small>Acumulados en incidencias abiertas</small></div></div><div class="mobile-filter-toggle-wrap">
       <button type="button" class="secondary mobile-filter-toggle" id="incident-filter-toggle">
         Filtros
       </button>
@@ -5643,6 +5659,10 @@ async function incidents(openId=''){
     const bulkSelection=new Set();
     const bulkEnabled=hasUiRole('ADMIN');
     const bulkButton=$('#incident-bulk-download');
+    const collageButton=$('#incident-unregistered-collage');
+    // Collage always includes every OPEN unregistered vehicle incident in this authorized community.
+    // Existing table filters and bulk ZIP selection do not affect its contents.
+    const collageCandidates=()=>rows.filter(row=>row.Tipo==='Matrícula no registrada'&&row.Estado==='Abierta'&&unregisteredCollageItems([row]).length>0);
     const bulkSelectedRows=()=>rows.filter(r=>bulkSelection.has(String(r.ID_Incidencia)));
     function updateBulkControls(filteredRows){
       if(!bulkEnabled||!bulkButton)return;
@@ -5650,6 +5670,11 @@ async function incidents(openId=''){
       const count=[...bulkSelection].filter(id=>available.has(id)).length;
       bulkButton.textContent=`Descargar ZIP (${count})`;
       bulkButton.disabled=!count;
+      if(collageButton){
+        const eligible=collageCandidates();
+        collageButton.disabled=!eligible.length;
+        collageButton.textContent='Descargar collage ('+eligible.length+')';
+      }
       const selectedVisible=$('#incident-select-visible');
       if(selectedVisible){
         const pageIds=filteredRows.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE).map(r=>String(r.ID_Incidencia));
@@ -5665,16 +5690,54 @@ async function incidents(openId=''){
     };
     const clearBulk=$('#incident-bulk-clear');
     if(clearBulk)clearBulk.onclick=()=>{bulkSelection.clear();render()};
-    const collageButton=$('#incident-unregistered-collage');
+    // Preview all open unregistered vehicle incidents, regardless of UI filters or ZIP selection.
     if(collageButton)collageButton.onclick=async()=>{
-      busy(collageButton,true);
-      try{
-        const result=await downloadUnregisteredCollage(rows,(done,total)=>{
-          collageButton.textContent='Collage '+done+'/'+total;
-        });
-        toast('Collage descargado: '+result.photos+' fotografías de '+result.vehicles+' matrículas.');
-      }catch(error){toast(error.message||'No se pudo generar el collage.',true)}
-      finally{collageButton.textContent='Collage no registrados';busy(collageButton,false)}
+      if(!bulkEnabled)return;
+      const source=collageCandidates();
+      const items=unregisteredCollageItems(source);
+      if(!items.length){toast('No hay fotografías de incidencias abiertas de vehículos no registrados.',true);return}
+      const existing=document.getElementById('incident-collage-preview');
+      if(existing)existing.remove();
+      const overlay=document.createElement('div');
+      overlay.id='incident-collage-preview';
+      overlay.setAttribute('role','dialog');
+      overlay.setAttribute('aria-modal','true');
+      overlay.setAttribute('aria-label','Previsualizar collage de vehículos no registrados');
+      overlay.style.cssText='position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:1rem';
+      overlay.innerHTML=`<section class="card" style="width:min(780px,100%);max-height:90vh;overflow:auto;padding:1rem" role="document">
+        <h2>Previsualizar collage</h2>
+        <p>${source.length} incidencias · ${new Set(items.map(item=>item.plate)).size} matrículas · ${items.length} fotografías</p>
+        <p class="muted">Incluye todas las incidencias abiertas de tipo «Matrícula no registrada» con fotografías, independientemente de los filtros de la tabla.</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.75rem;max-height:48vh;overflow:auto">
+          ${items.map(item=>`<figure style="margin:0"><img src="${esc(item.url)}" alt="Evidencia ${esc(item.plate)}" loading="lazy" style="width:100%;height:130px;object-fit:contain"><figcaption>${esc(item.plate)} · ${esc(String(item.date).slice(0,10))} · INC ${esc(String(item.incidentId).slice(0,8))}</figcaption></figure>`).join('')}
+        </div>
+        <div class="actions" style="margin-top:1rem">
+          <button type="button" id="incident-collage-confirm">Descargar PDF</button>
+          <button type="button" class="secondary" id="incident-collage-cancel">Cancelar</button>
+        </div></section>`;
+      document.body.appendChild(overlay);
+      const previouslyFocused=document.activeElement;
+      const close=()=>{overlay.remove();previouslyFocused?.focus?.()};
+      const cancel=overlay.querySelector('#incident-collage-cancel');
+      cancel.onclick=close;
+      overlay.addEventListener('click',event=>{if(event.target===overlay)close()});
+      overlay.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();close()}});
+      const confirmDownload=overlay.querySelector('#incident-collage-confirm');
+      confirmDownload.focus();
+      confirmDownload.onclick=async()=>{
+        confirmDownload.disabled=true;cancel.disabled=true;
+        try{
+          const result=await downloadUnregisteredCollage(source,(done,total)=>{
+            confirmDownload.textContent='Preparando '+done+'/'+total;
+          });
+          close();
+          toast('Collage descargado: '+result.photos+' fotografías de '+result.vehicles+' matrículas.');
+        }catch(error){
+          toast(error.message||'No se pudo generar el collage.',true);
+          confirmDownload.textContent='Reintentar descarga';
+          confirmDownload.disabled=false;cancel.disabled=false;
+        }
+      };
     };
     if(bulkButton)bulkButton.onclick=async()=>{
       const eligible=new Set(filtered().map(r=>String(r.ID_Incidencia)));
@@ -6158,6 +6221,29 @@ async function ownerHome(){
     const longstay=reqs.filter(r=>r.Tipo==='PERMANENCIA_PROLONGADA'&&r.Estado==='Aprobada');
 
     const available=Math.max(0,hs.length*2-withSlot.length);
+    // Las acciones del inicio reutilizan los flujos existentes, sin escribir en Supabase.
+    const activeForActions=vs.filter(v=>v.Estado==='Activo');
+    const pendingFor=(v,type)=>reqs.some(r=>r.ID_Vehiculo===v.ID_Vehiculo
+      &&r.Tipo===type&&r.Estado==='Abierta');
+    const attention=vs.flatMap(v=>{
+      if(v.Estado==='Baja'||v.Estado==='Suspendido'){
+        return pendingFor(v,'REACTIVACION_VEHICULO')?[]:
+          [{v,kind:'reactivate',title:v.MatriculaHabitual+' está '+(v.Estado==='Baja'?'dado de baja.':'suspendido.'),
+            detail:v.Estado==='Baja'?'Si querés volver a utilizar este vehículo, solicitá su reactivación.':
+              'Su reactivación requiere aprobación de Administración.',
+            cta:'Solicitar reactivación'}];
+      }
+      if(v.Estado==='Desasignado'&&v.Tipo!=='Moto'){
+        return [{v,kind:'manage',title:v.MatriculaHabitual+' está registrado pero no tiene slot asignado.',
+          detail:'Gestioná el vehículo desde Mis vehículos.',cta:'Gestionar vehículo'}];
+      }
+      if(v.Estado==='Activo'&&v.Tipo!=='Moto'&&['1','2'].includes(String(v.Slot||''))
+        &&v.QR_Estado==='Revocado'&&!pendingFor(v,'RENOVACION_QR')){
+        return [{v,kind:'renew',title:'El QR de '+v.MatriculaHabitual+' está revocado.',
+          detail:'Necesita aprobación para emitir uno nuevo.',cta:'Solicitar nuevo QR'}];
+      }
+      return [];
+    });
 
     const card=(value,label,detail='',action='',alert=false)=>`
       <article
@@ -6191,7 +6277,12 @@ async function ownerHome(){
           ${
             v
               ? `<b>${esc(v.MatriculaHabitual||'Sin matrícula')}</b>
-                 <small>${esc([v.Marca,v.Modelo].filter(Boolean).join(' ')||'Vehículo activo')}</small>`
+                 <small>${esc([v.Marca,v.Modelo].filter(Boolean).join(' ')||'Vehículo activo')}</small>
+                 <small>${esc(v.QR_Estado==='Revocado'?'QR revocado':v.QR_Estado==='Activo'?'QR activo':'Sin QR activo')}</small>
+                 ${v.Estado==='Activo'&&v.Tipo!=='Moto'&&['1','2'].includes(String(v.Slot||''))
+                    &&v.QR_Estado==='Activo'&&v.QR_Token
+                      ? `<button type="button" class="secondary owner-home-slot-qr"
+                           data-vehicle-id="${esc(v.ID_Vehiculo)}">Ver QR</button>` : ''}`
               : `<b>Libre</b>
                  <small>Disponible para asignar</small>`
           }
@@ -6251,6 +6342,26 @@ async function ownerHome(){
       <section class="hero">
         <h1>Inicio</h1>
         <p>Resumen de tus viviendas, vehículos y gestiones.</p>
+      </section>
+
+      <section class="summary-section owner-home-houses-section">
+        <div class="head">
+          <div>
+            <h2>Mis viviendas</h2>
+            <div class="muted">
+              ${hs.length===1
+                ? '1 vivienda asociada a tu usuario'
+                : `${hs.length} viviendas asociadas a tu usuario`}
+            </div>
+          </div>
+        </div>
+
+        <div class="owner-home-houses">
+          ${
+            houseCards ||
+            '<div class="card empty">No tienes viviendas asociadas.</div>'
+          }
+        </div>
       </section>
 
       <section class="summary-section">
@@ -6320,25 +6431,35 @@ async function ownerHome(){
         </div>
       </section>
 
-      <section class="summary-section owner-home-houses-section">
-        <div class="head">
-          <div>
-            <h2>Mis viviendas</h2>
-            <div class="muted">
-              ${hs.length===1
-                ? '1 vivienda asociada a tu usuario'
-                : `${hs.length} viviendas asociadas a tu usuario`}
-            </div>
-          </div>
-        </div>
 
-        <div class="owner-home-houses">
-          ${
-            houseCards ||
-            '<div class="card empty">No tienes viviendas asociadas.</div>'
-          }
+      <section class="summary-section owner-home-quick-section">
+        <div class="head"><h2>Acciones rápidas</h2></div>
+        <div class="owner-home-quick-grid">
+          <article class="card owner-home-quick-card">
+            <h3>Vehículo temporal</h3>
+            <p>Usá otro vehículo temporalmente sin perder tu QR actual.</p>
+            <button type="button" class="secondary owner-home-quick-action"
+              data-action="temporary" ${activeForActions.length?'':'disabled'}>Asignar vehículo temporal</button>
+          </article>
+          <article class="card owner-home-quick-card">
+            <h3>Reemplazar vehículo</h3>
+            <p>Sustituí tu vehículo actual por uno nuevo. El vehículo anterior quedará de baja.</p>
+            <button type="button" class="secondary owner-home-quick-action"
+              data-action="replace" ${activeForActions.length?'':'disabled'}>Reemplazar vehículo</button>
+          </article>
         </div>
       </section>
+      ${attention.length?`<section class="summary-section owner-home-attention-section">
+        <div class="head"><h2>Requiere tu atención</h2></div>
+        <div class="owner-home-attention-list">
+          ${attention.map((item,i)=>`<article class="card owner-home-attention-item">
+            <div><h3>${esc(item.title)}</h3><p>${esc(item.detail)}</p></div>
+            <button type="button" class="secondary owner-home-attention-action"
+              data-attention-index="${i}">${esc(item.cta)}</button>
+          </article>`).join('')}
+        </div>
+      </section>`:''}
+      <div id="owner-editor"></div>
     `;
 
     document.querySelectorAll('[data-owner-summary]').forEach(el=>{
@@ -6410,6 +6531,51 @@ async function ownerHome(){
         go('ownerVehicles');
       };
     });
+    document.querySelectorAll('.owner-home-slot-qr').forEach(button=>{
+      button.onclick=()=>{
+        const vehicle=vs.find(v=>v.ID_Vehiculo===button.dataset.vehicleId);
+        if(vehicle&&vehicle.Estado==='Activo'&&vehicle.Tipo!=='Moto'&&
+           ['1','2'].includes(String(vehicle.Slot||''))&&
+           vehicle.QR_Estado==='Activo'&&vehicle.QR_Token)ownerQr(vehicle);
+      };
+    });
+    document.querySelectorAll('.owner-home-quick-action').forEach(button=>{
+      button.onclick=()=>{
+        const action=button.dataset.action,eligible=activeForActions;
+        const editor=$('#owner-editor');
+        editor.innerHTML=`<section class="card owner-home-action-picker">
+          <div class="head"><h3>${action==='temporary'?'Asignar vehículo temporal':'Reemplazar vehículo'}</h3>
+            <button type="button" class="secondary" id="owner-home-picker-close">Cerrar</button></div>
+          <p>Seleccioná el vehículo activo sobre el que querés realizar la gestión.</p>
+          <div class="actions">
+          ${eligible.map(v=>`<button type="button" class="secondary owner-home-select-vehicle"
+            data-vehicle-id="${esc(v.ID_Vehiculo)}">${esc(v.MatriculaHabitual)}</button>`).join('')}
+          </div></section>`;
+        $('#owner-home-picker-close').onclick=()=>editor.innerHTML='';
+        document.querySelectorAll('.owner-home-select-vehicle').forEach(select=>{
+          select.onclick=()=>{
+            const v=eligible.find(item=>item.ID_Vehiculo===select.dataset.vehicleId);
+            if(!v||v.Estado!=='Activo')return;
+            if(action==='replace')ownerReplaceVehicle(v);
+            else temporaryPeriodsPanel(v,ownerVehicles);
+          };
+        });
+        editor.scrollIntoView({behavior:'smooth',block:'start'});
+      };
+    });
+    document.querySelectorAll('.owner-home-attention-action').forEach(button=>{
+      button.onclick=()=>{
+        const item=attention[Number(button.dataset.attentionIndex)];
+        if(!item)return;
+        if(item.kind==='reactivate')ownerRequest(item.v,'REACTIVACION_VEHICULO');
+        else if(item.kind==='renew')ownerRequest(item.v,'RENOVACION_QR');
+        else {
+          state.cache.ownerHousingFilter=item.v.ID_Vivienda;
+          go('ownerVehicles');
+        }
+      };
+    });
+
 
   }catch(e){
     err(e);
