@@ -1,0 +1,49 @@
+name: Parking encrypted backups - offline tests
+on:
+  pull_request:
+    paths:
+      - "tools/backup/**"
+      - ".github/workflows/backup-offline-tests.yml"
+  push:
+    branches:
+      - feat/icloud-backup-no-docker
+    paths:
+      - "tools/backup/**"
+      - ".github/workflows/backup-offline-tests.yml"
+permissions:
+  contents: read
+jobs:
+  offline-backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: JavaScript syntax
+        run: |
+          node --check tools/backup/backup.mjs
+          node --check tools/backup/backup-inventory-check.mjs
+      - name: Read-only Supabase preflight syntax
+        run: node --check tools/backup/supabase-readonly-check.mjs
+      - name: Bash syntax
+        run: |
+          bash -n tools/backup/backup-wrapper.sh
+          bash -n tools/backup/launchd-diagnose.sh
+          bash -n tools/backup/launchd-smoke.sh
+          bash -n tools/backup/backup-preflight.sh
+          bash -n tools/backup/setup-env.sh
+          bash -n tools/backup/CREATE_PR.sh
+      - name: Functional fixtures without credentials
+        run: |
+          node tools/backup/tests/backup.tests.mjs
+          node tools/backup/tests/backup-functional.test.mjs
+          node tools/backup/tests/backup-api-key-headers.test.mjs
+          node tools/backup/tests/backup-inventory-check.test.mjs
+      - name: Install native PostgreSQL for isolated restore
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql postgresql-client
+          echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
+      - name: Encrypted PostgreSQL backup and isolated restore
+        run: bash tools/backup/tests/postgres-restore.sh

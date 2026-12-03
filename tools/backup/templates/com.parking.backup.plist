@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- CORRECCIÓN 8 & 10: plist does NOT evaluate shell expressions -->
+  <!-- Password is retrieved at runtime by backup-wrapper.sh -->
+  <key>Label</key>
+  <string>com.parking.backup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>/Users/username/Documents/parking-comunidad-backup-pr/tools/backup/backup-wrapper.sh</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <!-- Only public connection settings; secrets come from Keychain. -->
+    <key>SUPABASE_URL</key>
+    <string>https://PROJECT_REF.supabase.co</string>
+    <key>PGHOST</key>
+    <string>POSTGRES_HOST_FROM_SUPABASE_DASHBOARD</string>
+    <key>PGUSER</key>
+    <string>POSTGRES_USER_FROM_SUPABASE_CONNECT</string>
+    <key>PGDATABASE</key>
+    <string>postgres</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>2</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/Users/username/Library/Logs/parking-backup.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/username/Library/Logs/parking-backup.log</string>
+  <key>WorkingDirectory</key>
+  <string>/Users/username/Documents/parking-comunidad-backup-pr</string>
+  <!-- CORRECCIÓN 12: Preserve last valid backup -->
+  <key>ThrottleInterval</key>
+  <integer>3600</integer>
+</dict>
+</plist>
