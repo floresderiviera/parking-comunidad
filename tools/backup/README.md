@@ -187,3 +187,7 @@ After configuring the `parking-supabase-service-role` Keychain item, run `node t
 ## API key formats
 
 For administrative Auth/Storage exports use a server-side `sb_secret_...` key or legacy **service_role JWT** from the **same project**. A `sb_secret_` key belongs in the `apikey` header only; a legacy service_role JWT may also use `Authorization: Bearer`. Public `sb_publishable_` and `anon` keys are not permitted. Invalid Keychain entries fail before contacting the API. Never paste secrets into CI, the repository or a support chat.
+
+## LaunchAgent execution smoke test (safe, no live backup)
+
+After the real `com.parking.backup` LaunchAgent is installed, run `bash tools/backup/launchd-smoke.sh`. This creates a separate **one-shot** LaunchAgent with the same public environment variables, runs `launchd-diagnose.sh`, checks that `node`, `pg_dump`, SSL settings, API URL and the three Keychain items are accessible **from launchd**, then unloads the test job. It never invokes the backup script or contacts Supabase. It does not modify the existing 02:00 schedule, print secrets or overwrite backups. The log is `~/Library/Logs/parking-backup-smoke.log`; a run must end with `LAUNCHD_SMOKE_OK` before scheduled execution is considered ready. A successful smoke test does not guarantee completion of the next scheduled backup or final iCloud cloud sync.

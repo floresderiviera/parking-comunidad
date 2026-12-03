@@ -27,6 +27,8 @@ jobs:
       - name: Bash syntax
         run: |
           bash -n tools/backup/backup-wrapper.sh
+          bash -n tools/backup/launchd-diagnose.sh
+          bash -n tools/backup/launchd-smoke.sh
           bash -n tools/backup/backup-preflight.sh
           bash -n tools/backup/setup-env.sh
           bash -n tools/backup/CREATE_PR.sh
