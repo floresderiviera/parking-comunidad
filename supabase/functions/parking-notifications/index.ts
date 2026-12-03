@@ -1225,8 +1225,13 @@ Deno.serve(async (req:Request)=>{
       const communityId=String(body.community_id||'');
       if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(communityId))throw new Error('Invalid community id');
       await authenticatedAdmin(req,communityId);
-      const preview=await adminRecoverObsoleteOutbox(communityId);
-      return jsonResponse(200,{ok:true,preview},origin);
+      // Legacy per-ADMIN preview does not match the owner+CC contract.
+      // Avoid exposing obsolete candidate counts as executable recovery.
+      return jsonResponse(200,{ok:true,preview:{
+        status:'disabled-routing-migration',
+        eligible:0,
+        message:'La vista previa anterior era por ADMIN. Requiere conciliación por propietario antes de recuperar.'
+      }},origin);
     }
     // Admin recovery execution - ROOT only, explicit confirmation required
     if(action==='admin-recovery-execute') {
