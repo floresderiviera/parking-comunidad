@@ -208,6 +208,15 @@
       }
     }
     const registeredLater = matchesById.size === 1 ? [...matchesById.values()][0] : null;
+    const laterHousing = registeredLater?.ID_Vivienda
+      ? refs.housingById.get(registeredLater.ID_Vivienda) || null
+      : null;
+    const laterBlock = String(laterHousing?.Bloque || '').trim().replace(/^Bloque\s+/i, '');
+    const laterFloor = String(laterHousing?.Planta || '').trim();
+    const laterDoor = String(laterHousing?.Apartamento || '').trim().toUpperCase();
+    const laterHousingLabel = laterBlock && laterFloor && laterDoor
+      ? `Bloque ${laterBlock}, ${laterFloor}${laterDoor}`
+      : '';
     const lateMatchStatus = !possibleLateMatch ? 'No aplica'
       : !observed ? 'Sin matrícula'
       : matchesById.size > 1 ? 'Revisión manual: coincidencias múltiples'
@@ -225,6 +234,7 @@
       NumeroCoincidenciasPosteriores: matchesById.size,
       MatriculaRegularizada: registeredLater?.MatriculaHabitual || '',
       ViviendaRegularizada: registeredLater?.ID_Vivienda || '',
+      EtiquetaViviendaRegularizada: laterHousingLabel,
       EstadoVehiculoRegularizado: registeredLater?.Estado || '',
       FechaHora: row.occurred_at,
       Usuario: creator.email || '',

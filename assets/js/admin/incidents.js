@@ -593,8 +593,10 @@ async function incidents(openId=''){
       if(r.ID_Vivienda)return recordHousingLabel(r,housingMap[r.ID_Vivienda]);
       if(r.Tipo==='Matrícula no registrada'&&r.ViviendaRegularizada){
         const current=housingMap[r.ViviendaRegularizada];
-        return current
-          ? 'Actual: '+recordHousingLabel(r,current)+' (sin atribución histórica)'
+        const label=r.EtiquetaViviendaRegularizada
+          || (current ? recordHousingLabel(r,current) : '');
+        return label
+          ? 'Actual: '+label+' (sin atribución histórica)'
           : 'Vivienda actual identificada (sin atribución histórica)';
       }
       return recordHousingLabel(r,housingMap[r.ID_Vivienda]);
