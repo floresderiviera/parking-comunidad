@@ -194,20 +194,28 @@ select throws_ok(
 );
 reset role;
 
--- 8) renew_parking_qr (ADMIN) -> sets resolved_by on linked request
+-- 8) renew_parking_qr (ADMIN) -> sets resolved_by on linked open request
+-- Use a separate fixture: vehicle 002 was already renewed in test 2,
+-- so it cannot be renewed a second time without violating business rules.
+-- Dwelling 2 has only slot 1 occupied (TEST003), so slot 2 is available.
+insert into public.vehicles (id, community_id, dwelling_id, habitual_plate, make, model, type, state, slot, qr_state)
+values ('84000000-0000-4000-8000-000000000007','82000000-0000-4000-8000-000000000001','83000000-0000-4000-8000-000000000002','TEST007','Seat','Ibiza','Particular','Activo',2,'Revocado');
+insert into public.requests (id, community_id, requested_by, dwelling_id, vehicle_id, type, state, reason)
+values ('85000000-0000-4000-8000-000000000008','82000000-0000-4000-8000-000000000001','81000000-0000-4000-8000-000000000003','83000000-0000-4000-8000-000000000002','84000000-0000-4000-8000-000000000007','RENOVACION_QR','Abierta','ADMIN direct QR renewal');
+
 select set_config('request.jwt.claim.sub', :'ADMIN_UID', true);
 select set_config('request.jwt.claims', jsonb_build_object('sub', :'ADMIN_UID', 'role', 'authenticated', 'iat', extract(epoch from now())::bigint)::text, true);
 set local role authenticated;
 do $$
 declare v jsonb;
 begin
-  v := public.renew_parking_qr('84000000-0000-4000-8000-000000000002');
+  v := public.renew_parking_qr('84000000-0000-4000-8000-000000000007');
   raise notice 'renew_parking_qr OK: %', v;
 end $$;
 reset role;
 
 select is(
-  (select resolved_by from public.requests where id = '85000000-0000-4000-8000-000000000002'),
+  (select resolved_by from public.requests where id = '85000000-0000-4000-8000-000000000008'),
   '81000000-0000-4000-8000-000000000002',
   'renew_parking_qr by ADMIN sets resolved_by to ADMIN uid'
 );
