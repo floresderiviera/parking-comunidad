@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const ui=fs.readFileSync('assets/js/admin/incidents.js','utf8');
+const ctrl=fs.readFileSync('assets/js/control/control.js','utf8');
+const client=fs.readFileSync('assets/js/supabase/incidents.js','utf8');
+const sql=fs.readFileSync('supabase/migrations/20261203123000_optional_incident_comments.sql','utf8');
+assert.match(ui,/Comentario de cierre \(opcional\)/);
+assert.doesNotMatch(ui,/El comentario de cierre es obligatorio/);
+assert.match(ui,/Observación \(opcional\)/);
+assert.match(ctrl,/Observación \(opcional\)/);
+assert.doesNotMatch(client,/Completa la observación \/ descripción/);
+assert.match(sql,/create or replace function private.insert_parking_incident_candidate/);
+assert.match(sql,/create or replace function public.save_parking_incident_followup/);
+assert.match(sql,/create or replace function public.close_parking_incident/);
+assert.match(sql,/La fotografía del seguimiento es obligatoria/);
+assert.doesNotMatch(sql,/El comentario de cierre es obligatorio/);
+console.log('Incident comments optional, photos mandatory: OK');

@@ -716,10 +716,6 @@
   async function saveIncident(payload) {
     const boot = await appBootstrap();
 
-    if (!String(payload.Descripcion || '').trim()) {
-      throw new Error('Completa la observación / descripción.');
-    }
-
     const photos = [...new Set(
       (Array.isArray(payload.Fotos) ? payload.Fotos : [payload.Foto])
         .filter(Boolean)
