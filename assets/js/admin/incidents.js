@@ -436,7 +436,7 @@ function unregisteredCollageItems(rows){
     const sources=[row,...(Array.isArray(row.Seguimientos)?row.Seguimientos:[])];
     for(const entry of sources){
       for(const url of incidentPhotoUrls(entry)){
-        const key=plate+'|'+url;
+        const key=url; // An evidence image is represented only once, even across incident IDs.
         if(seen.has(key))continue;
         seen.add(key);
         items.push({plate,url,incidentId:row.ID_Incidencia||'',date:entry.FechaHora||row.FechaHora||''});
@@ -570,7 +570,7 @@ async function incidents(openId=''){
     // Auto-calculate previous week (Mon-Sun) in Madrid timezone
     const prevWeek = previousWeekMadrid();
     const activeWeek = currentWeekMadrid();
-    $('#main').innerHTML=`<div class="head incidents-head"><div><h1>Incidencias</h1><div class="muted">Bandeja de gestión con agrupación independiente por vivienda, propietario o matrícula.</div></div><div class="actions incident-export-actions">${exportButtonsHtml('incidents-export')}${hasUiRole('ADMIN')?'<button type="button" class="secondary" id="incident-bulk-select-filtered">Seleccionar todos los filtrados</button><button type="button" class="secondary" id="incident-bulk-clear">Limpiar selección</button><button type="button" class="secondary" id="incident-bulk-download" disabled>Descargar ZIP (0)</button><button type="button" class="secondary" id="incident-unregistered-collage">Collage no registrados</button>':''}</div></div>${hasUiRole('ADMIN')?`<section class="incident-weekly-workspace" aria-labelledby="incident-weekly-title"><div class="incident-weekly-heading"><div><div class="incident-weekly-eyebrow">REPORTES · ADMINISTRACIÓN</div><h2 id="incident-weekly-title">Informe semanal</h2><p>Generación y consulta de informes Excel.</p></div><div class="incident-weekly-status">Solo ADMIN / ROOT</div></div><div class="incident-weekly-body"><div class="incident-weekly-generate"><div class="incident-weekly-label">Semana anterior · hora Madrid</div><div class="incident-weekly-dates">${new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Madrid'}).format(new Date(prevWeek.start+'T12:00:00Z'))} – ${new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Madrid'}).format(new Date(prevWeek.end+'T12:00:00Z'))}</div><input type="hidden" id="incident-report-period" value="${prevWeek.start}"><input type="hidden" id="incident-report-period-end" value="${prevWeek.end}"><button type="button" class="incident-weekly-primary" id="incident-weekly-report">Generar Excel semanal</button><div class="incident-weekly-label" style="margin-top:.7rem">Semana vigente · informe provisional</div><div class="incident-weekly-dates">${activeWeek.start} – ${new Date(Date.parse(activeWeek.end+'T12:00:00Z')-86400000).toISOString().slice(0,10)}</div><button type="button" class="secondary" id="incident-weekly-current-download">Descargar semana vigente (provisional)</button></div><div class="incident-weekly-history"><label for="incident-report-history" class="incident-weekly-label">Informes guardados</label><div class="incident-weekly-history-controls"><select id="incident-report-history" aria-label="Informes guardados"><option value="">Seleccionar informe</option></select><button type="button" class="secondary" id="incident-download-weekly-report" disabled>Descargar informe</button></div><div class="incident-weekly-hint">Seleccioná un informe existente para descargarlo.</div><div class="actions" style="margin-top:.7rem;flex-wrap:wrap"><button type="button" class="secondary" id="incident-weekly-versions" disabled>Ver versiones</button><button type="button" class="secondary" id="incident-weekly-regenerate" disabled>Regenerar</button></div><div id="incident-weekly-version-controls" hidden><label for="incident-weekly-version-list">Versión disponible</label><select id="incident-weekly-version-list" aria-label="Versiones del informe"></select><button type="button" class="secondary" id="incident-weekly-restore">Restaurar versión seleccionada</button></div></div></div></section>`:''}<div id="incident-editor"></div><div id="incident-detail"></div><div id="incident-dossier"></div><div class="incident-overview" id="incident-overview"><div class="card incident-stat-card"><span>Incidencias abiertas</span><b id="inc-stat-open">0</b><small>Pendientes de resolver</small></div><div class="card incident-stat-card"><span>Críticas</span><b id="inc-stat-critical">0</b><small>Abiertas con prioridad crítica</small></div><div class="card incident-stat-card"><span>Vehículos afectados</span><b id="inc-stat-vehicles">0</b><small>Matrículas con casos abiertos</small></div><div class="card incident-stat-card"><span>Intentos abiertos</span><b id="inc-stat-attempts">0</b><small>Acumulados en incidencias abiertas</small></div></div><div class="mobile-filter-toggle-wrap">
+    $('#main').innerHTML=`<div class="head incidents-head"><div><h1>Incidencias</h1><div class="muted">Bandeja de gestión con agrupación independiente por vivienda, propietario o matrícula.</div></div><div class="actions incident-export-actions">${exportButtonsHtml('incidents-export')}${hasUiRole('ADMIN')?'<button type="button" class="secondary" id="incident-bulk-select-filtered">Seleccionar todos los filtrados</button><button type="button" class="secondary" id="incident-bulk-clear">Limpiar selección</button><button type="button" class="secondary" id="incident-bulk-download" disabled>Descargar ZIP (0)</button><button type="button" class="secondary" id="incident-unregistered-collage" disabled>Descargar collage</button>':''}</div></div>${hasUiRole('ADMIN')?`<section class="incident-weekly-workspace" aria-labelledby="incident-weekly-title"><div class="incident-weekly-heading"><div><div class="incident-weekly-eyebrow">REPORTES · ADMINISTRACIÓN</div><h2 id="incident-weekly-title">Informe semanal</h2><p>Generación y consulta de informes Excel.</p></div><div class="incident-weekly-status">Solo ADMIN / ROOT</div></div><div class="incident-weekly-body"><div class="incident-weekly-generate"><div class="incident-weekly-label">Semana anterior · hora Madrid</div><div class="incident-weekly-dates">${new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Madrid'}).format(new Date(prevWeek.start+'T12:00:00Z'))} – ${new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/Madrid'}).format(new Date(prevWeek.end+'T12:00:00Z'))}</div><input type="hidden" id="incident-report-period" value="${prevWeek.start}"><input type="hidden" id="incident-report-period-end" value="${prevWeek.end}"><button type="button" class="incident-weekly-primary" id="incident-weekly-report">Generar Excel semanal</button><div class="incident-weekly-label" style="margin-top:.7rem">Semana vigente · informe provisional</div><div class="incident-weekly-dates">${activeWeek.start} – ${new Date(Date.parse(activeWeek.end+'T12:00:00Z')-86400000).toISOString().slice(0,10)}</div><button type="button" class="secondary" id="incident-weekly-current-download">Descargar semana vigente (provisional)</button></div><div class="incident-weekly-history"><label for="incident-report-history" class="incident-weekly-label">Informes guardados</label><div class="incident-weekly-history-controls"><select id="incident-report-history" aria-label="Informes guardados"><option value="">Seleccionar informe</option></select><button type="button" class="secondary" id="incident-download-weekly-report" disabled>Descargar informe</button></div><div class="incident-weekly-hint">Seleccioná un informe existente para descargarlo.</div><div class="actions" style="margin-top:.7rem;flex-wrap:wrap"><button type="button" class="secondary" id="incident-weekly-versions" disabled>Ver versiones</button><button type="button" class="secondary" id="incident-weekly-regenerate" disabled>Regenerar</button></div><div id="incident-weekly-version-controls" hidden><label for="incident-weekly-version-list">Versión disponible</label><select id="incident-weekly-version-list" aria-label="Versiones del informe"></select><button type="button" class="secondary" id="incident-weekly-restore">Restaurar versión seleccionada</button></div></div></div></section>`:''}<div id="incident-editor"></div><div id="incident-detail"></div><div id="incident-dossier"></div><div class="incident-overview" id="incident-overview"><div class="card incident-stat-card"><span>Incidencias abiertas</span><b id="inc-stat-open">0</b><small>Pendientes de resolver</small></div><div class="card incident-stat-card"><span>Críticas</span><b id="inc-stat-critical">0</b><small>Abiertas con prioridad crítica</small></div><div class="card incident-stat-card"><span>Vehículos afectados</span><b id="inc-stat-vehicles">0</b><small>Matrículas con casos abiertos</small></div><div class="card incident-stat-card"><span>Intentos abiertos</span><b id="inc-stat-attempts">0</b><small>Acumulados en incidencias abiertas</small></div></div><div class="mobile-filter-toggle-wrap">
       <button type="button" class="secondary mobile-filter-toggle" id="incident-filter-toggle">
         Filtros
       </button>
@@ -817,6 +817,8 @@ async function incidents(openId=''){
     const bulkSelection=new Set();
     const bulkEnabled=hasUiRole('ADMIN');
     const bulkButton=$('#incident-bulk-download');
+    const collageButton=$('#incident-unregistered-collage');
+    const collageCandidates=filteredRows=>filteredRows.filter(row=>row.Tipo==='Matrícula no registrada'&&unregisteredCollageItems([row]).length>0);
     const bulkSelectedRows=()=>rows.filter(r=>bulkSelection.has(String(r.ID_Incidencia)));
     function updateBulkControls(filteredRows){
       if(!bulkEnabled||!bulkButton)return;
@@ -824,6 +826,13 @@ async function incidents(openId=''){
       const count=[...bulkSelection].filter(id=>available.has(id)).length;
       bulkButton.textContent=`Descargar ZIP (${count})`;
       bulkButton.disabled=!count;
+      if(collageButton){
+        const eligible=collageCandidates(filteredRows);
+        const selected=eligible.filter(row=>bulkSelection.has(String(row.ID_Incidencia)));
+        collageButton.disabled=!eligible.length;
+        collageButton.textContent=selected.length
+          ? 'Descargar collage ('+selected.length+')' : 'Descargar collage ('+eligible.length+')';
+      }
       const selectedVisible=$('#incident-select-visible');
       if(selectedVisible){
         const pageIds=filteredRows.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE).map(r=>String(r.ID_Incidencia));
@@ -839,16 +848,56 @@ async function incidents(openId=''){
     };
     const clearBulk=$('#incident-bulk-clear');
     if(clearBulk)clearBulk.onclick=()=>{bulkSelection.clear();render()};
-    const collageButton=$('#incident-unregistered-collage');
+    // Preview only the eligible incidents in the current filtered view; never use all loaded rows.
     if(collageButton)collageButton.onclick=async()=>{
-      busy(collageButton,true);
-      try{
-        const result=await downloadUnregisteredCollage(rows,(done,total)=>{
-          collageButton.textContent='Collage '+done+'/'+total;
-        });
-        toast('Collage descargado: '+result.photos+' fotografías de '+result.vehicles+' matrículas.');
-      }catch(error){toast(error.message||'No se pudo generar el collage.',true)}
-      finally{collageButton.textContent='Collage no registrados';busy(collageButton,false)}
+      if(!bulkEnabled)return;
+      const eligible=collageCandidates(filtered());
+      const selected=eligible.filter(row=>bulkSelection.has(String(row.ID_Incidencia)));
+      const source=selected.length?selected:eligible;
+      const items=unregisteredCollageItems(source);
+      if(!items.length){toast('No hay fotografías de vehículos no registrados en la selección.',true);return}
+      const existing=document.getElementById('incident-collage-preview');
+      if(existing)existing.remove();
+      const overlay=document.createElement('div');
+      overlay.id='incident-collage-preview';
+      overlay.setAttribute('role','dialog');
+      overlay.setAttribute('aria-modal','true');
+      overlay.setAttribute('aria-label','Previsualizar collage de vehículos no registrados');
+      overlay.style.cssText='position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:1rem';
+      overlay.innerHTML=`<section class="card" style="width:min(780px,100%);max-height:90vh;overflow:auto;padding:1rem" role="document">
+        <h2>Previsualizar collage</h2>
+        <p>${source.length} incidencias · ${new Set(items.map(item=>item.plate)).size} matrículas · ${items.length} fotografías</p>
+        <p class="muted">${selected.length?'Se utilizarán las incidencias seleccionadas que cumplen los filtros.':'Sin selección: se utilizarán todas las incidencias con fotos que cumplen los filtros actuales.'}</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.75rem;max-height:48vh;overflow:auto">
+          ${items.map(item=>`<figure style="margin:0"><img src="${esc(item.url)}" alt="Evidencia ${esc(item.plate)}" loading="lazy" style="width:100%;height:130px;object-fit:contain"><figcaption>${esc(item.plate)} · ${esc(String(item.date).slice(0,10))} · INC ${esc(String(item.incidentId).slice(0,8))}</figcaption></figure>`).join('')}
+        </div>
+        <div class="actions" style="margin-top:1rem">
+          <button type="button" id="incident-collage-confirm">Descargar PDF</button>
+          <button type="button" class="secondary" id="incident-collage-cancel">Cancelar</button>
+        </div></section>`;
+      document.body.appendChild(overlay);
+      const previouslyFocused=document.activeElement;
+      const close=()=>{overlay.remove();previouslyFocused?.focus?.()};
+      const cancel=overlay.querySelector('#incident-collage-cancel');
+      cancel.onclick=close;
+      overlay.addEventListener('click',event=>{if(event.target===overlay)close()});
+      overlay.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();close()}});
+      const confirmDownload=overlay.querySelector('#incident-collage-confirm');
+      confirmDownload.focus();
+      confirmDownload.onclick=async()=>{
+        confirmDownload.disabled=true;cancel.disabled=true;
+        try{
+          const result=await downloadUnregisteredCollage(source,(done,total)=>{
+            confirmDownload.textContent='Preparando '+done+'/'+total;
+          });
+          close();
+          toast('Collage descargado: '+result.photos+' fotografías de '+result.vehicles+' matrículas.');
+        }catch(error){
+          toast(error.message||'No se pudo generar el collage.',true);
+          confirmDownload.textContent='Reintentar descarga';
+          confirmDownload.disabled=false;cancel.disabled=false;
+        }
+      };
     };
     if(bulkButton)bulkButton.onclick=async()=>{
       const eligible=new Set(filtered().map(r=>String(r.ID_Incidencia)));
