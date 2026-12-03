@@ -5232,19 +5232,23 @@ async function uploadIncidentCloseReports(row,housingLabel){
 }
 
 function unregisteredCollageItems(rows){
-  const items=[],seen=new Set();
+  const items=[],seenIncidents=new Set();
   for(const row of rows||[]){
     if(row?.Tipo!=='Matrícula no registrada')continue;
+    const incidentId=String(row.ID_Incidencia||'');
+    if(incidentId&&seenIncidents.has(incidentId))continue;
     const plate=normalizePlateClient(row.MatriculaObservada||row.MatriculaInfraccion)||'SIN_MATRICULA';
-    const sources=[row,...(Array.isArray(row.Seguimientos)?row.Seguimientos:[])];
-    for(const entry of sources){
-      for(const url of incidentPhotoUrls(entry)){
-        const key=plate+'|'+url;
-        if(seen.has(key))continue;
-        seen.add(key);
-        items.push({plate,url,incidentId:row.ID_Incidencia||'',date:entry.FechaHora||row.FechaHora||''});
-      }
-    }
+    // Un solo retrato actual por incidencia: priorizar el seguimiento
+    // con foto más reciente; sin seguimiento fotografiado, usar el alta.
+    const followups=Array.isArray(row.Seguimientos)?row.Seguimientos:[];
+    const byLatest=[...followups].sort((a,b)=>
+      (Date.parse(b.FechaHora||'')||0)-(Date.parse(a.FechaHora||'')||0));
+    const lastWithPhoto=byLatest.find(entry=>incidentPhotoUrls(entry).length>0);
+    const photos=lastWithPhoto?incidentPhotoUrls(lastWithPhoto):incidentPhotoUrls(row);
+    const url=lastWithPhoto?photos[photos.length-1]:photos[0];
+    if(!url)continue;
+    if(incidentId)seenIncidents.add(incidentId);
+    items.push({plate,url,incidentId,date:lastWithPhoto?.FechaHora||row.FechaHora||''});
   }
   return items.sort((a,b)=>a.plate.localeCompare(b.plate,'es')||
     String(a.date).localeCompare(String(b.date)));
