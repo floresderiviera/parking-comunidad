@@ -1,10 +1,10 @@
 /**
  * Parking Comunidad - Email Notification Service
- * 
+ *
  * Reutiliza la infraestructura existente:
  * - MailAppOutbox.js: sistema de outbox con idempotencia
  * - LegacyBridge.js: verificación HMAC y comunicacion Supabase
- * 
+ *
  * Diseño: Urbanización Flores de Riviera
  * - Encabezado verde: #075b46
  * - Fondo: #f3f6f5
@@ -30,7 +30,7 @@ function renderTemplate(templateName, values) {
       console.error('Template no encontrado: ' + templateName);
       return '';
     }
-    
+
     const template = HtmlService.createTemplate(html);
     for (const key in values) {
       template[key] = values[key];
@@ -93,7 +93,7 @@ function sendIncidentCreatedNotification(outboxId, incident) {
     INCIDENT_DATE: incident.date || new Date().toISOString().split('T')[0],
     APP_URL: PARKING_APP_URL
   };
-  
+
   const htmlBody = renderTemplate('incident-created.html', values);
   const textBody = 'Incidencia creada #' + (incident.id || '--') + '\n\n' +
     'Tipo: ' + (incident.type || '--') + '\n' +
@@ -101,7 +101,7 @@ function sendIncidentCreatedNotification(outboxId, incident) {
     'Prioridad: ' + (incident.priority || 'Normal') + '\n' +
     'Descripción: ' + (incident.description || 'Sin descripción') + '\n' +
     'Fecha: ' + (incident.date || new Date().toISOString().split('T')[0]) + buildFooter();
-  
+
   return { htmlBody, textBody, subject: buildSubject('Incidencia creada') };
 }
 
@@ -120,14 +120,14 @@ function sendIncidentClosedNotification(outboxId, incident) {
     CLOSING_DATE: incident.closingDate || new Date().toISOString().split('T')[0],
     APP_URL: PARKING_APP_URL
   };
-  
+
   const htmlBody = renderTemplate('incident-closed.html', values);
   const textBody = 'Incidencia cerrada #' + (incident.id || '--') + '\n\n' +
     'Tipo: ' + (incident.type || '--') + '\n' +
     'Matrícula: ' + (incident.plate || '--') + '\n' +
     'Acción: ' + (incident.closingAction || '--') + '\n' +
     'Descripción: ' + (incident.description || 'Sin descripción') + buildFooter();
-  
+
   return { htmlBody, textBody, subject: buildSubject('Incidencia cerrada') };
 }
 
@@ -145,21 +145,21 @@ function sendRequestNotification(outboxId, request) {
     HOUSING: request.housing || '--',
     APP_URL: PARKING_APP_URL
   };
-  
+
   const templateName = isResolved ? 'request-resolved.html' : 'request.html';
   const htmlBody = renderTemplate(templateName, values);
-  
-  const textBody = (isResolved ? 'Solicitud resuelta' : 'Solicitud creada') + 
+
+  const textBody = (isResolved ? 'Solicitud resuelta' : 'Solicitud creada') +
     ' #' + (request.id || '--') + '\n\n' +
     'Tipo: ' + (request.type || '--') + '\n' +
     'Matrícula: ' + (request.plate || '--') + '\n' +
     'Motivo: ' + (request.motive || '--') + '\n' +
     'Fecha: ' + (request.date || new Date().toISOString().split('T')[0]) + buildFooter();
-  
-  return { 
-    htmlBody, 
-    textBody, 
-    subject: buildSubject(isResolved ? 'Solicitud resuelta' : 'Solicitud creada') 
+
+  return {
+    htmlBody,
+    textBody,
+    subject: buildSubject(isResolved ? 'Solicitud resuelta' : 'Solicitud creada')
   };
 }
 
@@ -169,7 +169,7 @@ function sendRequestNotification(outboxId, request) {
 function sendWeeklyReportNotification(outboxId, report) {
   const weekStart = report.weekStart || new Date().toISOString().split('T')[0];
   const weekEnd = report.weekEnd || weekStart;
-  
+
   const values = {
     WEEK_START: weekStart,
     WEEK_END: weekEnd,
@@ -180,7 +180,7 @@ function sendWeeklyReportNotification(outboxId, report) {
     RESOLVED_REQUESTS: report.resolvedRequests || 0,
     APP_URL: PARKING_APP_URL
   };
-  
+
   const htmlBody = renderTemplate('weekly-report.html', values);
   const textBody = 'Informe semanal\n\n' +
     'Semana: ' + weekStart + ' al ' + weekEnd + '\n' +
@@ -189,11 +189,11 @@ function sendWeeklyReportNotification(outboxId, report) {
     'Incidencias abiertas: ' + (report.openIncidents || 0) + '\n' +
     'Solicitudes creadas: ' + (report.newRequests || 0) + '\n' +
     'Solicitudes resueltas: ' + (report.resolvedRequests || 0) + buildFooter();
-  
-  return { 
-    htmlBody, 
-    textBody, 
-    subject: buildSubject('Informe semanal') 
+
+  return {
+    htmlBody,
+    textBody,
+    subject: buildSubject('Informe semanal')
   };
 }
 
@@ -205,48 +205,65 @@ function sendWeeklyReportNotification(outboxId, report) {
 function processOutboxMessage(outboxId, recipient, message) {
   // Validar identidad de la cuenta ejecutora ANTES de cualquier operación
   validateExecutionIdentity();
-  
+
   // Verificar que los campos requeridos existen
   if (!outboxId || !recipient || !message) {
     throw new Error('Parámetros insuficientes para procesar outbox');
   }
-  
+
   // Validar formato de outboxId
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(outboxId)) {
     throw new Error('ID de outbox no válido');
   }
-  
+
   // Validar destinatario
   const email = recipient.trim().toLowerCase();
   if (!/^[^\s@<>\r\n]+@[^\s@<>\r\n]+\.[^\s@<>\r\n]+$/.test(email)) {
     throw new Error('Destinatario no válido');
   }
-  
+
   // Verificar el destinatario está en la lista blanca
   if (!isRecipientAllowed(email)) {
     throw new Error('Destinatario no autorizado: ' + email);
   }
-  
+
   // Verificar cuota MailApp
   if (MailApp.getRemainingDailyQuota() < 1) {
     throw new Error('Cuota MailApp agotada');
   }
-  
+
+  // Renderizar la plantilla según event_type
+  const eventType = message.event_type;
+  const entity = message.entity || {};
+  let rendered;
+
+  if (eventType === 'incident.created') {
+    rendered = sendIncidentCreatedNotification(outboxId, entity);
+  } else if (eventType === 'incident.closed') {
+    rendered = sendIncidentClosedNotification(outboxId, entity);
+  } else if (eventType === 'request.created' || eventType === 'request.resolved') {
+    rendered = sendRequestNotification(outboxId, { ...entity, resolved: eventType === 'request.resolved' });
+  } else if (eventType === 'weekly.report') {
+    rendered = sendWeeklyReportNotification(outboxId, entity);
+  } else {
+    throw new Error('Tipo de evento no soportado: ' + eventType);
+  }
+
   // Reservar el outbox para idempotencia
   parkingMailAppReserve_(outboxId);
-  
+
   // Enviar el correo
   try {
     MailApp.sendEmail({
       to: email,
-      subject: message.subject,
-      htmlBody: message.htmlBody,
-      body: message.textBody,
+      subject: rendered.subject,
+      htmlBody: rendered.htmlBody,
+      body: rendered.textBody,
       attachments: message.attachments || [],
       name: 'Parking Comunidad · No responder',
       from: PARKING_EMAIL_SENDER
     });
-    
+
     // Marcar como aceptado
     parkingMailAppMark_(outboxId, 'accepted');
     return { success: true };
@@ -265,21 +282,21 @@ function processPendingNotifications() {
   const props = parkingBridgeProps_();
   const enabled = props.getProperty('PARKING_MAILAPP_ENABLED') === 'true';
   const liveEnabled = props.getProperty('PARKING_MAILAPP_LIVE_ENABLED') === 'true';
-  
+
   if (!enabled || !liveEnabled) {
     console.log('Notificaciones deshabilitadas por configuración');
     return { sent: 0, failed: 0, skipped: 0, mode: 'DISABLED' };
   }
-  
+
   // Verificar cuota MailApp
   if (MailApp.getRemainingDailyQuota() < 1) {
     console.log('Cuota MailApp agotada');
     return { sent: 0, failed: 0, skipped: 0, mode: 'QUOTA_EXHAUSTED' };
   }
-  
+
   // Validar identidad de la cuenta ejecutora
   validateExecutionIdentity();
-  
+
   // Aquí iría la lógica para leer de Supabase y procesar
   // Por ahora, devuelve que está deshabilitado
   return { sent: 0, failed: 0, skipped: 0, mode: 'MANUAL_ONLY' };

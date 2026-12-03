@@ -15,24 +15,29 @@ const OPERATIONAL_EMAILS_DISABLED = true;
 interface AppsScriptMessage {
   outboxId: string;
   recipient: string;
-  message: {
-    subject: string;
-    htmlBody: string;
-    textBody: string;
-  };
+  event_type: string;
+  entity: Record<string, any>;
   attachments?: Array<{filename: string; content: string}>;
 }
 
 async function sendViaAppsScriptBridge(message: AppsScriptMessage): Promise<{ success: boolean; messageId?: string }> {
+  if (OPERATIONAL_EMAILS_DISABLED) throw new Error('Operational email disabled (MANUAL_ONLY)');
   const secret = Deno.env.get('LEGACY_BRIDGE_SECRET') || '';
   if (!secret) {
     throw new Error('LEGACY_BRIDGE_SECRET not configured');
   }
 
+  // LegacyBridge.gs expects message to contain event_type, entity data, and attachments
+  // The Apps Script will render the appropriate HTML template based on event_type
+  const messagePayload = {
+    event_type: message.event_type,
+    entity: message.entity,
+    attachments: message.attachments || []
+  };
   const messageData = {
     outboxId: message.outboxId,
     recipient: message.recipient,
-    message: message.message,
+    message: messagePayload
   };
   const payloadJson = JSON.stringify(messageData);
   const ts = Math.floor(Date.now() / 1000);
@@ -60,6 +65,9 @@ async function sendViaAppsScriptBridge(message: AppsScriptMessage): Promise<{ su
   }
 
   const result = await response.json().catch(() => ({}));
+  // Apps Script bridge returns {ok: true, data: {success: true}} from processOutboxMessage
+  // Accept both legacy 'status' format and new 'ok' format
+  if (result.ok === true && result.data?.success === true) return { success: true, messageId: 'bridge-' + message.outboxId };
   if (result.status === 'accepted') return { success: true, messageId: 'bridge-' + message.outboxId };
   if (result.status === 'rejected') return { success: false, messageId: 'bridge-rejected:' + message.outboxId };
   return { success: false, messageId: 'bridge-pending-manual-review:' + message.outboxId };
@@ -543,10 +551,10 @@ async function processOutbox(appUrl:string,limit=20) {
       const bridgeResult = await sendViaAppsScriptBridge({
         outboxId: row.id,
         recipient: row.recipient_email||'',
-        message: {
-          subject: subject||'',
-          htmlBody: htmlBody||'',
-          textBody: textBody||''
+        event_type: row.event_type,
+        entity: {
+          id: row.entity_id,
+          community_id: row.community_id
         },
         attachments: attachments.length > 0 ? attachments : undefined
       });
@@ -626,16 +634,25 @@ async function authenticatedOfficialPdfReader(req:Request, incident:RecordRow) {
  * Per requirements: no update, no delete, no reactivate of historical obsolete records.
  * Can be called via RPC or admin endpoint.
  */
+/**
+ * Admin recovery function for obsolete notifications.
+ * READ-ONLY: Returns eligibility preview without modifying any records.
+ * Per requirements: no update, no delete, no reactivate of historical obsolete records.
+ * Only incidents created from 2026-12-01 Europe/Madrid that remain 'Abierta' are eligible.
+ */
 async function adminRecoverObsoleteOutbox(communityId: string) {
   const admins = await adminRecipients(communityId);
   if (!admins.length) throw new Error('No active admins found for community');
+
+  // Cutoff date: 2026-12-01 00:00 Europe/Madrid
+  const cutoff = new Date('2026-12-01T00:00:00+01:00'); // Europe/Madrid standard time
 
   // Find obsolete notifications for this community - READ ONLY
   const obsolete = await service.from('parking_notification_outbox')
     .select('*')
     .eq('community_id', communityId)
     .eq('state', 'obsolete')
-    .limit(100);
+    .limit(200);
 
   if (obsolete.error) throw obsolete.error;
 
@@ -652,28 +669,79 @@ async function adminRecoverObsoleteOutbox(communityId: string) {
     }
     duplicateCheck.add(key);
 
-    // Verify the original case still doesn't exist (for creation notifications)
-    if (row.event_type === 'incident.created' || row.event_type === 'request.created') {
-      const table = row.event_type === 'incident.created' ? 'incidents' : 'requests';
-      const original = await service.from(table)
-        .select('id, state')
-        .eq('id', row.entity_id)
-        .eq('community_id', communityId)
-        .maybeSingle();
-
-      if (original.data) {
-        // Case exists - this notification stays obsolete (read-only, no modification)
-        excluded.push({ ...row, reason: 'original_case_still_exists' });
-        continue;
-      }
-
-      // Original case doesn't exist - this is eligible for recovery preview
-      eligible.push({ id: row.id, entityId: row.entity_id, eventType: row.event_type, recipient: row.recipient_email });
+    // Only process incident.created for recovery
+    if (row.event_type !== 'incident.created') {
+      excluded.push({ ...row, reason: 'not_incident_created' });
       continue;
     }
 
-    // For other event types, just report as eligible
-    eligible.push({ id: row.id, entityId: row.entity_id, eventType: row.event_type, recipient: row.recipient_email });
+    // Verify the incident exists and is still 'Abierta'
+    const incident = await service.from('incidents')
+      .select('id, state, occurred_at')
+      .eq('id', row.entity_id)
+      .eq('community_id', communityId)
+      .maybeSingle();
+
+    if (incident.error) {
+      excluded.push({ ...row, reason: 'incident_lookup_error' });
+      continue;
+    }
+
+    if (!incident.data) {
+      excluded.push({ ...row, reason: 'incident_missing' });
+      continue;
+    }
+
+    // Check cutoff date - must be created on or after 2026-12-01
+    const occurredAt = new Date(incident.data.occurred_at);
+    if (occurredAt < cutoff) {
+      excluded.push({ ...row, reason: 'before_cutoff_date', occurred_at: incident.data.occurred_at });
+      continue;
+    }
+
+    // Must be in 'Abierta' state
+    if (incident.data.state !== 'Abierta') {
+      excluded.push({ ...row, reason: 'incident_not_open', state: incident.data.state });
+      continue;
+    }
+
+    // Check if recovery queue already has this (idempotency)
+    const existingRecovery = await service.from('parking_recovery_queue')
+      .select('id, state')
+      .eq('community_id', communityId)
+      .eq('incident_id', row.entity_id)
+      .eq('recipient_email', row.recipient_email)
+      .maybeSingle();
+
+    if (existingRecovery.data) {
+      excluded.push({ ...row, reason: 'already_in_recovery_queue', recovery_id: existingRecovery.data.id, recovery_state: existingRecovery.data.state });
+      continue;
+    }
+
+    // Check if outbox already has a sent/pending record for this (shouldn't happen but safety)
+    const existingOutbox = await service.from('parking_notification_outbox')
+      .select('id, state')
+      .eq('community_id', communityId)
+      .eq('event_type', 'incident.created')
+      .eq('entity_id', row.entity_id)
+      .eq('recipient_email', row.recipient_email)
+      .in('state', ['pending', 'sending', 'sent'])
+      .maybeSingle();
+
+    if (existingOutbox.data) {
+      excluded.push({ ...row, reason: 'already_in_outbox', outbox_id: existingOutbox.data.id, outbox_state: existingOutbox.data.state });
+      continue;
+    }
+
+    // Eligible for recovery
+    eligible.push({
+      obsoleteId: row.id,
+      entityId: row.entity_id,
+      eventType: row.event_type,
+      recipient: row.recipient_email,
+      incidentState: incident.data.state,
+      occurredAt: incident.data.occurred_at
+    });
   }
 
   return {
@@ -687,115 +755,268 @@ async function adminRecoverObsoleteOutbox(communityId: string) {
 }
 
 /**
- * Admin recovery execution: generates recoverable notifications from incident.created
- * executed only when explicitly called by ROOT user.
+ * Admin recovery execution: creates recovery queue entries for eligible incident.created notifications
+ * executed only when explicitly called by ROOT user with explicit confirmation.
  * Does NOT modify the 139 historical obsolete records.
- * Idempotent: running twice produces no duplicates.
- * Re-verifies incident state before sending.
+ * Idempotent: running twice produces no duplicates (UNIQUE constraint on recovery queue).
+ * Re-verifies incident state before creating recovery entry.
  * Returns preview + execution summary.
  */
 async function adminExecuteRecovery(req:Request, communityId: string) {
   const isRoot = await isAdminRoot(req, communityId);
   if (!isRoot) throw new Error('ROOT access required');
-  
+
+  // Check for explicit confirmation parameter
+  const body = await req.json().catch(() => ({}));
+  const confirm = body.confirm === true;
+
+  if (!confirm) {
+    // Return preview only if no confirmation
+    const preview = await adminRecoverObsoleteOutbox(communityId);
+    return {
+      status: 'preview-only-confirmation-required',
+      preview,
+      message: 'Preview only. Set confirm=true to execute recovery.'
+    };
+  }
+
   // Get preview first
   const preview = await adminRecoverObsoleteOutbox(communityId);
-  
+
   const recoverable = preview.candidates || [];
-  const alreadySent: any[] = [];
+  const alreadyInQueue: any[] = [];
   const newlyCreated: any[] = [];
   const failed: any[] = [];
-  
+
   for (const cand of recoverable) {
-    // Re-verify incident is still open
-    const table = cand.eventType === 'incident.created' ? 'incidents' : 'requests';
-    const incident = await service.from(table)
-      .select('id, state, community_id')
+    // Re-verify incident is still open (double-check)
+    const incident = await service.from('incidents')
+      .select('id, state, community_id, occurred_at')
       .eq('id', cand.entityId)
       .eq('community_id', communityId)
       .maybeSingle();
-    
+
     if (!incident.data || incident.data.state !== 'Abierta') {
       failed.push({ ...cand, reason: 'incident_closed_or_missing' });
       continue;
     }
-    
-    // Check UNIQUE constraint: ensure no existing sent record for this entity
-    const existing = await service.from('parking_notification_outbox')
-      .select('id, state')
-      .eq('community_id', communityId)
-      .eq('event_type', cand.eventType)
-      .eq('entity_id', cand.entityId)
-      .eq('state', 'sent')
-      .maybeSingle();
-    
-    if (existing.data) {
-      alreadySent.push({ ...cand, reason: 'already_sent_UNIQUE' });
+
+    // Check cutoff date again
+    const cutoff = new Date('2026-12-01T00:00:00+01:00');
+    const occurredAt = new Date(incident.data.occurred_at);
+    if (occurredAt < cutoff) {
+      failed.push({ ...cand, reason: 'before_cutoff_date' });
       continue;
     }
-    
-    // Create new outbox record (pending state, not sending yet)
-    const newRecord = await service.from('parking_notification_outbox').insert({
+
+    // Check if already in recovery queue (should be caught in preview but double-check)
+    const existingRecovery = await service.from('parking_recovery_queue')
+      .select('id, state')
+      .eq('community_id', communityId)
+      .eq('incident_id', cand.entityId)
+      .eq('recipient_email', cand.recipient)
+      .maybeSingle();
+
+    if (existingRecovery.data) {
+      alreadyInQueue.push({ ...cand, reason: 'already_in_recovery_queue', recovery_id: existingRecovery.data.id });
+      continue;
+    }
+
+    // Create new recovery queue record
+    const newRecord = await service.from('parking_recovery_queue').insert({
       community_id: communityId,
-      event_type: cand.eventType,
-      entity_id: cand.entityId,
+      incident_id: cand.entityId,
       recipient_email: cand.recipient,
+      recipient_kind: 'ADMIN',
       state: 'pending',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString()
+      original_obsolete_id: cand.obsoleteId,
+      created_at: new Date().toISOString()
     }).select().single();
-    
+
     if (newRecord.error) {
       failed.push({ ...cand, reason: newRecord.error.message });
       continue;
     }
-    
+
     newlyCreated.push({
       ...cand,
-      newOutboxId: newRecord.data.id,
-      status: 'pending_verification'
+      newRecoveryId: newRecord.data.id,
+      status: 'pending'
     });
   }
-  
+
   return {
     status: 'execution-complete',
     preview: {
       eligible: preview.eligible,
       excluded: preview.excluded
     },
-    alreadySent: alreadySent.length,
+    alreadyInQueue: alreadyInQueue.length,
     newlyCreated: newlyCreated.length,
     failed: failed.length,
     details: {
       newlyCreated,
-      alreadySent,
+      alreadyInQueue,
       failed
     }
   };
+}
+
+/**
+ * Process the recovery queue - called by the tick worker
+ * Similar to processOutbox but for recovery queue
+ */
+async function processRecoveryQueue(appUrl: string, limit = 20) {
+  if (OPERATIONAL_EMAILS_DISABLED) return { sent: 0, failed: 0, blocked: 0, mode: 'MANUAL_ONLY' };
+
+  const now = new Date();
+  const data = await service.from('parking_recovery_queue')
+    .select('*')
+    .in('state', ['pending', 'failed'])
+    .order('created_at', { ascending: true })
+    .limit(limit);
+
+  if (data.error) throw data.error;
+
+  let sent = 0, failed = 0, blocked = 0;
+
+  for (const row of data.data || []) {
+    if (sent + failed >= limit) break;
+    if (row.next_attempt_at && new Date(row.next_attempt_at) > now) continue;
+    if (row.state === 'sending' && row.locked_until && new Date(row.locked_until) > now) continue;
+
+    const claim = await service.from('parking_recovery_queue').update({
+      state: 'sending',
+      locked_until: new Date(Date.now() + 120000).toISOString(),
+      attempts: row.attempts + 1
+    }).eq('id', row.id).eq('state', row.state).eq('attempts', row.attempts).select('id').maybeSingle();
+
+    if (claim.error || !claim.data) continue;
+
+    try {
+      // Re-verify incident is still open before sending
+      const incident = await service.from('incidents')
+        .select('id, state, community_id, plate, type, priority, description, dwelling_id, occurred_at')
+        .eq('id', row.incident_id)
+        .eq('community_id', row.community_id)
+        .maybeSingle();
+
+      if (!incident.data || incident.data.state !== 'Abierta') {
+        await service.from('parking_recovery_queue').update({
+          state: 'failed',
+          locked_until: null,
+          last_error: 'Incident no longer open',
+          next_attempt_at: '2099-12-31T00:00:00.000Z'
+        }).eq('id', row.id).eq('state', 'sending');
+        blocked++;
+        continue;
+      }
+
+      // Build message using existing outboxBody logic but adapted for recovery
+      const e = incident.data;
+      const link = appUrl + '?openIncident=' + encodeURIComponent(e.id);
+      const bodyText = [
+        'Nueva incidencia',
+        'Identificador: ' + e.id,
+        'Tipo: ' + e.type,
+        'Estado: ' + e.state,
+        'Matrícula: ' + (e.plate || '--'),
+        'Prioridad: ' + (e.priority || 'Normal'),
+        'Descripción: ' + (e.description || 'Sin descripción'),
+        'Abrir expediente (requiere iniciar sesión): ' + link
+      ].join('\n');
+
+      const subject = 'Incidencia - nuevo registro';
+
+      const attachments: any[] = [];
+      if (row.attachment_path) {
+        const download = await service.storage.from(bucket).download(row.attachment_path);
+        if (download.error || !download.data) throw download.error || new Error('Missing attachment');
+        const bytes = new Uint8Array(await download.data.arrayBuffer());
+        if (bytes.length > 12 * 1024 * 1024) throw new Error('Attachment exceeds size limit');
+        attachments.push({ filename: 'Informe_incidencia.pdf', content: encode64(bytes) });
+      }
+
+      const bridgeResult = await sendViaAppsScriptBridge({
+        outboxId: row.id,
+        recipient: row.recipient_email,
+        event_type: 'incident.created',
+        entity: {
+          id: row.incident_id,
+          community_id: row.community_id,
+          plate: e.plate,
+          type: e.type,
+          priority: e.priority,
+          description: e.description,
+          dwelling_id: e.dwelling_id,
+          occurred_at: e.occurred_at
+        },
+        attachments: attachments.length > 0 ? attachments : undefined
+      });
+
+      if (!bridgeResult.success) {
+        const manualHold = '2099-12-31T00:00:00.000Z';
+        await service.from('parking_recovery_queue').update({
+          state: 'failed',
+          locked_until: null,
+          last_error: 'Bridge delivery failed: manual review required',
+          next_attempt_at: manualHold
+        }).eq('id', row.id).eq('state', 'sending');
+        blocked++;
+        continue;
+      }
+
+      // Mark as sent
+      const saved = await service.from('parking_recovery_queue').update({
+        state: 'sent',
+        provider_message_id: bridgeResult.messageId,
+        locked_until: null,
+        next_attempt_at: null,
+        sent_at: new Date().toISOString(),
+        last_error: null
+      }).eq('id', row.id).eq('state', 'sending');
+
+      if (saved.error) throw saved.error;
+      sent++;
+
+    } catch (err) {
+      const manualHold = '2099-12-31T00:00:00.000Z';
+      await service.from('parking_recovery_queue').update({
+        state: 'failed',
+        locked_until: null,
+        last_error: 'REVISIÓN MANUAL: entrega Gmail incierta. ' + String(err).slice(0, 390),
+        next_attempt_at: manualHold
+      }).eq('id', row.id).eq('state', 'sending');
+      failed++;
+    }
+  }
+
+  return { sent, failed, blocked };
 }
 
 async function isAdminRoot(req:Request, communityId: string): Promise<boolean> {
   // Extract auth token from headers
   const authHeader = req.headers.get('authorization') || '';
   const token = authHeader.replace(/^Bearer\s+/i, '');
-  
+
   if (!token) throw new Error('Missing authorization token');
-  
+
   // Verify token with Supabase
   const auth = await service.auth.getUser(token);
   if (auth.error || !auth.data.user) throw new Error('Invalid session');
-  
+
   const userId = auth.data.user.id;
-  
+
   // Check profile for root status and active state
   const profile = await service.from('profiles').select('is_root, state').eq('user_id', userId).single();
-  
+
   if (profile.error || !profile.data) throw new Error('Profile not found');
-  
+
   if (profile.data.state !== 'Activo') throw new Error('Inactive profile');
-  
+
   return profile.data.is_root === true;
-}Deno.serve(async (req:Request)=>{
+}
+Deno.serve(async (req:Request)=>{
   const origin=req.headers.get('origin');
   if(req.method==='OPTIONS')return optionsResponse(origin);
   if(req.method!=='POST'||!isAllowedOrigin(origin))return jsonResponse(403,{error:'Forbidden'},origin);
@@ -816,7 +1037,8 @@ async function isAdminRoot(req:Request, communityId: string): Promise<boolean> {
         for(const c of communities)try{reports.push(await saveReport(c,period,appUrl))}catch(e){reports.push({community:c.slug,error:String(e)})}
       }
       const outbox=await processOutbox(appUrl);
-      return jsonResponse(200,{ok:true,local,reports,outbox,dryRun:OPERATIONAL_EMAILS_DISABLED||Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false'},origin);
+      const recovery=await processRecoveryQueue(appUrl);
+      return jsonResponse(200,{ok:true,local,reports,outbox,recovery,dryRun:OPERATIONAL_EMAILS_DISABLED||Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false'},origin);
     }
     // The official PDF is authorized by the incident and stored privately.
     // Historic incidents may legitimately have no notification recipients.
@@ -1035,6 +1257,23 @@ async function isAdminRoot(req:Request, communityId: string): Promise<boolean> {
       if(error)throw error;
       return jsonResponse(200,{ok:true,reports:data||[]},origin);
     }
-    return jsonResponse(400,{error:'Unknown action'},origin);
+
+    // Admin recovery preview - READ ONLY
+    if(action==='admin-recovery-preview') {
+      const communityId=String(body.community_id||'');
+      if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(communityId))throw new Error('Invalid community id');
+      await authenticatedAdmin(req,communityId);
+      const preview=await adminRecoverObsoleteOutbox(communityId);
+      return jsonResponse(200,{ok:true,preview},origin);
+    }
+    // Admin recovery execution - ROOT only, explicit confirmation required
+    if(action==='admin-recovery-execute') {
+      const communityId=String(body.community_id||'');
+      if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(communityId))throw new Error('Invalid community id');
+      const result=await adminExecuteRecovery(req,communityId);
+      return jsonResponse(200,{ok:true,result},origin);
+    }
+
+return jsonResponse(400,{error:'Unknown action'},origin);
   }catch(e){return jsonResponse(400,{error:String(e)},origin)}
 });
