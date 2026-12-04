@@ -37,7 +37,7 @@ async function ownerGiveLow(v){const question=currentLanguage()==='en'
   ?`Deactivate ${v.MatriculaHabitual}? Its slot will be released where applicable and the vehicle will no longer have an assigned QR.`
   :`¿Dar de baja ${v.MatriculaHabitual}? Se liberará el slot si corresponde y el vehículo quedará sin QR asignado.`;
 if(!confirm(question))return;try{await call('saveVehicle',{ID_Vehiculo:v.ID_Vehiculo,MatriculaHabitual:v.MatriculaHabitual,Marca:v.Marca,Modelo:v.Modelo,Tipo:v.Tipo,Estado:'Baja',ModoPropietario:'1'});toast('Vehículo dado de baja.');await ownerData(true);ownerVehicles()}catch(e){err(e)}}
-async function ownerRequest(v,type){const existing=(state.cache.ownerRequests||[]).some(r=>r.ID_Vehiculo===v.ID_Vehiculo&&r.Tipo===type&&r.Estado==='Abierta');if(existing){toast('Ya existe una solicitud abierta de este tipo.',true);return}if(type==='REACTIVACION_VEHICULO'&&!['Suspendido','Baja'].includes(v.Estado)){toast('Este vehículo no está en un estado que permita solicitar activación.',true);return}if(type==='RENOVACION_QR'&&(v.Tipo==='Moto'||v.Estado!=='Activo'||!['1','2'].includes(String(v.Slot||''))||v.QR_Estado!=='Revocado')){toast(v.Tipo==='Moto'?'Las motos no utilizan QR.':!v.Slot?'El vehículo no tiene slot asignado.':'Solo se puede solicitar renovación cuando el QR está revocado.',true);return}const titulo=type==='REACTIVACION_VEHICULO'?'Solicitar activación':'Solicitar renovación QR',detalle=type==='REACTIVACION_VEHICULO'?(v.Tipo==='Moto'?'Al aprobar, la moto quedará Activa.':'Al aprobar, el vehículo quedará Desasignado. Después podrás asignarle un slot desde Mis vehículos; al asignarlo se generará un QR nuevo.'):'Al aprobar, el QR revocado será reemplazado por uno nuevo.';if(!confirm(`${titulo} para ${v.MatriculaHabitual}?\n\n${detalle}`))return;const motivo=prompt(type==='REACTIVACION_VEHICULO'?'Motivo de la activación (opcional):':'Motivo de la renovación QR (opcional):','');if(motivo===null)return;try{await call('createRequest',{ID_Vehiculo:v.ID_Vehiculo,Tipo:type,Motivo:motivo});toast(type==='REACTIVACION_VEHICULO'?'Solicitud de activación registrada.':'Solicitud de renovación QR registrada.');await ownerData(true);ownerVehicles()}catch(e){err(e)}}
+async function ownerRequest(v,type){const existing=(state.cache.ownerRequests||[]).some(r=>r.ID_Vehiculo===v.ID_Vehiculo&&r.Tipo===type&&r.Estado==='Abierta');if(existing){toast('Ya existe una solicitud abierta de este tipo.',true);return}if(type==='REACTIVACION_VEHICULO'&&!['Suspendido','Baja'].includes(v.Estado)){toast('Este vehículo no está en un estado que permita solicitar activación.',true);return}if(type==='RENOVACION_QR'&&(v.Tipo==='Moto'||v.Estado!=='Activo'||!['1','2'].includes(String(v.Slot||''))||v.QR_Estado!=='Revocado')){toast(v.Tipo==='Moto'?'Las motos no utilizan QR.':!v.Slot?'El vehículo no tiene slot asignado.':'Solo se puede solicitar renovación cuando el QR está revocado.',true);return}const titulo=type==='REACTIVACION_VEHICULO'?'Solicitar activación':'Solicitar renovación QR',detalle=type==='REACTIVACION_VEHICULO'?(v.Tipo==='Moto'?'Al aprobar, la moto quedará Activa.':'Al aprobar, el vehículo quedará Desasignado. Después podrás asignarle un slot desde Mis vehículos; al asignarlo se generará un QR nuevo.'):'Al aprobar, el QR revocado será reemplazado por uno nuevo.';if(!confirm(`${titulo} para ${v.MatriculaHabitual}?\n\n${detalle}`))return;const motivo=prompt(type==='REACTIVACION_VEHICULO'?'Motivo de la activación (opcional):':'Motivo de la renovación QR (opcional):','');if(motivo===null)return;if(!motivo.trim()){toast('Indica el motivo de la solicitud.',true);return}try{await call('createRequest',{ID_Vehiculo:v.ID_Vehiculo,Tipo:type,Motivo:motivo});toast(type==='REACTIVACION_VEHICULO'?'Solicitud de activación registrada.':'Solicitud de renovación QR registrada.');await ownerData(true);ownerVehicles()}catch(e){err(e)}}
 
 function ownerAssignSlot(v,allVehicles){if(v.Tipo==='Moto'||!['Activo','Desasignado'].includes(v.Estado)){toast('Este vehículo no puede ocupar un slot.',true);return}const same=(allVehicles||[]).filter(x=>x.ID_Vivienda===v.ID_Vivienda&&x.ID_Vehiculo!==v.ID_Vehiculo&&x.Estado==='Activo'&&x.Tipo!=='Moto'),bySlot={};same.forEach(x=>{if(['1','2'].includes(String(x.Slot||'')))bySlot[String(x.Slot)]=x});const host=$('#owner-editor');host.innerHTML=`<form class="card form" id="owner-slot-form"><h2 class="wide">${v.Slot?'Cambiar':'Asignar'} slot · ${esc(v.MatriculaHabitual)}</h2><div class="field wide"><label>Selecciona slot</label><select name="Slot" id="owner-slot-select"><option value="1" ${String(v.Slot)==='1'?'selected':''}>Slot 1${bySlot['1']?' · actualmente '+esc(bySlot['1'].MatriculaHabitual):' · libre'}</option><option value="2" ${String(v.Slot)==='2'?'selected':''}>Slot 2${bySlot['2']?' · actualmente '+esc(bySlot['2'].MatriculaHabitual):' · libre'}</option></select></div><div class="message wide" id="owner-slot-info"></div><div class="wide actions"><button>Confirmar asignación</button><button type="button" class="secondary" id="owner-slot-cancel">Cancelar</button></div></form>`;const select=$('#owner-slot-select'),info=$('#owner-slot-info');const refresh=()=>{const occ=bySlot[select.value];info.innerHTML=occ?`El Slot ${esc(select.value)} está asignado a <b>${esc(occ.MatriculaHabitual)}</b>. Al confirmar, ese vehículo quedará Desasignado y ${esc(v.MatriculaHabitual)} pasará a ocupar el slot con su propia credencial.`:`El Slot ${esc(select.value)} está libre. Se asociará a ${esc(v.MatriculaHabitual)}${v.Estado==='Desasignado'?' y se generará un QR nuevo':''}.`};select.onchange=refresh;refresh();$('#owner-slot-cancel').onclick=()=>host.innerHTML='';$('#owner-slot-form').onsubmit=async e=>{e.preventDefault();const slot=select.value,occ=bySlot[slot];if(occ&&!confirm(`El Slot ${slot} está asignado a ${occ.MatriculaHabitual}.\n\n¿Liberarlo y asignarlo a ${v.MatriculaHabitual}?\n\nEl vehículo anterior quedará Desasignado y no se transferirá su QR.`))return;const b=e.submitter;busy(b);try{const out=await call('assignVehicleSlot',{ID_Vehiculo:v.ID_Vehiculo,Slot:slot,confirmReplace:!!occ});toast(out.message||'Slot actualizado.');await ownerData(true);ownerVehicles()}catch(x){toast(x.message,true);busy(b,false)}};host.scrollIntoView({behavior:'smooth'})}
 
@@ -100,6 +100,29 @@ async function ownerHome(){
     const longstay=reqs.filter(r=>r.Tipo==='PERMANENCIA_PROLONGADA'&&r.Estado==='Aprobada');
 
     const available=Math.max(0,hs.length*2-withSlot.length);
+    // Las acciones del inicio reutilizan los flujos existentes, sin escribir en Supabase.
+    const activeForActions=vs.filter(v=>v.Estado==='Activo');
+    const pendingFor=(v,type)=>reqs.some(r=>r.ID_Vehiculo===v.ID_Vehiculo
+      &&r.Tipo===type&&r.Estado==='Abierta');
+    const attention=vs.flatMap(v=>{
+      if(v.Estado==='Baja'||v.Estado==='Suspendido'){
+        return pendingFor(v,'REACTIVACION_VEHICULO')?[]:
+          [{v,kind:'reactivate',title:v.MatriculaHabitual+' está '+(v.Estado==='Baja'?'dado de baja.':'suspendido.'),
+            detail:v.Estado==='Baja'?'Si querés volver a utilizar este vehículo, solicitá su reactivación.':
+              'Su reactivación requiere aprobación de Administración.',
+            cta:'Solicitar reactivación'}];
+      }
+      if(v.Estado==='Desasignado'&&v.Tipo!=='Moto'){
+        return [{v,kind:'manage',title:v.MatriculaHabitual+' está registrado pero no tiene slot asignado.',
+          detail:'Gestioná el vehículo desde Mis vehículos.',cta:'Gestionar vehículo'}];
+      }
+      if(v.Estado==='Activo'&&v.Tipo!=='Moto'&&['1','2'].includes(String(v.Slot||''))
+        &&v.QR_Estado==='Revocado'&&!pendingFor(v,'RENOVACION_QR')){
+        return [{v,kind:'renew',title:'El QR de '+v.MatriculaHabitual+' está revocado.',
+          detail:'Necesita aprobación para emitir uno nuevo.',cta:'Solicitar nuevo QR'}];
+      }
+      return [];
+    });
 
     const card=(value,label,detail='',action='',alert=false)=>`
       <article
@@ -133,7 +156,12 @@ async function ownerHome(){
           ${
             v
               ? `<b>${esc(v.MatriculaHabitual||'Sin matrícula')}</b>
-                 <small>${esc([v.Marca,v.Modelo].filter(Boolean).join(' ')||'Vehículo activo')}</small>`
+                 <small>${esc([v.Marca,v.Modelo].filter(Boolean).join(' ')||'Vehículo activo')}</small>
+                 <small>${esc(v.QR_Estado==='Revocado'?'QR revocado':v.QR_Estado==='Activo'?'QR activo':'Sin QR activo')}</small>
+                 ${v.Estado==='Activo'&&v.Tipo!=='Moto'&&['1','2'].includes(String(v.Slot||''))
+                    &&v.QR_Estado==='Activo'&&v.QR_Token
+                      ? `<button type="button" class="secondary owner-home-slot-qr"
+                           data-vehicle-id="${esc(v.ID_Vehiculo)}">Ver QR</button>` : ''}`
               : `<b>Libre</b>
                  <small>Disponible para asignar</small>`
           }
@@ -193,6 +221,26 @@ async function ownerHome(){
       <section class="hero">
         <h1>Inicio</h1>
         <p>Resumen de tus viviendas, vehículos y gestiones.</p>
+      </section>
+
+      <section class="summary-section owner-home-houses-section">
+        <div class="head">
+          <div>
+            <h2>Mis viviendas</h2>
+            <div class="muted">
+              ${hs.length===1
+                ? '1 vivienda asociada a tu usuario'
+                : `${hs.length} viviendas asociadas a tu usuario`}
+            </div>
+          </div>
+        </div>
+
+        <div class="owner-home-houses">
+          ${
+            houseCards ||
+            '<div class="card empty">No tienes viviendas asociadas.</div>'
+          }
+        </div>
       </section>
 
       <section class="summary-section">
@@ -262,25 +310,35 @@ async function ownerHome(){
         </div>
       </section>
 
-      <section class="summary-section owner-home-houses-section">
-        <div class="head">
-          <div>
-            <h2>Mis viviendas</h2>
-            <div class="muted">
-              ${hs.length===1
-                ? '1 vivienda asociada a tu usuario'
-                : `${hs.length} viviendas asociadas a tu usuario`}
-            </div>
-          </div>
-        </div>
 
-        <div class="owner-home-houses">
-          ${
-            houseCards ||
-            '<div class="card empty">No tienes viviendas asociadas.</div>'
-          }
+      <section class="summary-section owner-home-quick-section">
+        <div class="head"><h2>Acciones rápidas</h2></div>
+        <div class="owner-home-quick-grid">
+          <article class="card owner-home-quick-card">
+            <h3>Vehículo temporal</h3>
+            <p>Usá otro vehículo temporalmente sin perder tu QR actual.</p>
+            <button type="button" class="secondary owner-home-quick-action"
+              data-action="temporary" ${activeForActions.length?'':'disabled'}>Asignar vehículo temporal</button>
+          </article>
+          <article class="card owner-home-quick-card">
+            <h3>Reemplazar vehículo</h3>
+            <p>Sustituí tu vehículo actual por uno nuevo. El vehículo anterior quedará de baja.</p>
+            <button type="button" class="secondary owner-home-quick-action"
+              data-action="replace" ${activeForActions.length?'':'disabled'}>Reemplazar vehículo</button>
+          </article>
         </div>
       </section>
+      ${attention.length?`<section class="summary-section owner-home-attention-section">
+        <div class="head"><h2>Requiere tu atención</h2></div>
+        <div class="owner-home-attention-list">
+          ${attention.map((item,i)=>`<article class="card owner-home-attention-item">
+            <div><h3>${esc(item.title)}</h3><p>${esc(item.detail)}</p></div>
+            <button type="button" class="secondary owner-home-attention-action"
+              data-attention-index="${i}">${esc(item.cta)}</button>
+          </article>`).join('')}
+        </div>
+      </section>`:''}
+      <div id="owner-editor"></div>
     `;
 
     document.querySelectorAll('[data-owner-summary]').forEach(el=>{
@@ -352,6 +410,51 @@ async function ownerHome(){
         go('ownerVehicles');
       };
     });
+    document.querySelectorAll('.owner-home-slot-qr').forEach(button=>{
+      button.onclick=()=>{
+        const vehicle=vs.find(v=>v.ID_Vehiculo===button.dataset.vehicleId);
+        if(vehicle&&vehicle.Estado==='Activo'&&vehicle.Tipo!=='Moto'&&
+           ['1','2'].includes(String(vehicle.Slot||''))&&
+           vehicle.QR_Estado==='Activo'&&vehicle.QR_Token)ownerQr(vehicle);
+      };
+    });
+    document.querySelectorAll('.owner-home-quick-action').forEach(button=>{
+      button.onclick=()=>{
+        const action=button.dataset.action,eligible=activeForActions;
+        const editor=$('#owner-editor');
+        editor.innerHTML=`<section class="card owner-home-action-picker">
+          <div class="head"><h3>${action==='temporary'?'Asignar vehículo temporal':'Reemplazar vehículo'}</h3>
+            <button type="button" class="secondary" id="owner-home-picker-close">Cerrar</button></div>
+          <p>Seleccioná el vehículo activo sobre el que querés realizar la gestión.</p>
+          <div class="actions">
+          ${eligible.map(v=>`<button type="button" class="secondary owner-home-select-vehicle"
+            data-vehicle-id="${esc(v.ID_Vehiculo)}">${esc(v.MatriculaHabitual)}</button>`).join('')}
+          </div></section>`;
+        $('#owner-home-picker-close').onclick=()=>editor.innerHTML='';
+        document.querySelectorAll('.owner-home-select-vehicle').forEach(select=>{
+          select.onclick=()=>{
+            const v=eligible.find(item=>item.ID_Vehiculo===select.dataset.vehicleId);
+            if(!v||v.Estado!=='Activo')return;
+            if(action==='replace')ownerReplaceVehicle(v);
+            else temporaryPeriodsPanel(v,ownerVehicles);
+          };
+        });
+        editor.scrollIntoView({behavior:'smooth',block:'start'});
+      };
+    });
+    document.querySelectorAll('.owner-home-attention-action').forEach(button=>{
+      button.onclick=()=>{
+        const item=attention[Number(button.dataset.attentionIndex)];
+        if(!item)return;
+        if(item.kind==='reactivate')ownerRequest(item.v,'REACTIVACION_VEHICULO');
+        else if(item.kind==='renew')ownerRequest(item.v,'RENOVACION_QR');
+        else {
+          state.cache.ownerHousingFilter=item.v.ID_Vivienda;
+          go('ownerVehicles');
+        }
+      };
+    });
+
 
   }catch(e){
     err(e);
