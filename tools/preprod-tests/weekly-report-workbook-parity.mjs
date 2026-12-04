@@ -67,7 +67,9 @@ if(labelStart>=0){
 // Verify construction order without mutating ExcelJS workbook views at runtime.
 const makeSheetNames=[...src.matchAll(/const (?:summary|vivienda|owners|detailSheet|pending|repeat)=makeSheet\(workbook,'([^']+)'/g)].map(m=>m[1]);
 assert.deepEqual(makeSheetNames,
-  ['Resumen semanal','Por vivienda','Por propietario','Detalle incidencias','Pendientes anteriores','Reincidencias']);
+  labelStart>=0
+    ? ['Resumen semanal','Por vivienda','Por propietario','Detalle incidencias','Pendientes anteriores','Reincidencias']
+    : ['Por vivienda','Por propietario','Detalle incidencias','Pendientes anteriores','Reincidencias','Resumen semanal']);
 assert.match(src,/if\(action==='download-current-weekly-report'\)/);
 assert.match(src,/const result=await buildWorkbook\(community,period,appUrl,now\)/);
-console.log('Weekly XLSX Madrid timestamps, DST, historical cut-off, 365-day window, housing labels and first summary tab: OK');
+console.log('Weekly XLSX Madrid timestamps, DST, historical cut-off, 365-day window, backend-version-aware recurrence and sheet order: OK');
