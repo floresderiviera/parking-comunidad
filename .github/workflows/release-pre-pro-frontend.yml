@@ -1,0 +1,30 @@
+name: Release PRE to PRO - frontend only
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'assets/**'
+      - 'scanner/**'
+      - 'tools/preprod-tests/**'
+      - '.github/workflows/release-pre-pro-frontend.yml'
+permissions:
+  contents: read
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run check:frontend
+      - run: npm run build:vite
+      - run: node --check assets/js/admin/incidents.js
+      - run: node --check assets/js/owner/owner.js
+      - run: node --check assets/js/supabase/requests.js
+      - run: node --input-type=module --check < assets/js/supabase/router.js

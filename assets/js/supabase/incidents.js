@@ -195,13 +195,50 @@
     const creator = includeActors ? (refs.profiles.get(row.created_by) || {}) : {};
     const closer = includeActors ? (refs.profiles.get(row.closed_by) || {}) : {};
     const eventOwner = refs.profiles.get(row.responsible_at_event_user_id) || {};
+    // A current plate match is only a display hint, NOT proof of ownership at the event.
+    // Require one distinct vehicle; ambiguous matches must never pick the first match.
+    // Historical dwelling/vehicle/responsible_at_event and compliance remain unchanged.
+    const possibleLateMatch = !row.vehicle_id && row.type === 'Matrícula no registrada';
+    const observed = normalizePlate(row.infraction_plate || row.observed_plate);
+    const matchesById = new Map();
+    if (possibleLateMatch && observed) {
+      for (const item of refs.vehicles || []) {
+        const id = item.ID_Vehiculo || item.id;
+        if (id && normalizePlate(item.MatriculaHabitual) === observed) matchesById.set(id, item);
+      }
+    }
+    const registeredLater = matchesById.size === 1 ? [...matchesById.values()][0] : null;
+    const laterHousing = registeredLater?.ID_Vivienda
+      ? refs.housingById.get(registeredLater.ID_Vivienda) || null
+      : null;
+    const laterBlock = String(laterHousing?.Bloque || '').trim().replace(/^Bloque\s+/i, '');
+    const laterFloor = String(laterHousing?.Planta || '').trim();
+    const laterDoor = String(laterHousing?.Apartamento || '').trim().toUpperCase();
+    const laterHousingLabel = laterBlock && laterFloor && laterDoor
+      ? `Bloque ${laterBlock}, ${laterFloor}${laterDoor}`
+      : '';
+    const lateMatchStatus = !possibleLateMatch ? 'No aplica'
+      : !observed ? 'Sin matrícula'
+      : matchesById.size > 1 ? 'Revisión manual: coincidencias múltiples'
+      : matchesById.size === 1 ? 'Coincidencia actual única (no confirma responsabilidad histórica)'
+      : 'Sin coincidencia actual';
     return {
       ID_Incidencia: row.id,
       ID_PropietarioAlHecho: row.responsible_at_event_user_id || '',
       NombrePropietarioAlHecho: eventOwner.name || eventOwner.email || '',
       ID_Evento: row.event_id || '',
       ID_Vivienda: row.dwelling_id || '',
+      ViviendaAtribuidaPosteriormente: !!row.dwelling_attributed_late,
+      FechaAtribucionVivienda: row.dwelling_attributed_at || '',
+      VehiculoAtribucionVivienda: row.dwelling_attributed_vehicle_id || '',
       ID_Vehiculo: row.vehicle_id || '',
+      ID_VehiculoRegularizado: registeredLater?.ID_Vehiculo || registeredLater?.id || '',
+      EstadoAsociacionPosterior: lateMatchStatus,
+      NumeroCoincidenciasPosteriores: matchesById.size,
+      MatriculaRegularizada: registeredLater?.MatriculaHabitual || '',
+      ViviendaRegularizada: registeredLater?.ID_Vivienda || '',
+      EtiquetaViviendaRegularizada: laterHousingLabel,
+      EstadoVehiculoRegularizado: registeredLater?.Estado || '',
       FechaHora: row.occurred_at,
       Usuario: creator.email || '',
       NombreUsuario: creator.name || creator.email || '',
@@ -432,7 +469,10 @@
       };
     };
     return open
-      .filter((row) => (vehicle && row.ID_Vehiculo === vehicle.ID_Vehiculo) || (!vehicle && query && normalizePlate(row.MatriculaObservada) === query))
+      // A plate can become registered after the original unregistered incident.
+      // Keep that open incident visible without rewriting its historical vehicle_id.
+      .filter((row) => (vehicle && row.ID_Vehiculo === vehicle.ID_Vehiculo) ||
+        (query && normalizePlate(row.MatriculaObservada || row.MatriculaInfraccion) === query))
       .map((row) => {
         const own = brief(row);
         const qrLinked = isLinkedQr(row);
@@ -715,10 +755,6 @@
 
   async function saveIncident(payload) {
     const boot = await appBootstrap();
-
-    if (!String(payload.Descripcion || '').trim()) {
-      throw new Error('Completa la observación / descripción.');
-    }
 
     const photos = [...new Set(
       (Array.isArray(payload.Fotos) ? payload.Fotos : [payload.Foto])
