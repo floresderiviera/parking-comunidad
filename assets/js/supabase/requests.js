@@ -14,8 +14,10 @@
     function mapRequest(row, refs) {
       const h = refs.housingById.get(row.dwelling_id) || {};
       const v = refs.vehicleById.get(row.vehicle_id) || {};
-      const requester = refs.profiles.get(row.requested_by) || {};
-      const resolver = refs.profiles.get(row.resolved_by) || {};
+      const requester = refs.profiles.get(row.requested_actor_user_id || row.requested_by) || {};
+      const requesterIsRoot = !!row.requested_actor_user_id && !row.requested_by;
+      const resolver = refs.profiles.get(row.resolved_actor_user_id || row.resolved_by) || {};
+      const resolverIsRoot = !!row.resolved_actor_user_id && !row.resolved_by;
       const requestOwner = refs.profiles.get(row.responsible_at_request_user_id) || {};
 
       return {
@@ -26,7 +28,7 @@
         NombrePropietarioAlHecho: requestOwner.name || requestOwner.email || '',
         FechaHora: row.requested_at,
         Usuario: requester.email || '',
-        NombreSolicitante: requester.name || requester.email || '',
+        NombreSolicitante: requesterIsRoot ? 'ROOT técnico' : (requester.name || requester.email || ''),
         Bloque: h.Bloque || '',
         Planta: h.Planta || '',
         Apartamento: h.Apartamento || '',
@@ -50,7 +52,7 @@
         FechaFin: row.end_date || '',
         FechaResolucion: row.resolved_at || '',
         UsuarioResolucion: resolver.email || '',
-        NombreResolucion: resolver.name || resolver.email || '',
+        NombreResolucion: resolverIsRoot ? 'ROOT técnico' : (resolver.name || resolver.email || ''),
         ObservacionesResolucion: row.resolution_notes || ''
       };
     }
