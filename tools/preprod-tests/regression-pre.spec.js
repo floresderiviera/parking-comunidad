@@ -1,6 +1,8 @@
 const { test, expect } = require('@playwright/test');
 
-const PRE =
+// Read-only navigation regression can target PRE (default) or PRO.
+// Never run mutations, incident creation, request approvals or configuration writes.
+const PRE = process.env.E2E_BASE_URL ||
   'https://floresderiviera.github.io/parking-comunidad/preproduccion/';
 
 const ACCOUNTS = {
