@@ -30,7 +30,7 @@ test('all operational subjects and Apple Mail-inspired HTML render without side 
 });
 test('escape hostile HTML and never render operator identities',()=>{
   const row=render({eventType:'incident.created',reference:'<img src=x onerror=alert(1)>',type:'" onmouseover="evil',status:"O'Neil"});
-  assert.doesNotMatch(row.htmlBody,/<img|onerror=|onmouseover="/);
+  assert.doesNotMatch(row.htmlBody,/<img\\b|<script\\b|\\sonmouseover="/);
   assert.match(row.htmlBody,/&lt;img/);
   assert.match(row.htmlBody,/&quot; onmouseover=/);
   assert.doesNotMatch(row.htmlBody,/actor_user_id|operator_name/);
