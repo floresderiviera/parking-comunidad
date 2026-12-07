@@ -272,23 +272,22 @@ async function navigateAll(
   expected
 ) {
   for (const [view] of expected) {
-    const item =
-      page.locator(
-        `#nav button[data-view="${view}"]`
-      );
+    await test.step(`Navegar a ${view}`, async () => {
+      const item =
+        page.locator(
+          `#nav button[data-view="${view}"]`
+        );
 
-    await item.click();
+      await item.click();
 
-    await waitViewReady(page);
+      // Readiness is an observable UI state. Waiting for networkidle is
+      // unreliable when Supabase requests or refreshes overlap navigation.
+      await waitViewReady(page);
 
-    await page.waitForLoadState(
-      'networkidle',
-      { timeout: 15000 }
-    );
-
-    await expect(
-      page.locator('#main .retry-state')
-    ).toHaveCount(0);
+      await expect(
+        page.locator('#main .retry-state')
+      ).toHaveCount(0);
+    });
   }
 }
 
@@ -501,6 +500,9 @@ test.describe('PRE · ADMIN', () => {
   );
 
   test('navegación completa sin acceso a Sistema', async ({ page }) => {
+    // Login plus nine independently verified screens can exceed the default
+    // 30-second test timeout even when each navigation is healthy.
+    test.setTimeout(120000);
     const errors =
       monitorBrowser(page);
 
