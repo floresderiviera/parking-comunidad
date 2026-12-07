@@ -59,7 +59,7 @@ test('owner endpoint never exposes administrative signed URL',()=>{
  assert.match(ownerBranch,/pdf_base64:encode64\(generateOwnerSafePdf\(incident\)\)/);
  assert.doesNotMatch(ownerBranch,/createSignedUrl|attachment_path/);
  assert.match(owner,/result\?\.audience!=='OWNER'/);
- assert.match(owner,/downloadIncidentPdfFile\(safeUrl,incident\)/);
+ assert.match(owner,/downloadIncidentPdfFile\(safeUrl,\{ID_Incidencia:incident\.ID_Incidencia,Estado:'Cerrada'\}\)/);
 });
 test('OWNER email attachment is generated from verified current property',()=>{
  const p=edge.slice(edge.indexOf('async function processOutbox('),edge.indexOf('async function authenticatedAdmin('));

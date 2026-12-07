@@ -86,7 +86,7 @@ async function ownerIncidents(){try{const {hs,incs}=await ownerData(),hm=Object.
       String.fromCharCode(...bytes.slice(0,5))!=='%PDF-')
       throw new Error('El informe del propietario no es un PDF válido.');
     const safeUrl=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
-    try{await downloadIncidentPdfFile(safeUrl,incident)}
+    try{await downloadIncidentPdfFile(safeUrl,{ID_Incidencia:incident.ID_Incidencia,Estado:'Cerrada'})}
     finally{URL.revokeObjectURL(safeUrl)}
   }catch(error){toast(error.message||'No se pudo descargar el PDF oficial.',true)}
   finally{busy(button,false)}

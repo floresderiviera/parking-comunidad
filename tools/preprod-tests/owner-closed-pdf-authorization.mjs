@@ -26,7 +26,7 @@ assert.match(router,/roles\.some\(role=>\['ADMIN','PROPIETARIO'\]/);
 assert.match(owner,/owner-incident-pdf/);
 assert.match(owner,/incident\.Estado!=='Cerrada'/);
 assert.match(owner,/result\?\.audience!=='OWNER'/);
-assert.match(owner,/downloadIncidentPdfFile\(safeUrl,incident\)/);
+assert.match(owner,/downloadIncidentPdfFile\(safeUrl,\{ID_Incidencia:incident\.ID_Incidencia,Estado:'Cerrada'\}\)/);
 assert.doesNotMatch(owner,/downloadIncidentPdfFile\(result\.url,incident\)/);
 assert.match(i18n,/"Descargar PDF final": "Download final PDF"/);
 let profile={state:'Activo',is_root:false},membership={state:'Activo',roles:['PROPIETARIO']},own=true;
