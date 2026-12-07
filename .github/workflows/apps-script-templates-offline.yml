@@ -1,0 +1,20 @@
+name: Apps Script notification templates offline
+on:
+  pull_request:
+    branches: [supabase-poc]
+    paths:
+      - 'legacy-apps-script/OperationalEmailTemplates.preview.gs'
+      - 'tools/preprod-tests/apps-script-operational-template-preview.test.mjs'
+      - '.github/workflows/apps-script-templates-offline.yml'
+permissions:
+  contents: read
+jobs:
+  preview-only:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate pure offline templates
+        run: node --test tools/preprod-tests/apps-script-operational-template-preview.test.mjs
