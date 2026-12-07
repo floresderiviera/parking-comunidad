@@ -10,3 +10,6 @@ test-results/
 dist/
 
 supabase/.branches/
+
+# Local single-use review and anti-duplicate records; never commit personal emails.
+.parking-mail-test/
