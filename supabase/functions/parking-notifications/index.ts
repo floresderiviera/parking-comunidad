@@ -1,6 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import ExcelJS from 'npm:exceljs@4.4.0';
-import { generateOwnerSafePdf } from './owner-safe-pdf.mjs';
 import { isAllowedOrigin, jsonResponse, optionsResponse, corsHeaders } from '../_shared/http.ts';
 
 type RecordRow = Record<string, any>;
@@ -598,7 +597,7 @@ async function processOutbox(appUrl:string,limit=20) {
     if(sent+failed>=limit)break;
     if(row.next_attempt_at && new Date(row.next_attempt_at)>now)continue;
     if(row.state==='sending'&&row.locked_until&&new Date(row.locked_until)>now)continue;
-    if((row.event_type==='incident.closed'&&row.recipient_kind!=='OWNER'||row.event_type==='weekly.report')&&!row.attachment_path){blocked++;continue;}
+    if(['incident.closed','weekly.report'].includes(row.event_type)&&!row.attachment_path){blocked++;continue;}
     const claim=await service.from('parking_notification_outbox').update({
       state:'sending',locked_until:new Date(Date.now()+120000).toISOString(),attempts:row.attempts+1
     }).eq('id',row.id).eq('state',row.state).eq('attempts',row.attempts)
@@ -623,26 +622,10 @@ async function processOutbox(appUrl:string,limit=20) {
         continue;
       }
       const {subject,body}=message;
-      const isOwnerClosure=row.event_type==='incident.closed'&&row.recipient_kind==='OWNER';
-      const attachmentError=isOwnerClosure?null:outboxAttachmentError(row);
+      const attachmentError=outboxAttachmentError(row);
       if(attachmentError)throw new Error(attachmentError);
       const attachments:any[]=[];
-      if(isOwnerClosure){
-        // Never attach the ADMIN official report to an OWNER notification.
-        // Confirm both frozen and CURRENT ownership immediately before creating a safe PDF.
-        const incident=assertData<RecordRow>(await service.from('incidents')
-          .select('id,community_id,dwelling_id,state,type,close_action,closed_at,responsible_at_event_user_id')
-          .eq('id',row.entity_id).eq('community_id',row.community_id).single(),'owner incident');
-        if(incident.state!=='Cerrada'||!incident.dwelling_id||
-          incident.responsible_at_event_user_id!==row.recipient_user_id)
-          throw new Error('Owner notice is not attributable to original owner');
-        const dwelling=assertData<RecordRow[]>(await service.from('dwellings').select('id')
-          .eq('id',incident.dwelling_id).eq('community_id',row.community_id)
-          .eq('responsible_user_id',row.recipient_user_id).limit(1),'owner dwelling');
-        if(!dwelling.length)throw new Error('Owner no longer assigned to incident dwelling');
-        const safeBytes=generateOwnerSafePdf(incident);
-        attachments.push({filename:'Informe_cierre_propietario.pdf',content:encode64(safeBytes)});
-      }else if(row.attachment_path){
+      if(row.attachment_path){
         const download=await service.storage.from(bucket).download(row.attachment_path);
         if(download.error||!download.data)throw download.error||new Error('Missing attachment');
         const bytes=new Uint8Array(await download.data.arrayBuffer());
@@ -720,16 +703,16 @@ async function authenticatedOfficialPdfReader(req:Request, incident:RecordRow) {
   const id=auth.data.user.id;
   const profile=assertData<RecordRow>(await service.from('profiles').select('is_root,state').eq('user_id',id).single(),'profile');
   if(profile.state!=='Activo')throw new Error('Inactive profile');
-  if(profile.is_root)return {id,audience:'ADMIN'};
+  if(profile.is_root)return id;
   const membership=assertData<RecordRow>(await service.from('community_members').select('roles,state').eq('community_id',incident.community_id).eq('user_id',id).single(),'membership');
   if(membership.state!=='Activo')throw new Error('Inactive membership');
   const roles=Array.isArray(membership.roles)?membership.roles:[];
-  if(roles.includes('ADMIN'))return {id,audience:'ADMIN'};
+  if(roles.includes('ADMIN'))return id;
   if(!roles.includes('PROPIETARIO'))throw new Error('Not authorized to read official incident PDF');
   if(!incident.dwelling_id)throw new Error('Incident has no attributable dwelling');
   const dwelling=assertData<RecordRow[]>(await service.from('dwellings').select('id').eq('id',incident.dwelling_id).eq('community_id',incident.community_id).eq('responsible_user_id',id).limit(1),'authorized dwelling');
   if(!dwelling.length)throw new Error('Incident dwelling is not assigned to owner');
-  return {id,audience:'OWNER'};
+  return id;
 }
 Deno.serve(async (req:Request)=>{
   const origin=req.headers.get('origin');
@@ -760,16 +743,9 @@ Deno.serve(async (req:Request)=>{
       const incidentId=String(body.incident_id||'');
       if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(incidentId))throw new Error('Invalid incident id');
       const incident=assertData<RecordRow>(await service.from('incidents')
-        .select('id,community_id,dwelling_id,state,type,close_action,closed_at').eq('id',incidentId).single(),'incident');
-      const authorized=await authenticatedOfficialPdfReader(req,incident);
+        .select('id,community_id,dwelling_id,state').eq('id',incidentId).single(),'incident');
+      await authenticatedOfficialPdfReader(req,incident);
       if(incident.state!=='Cerrada')throw new Error('Official PDF requires a closed case');
-      if(authorized.audience==='OWNER'){
-        // Generated entirely on the trusted server, from a strict field allow-list.
-        // No signed URL to the administrator's PDF is ever issued for OWNER.
-        return jsonResponse(200,{
-          ok:true,audience:'OWNER',pdf_base64:encode64(generateOwnerSafePdf(incident))
-        },origin);
-      }
       const expected=incident.community_id+'/incidents/'+incident.id+'/informe-oficial.pdf';
       if(!await privateObjectExists(expected)){
         return jsonResponse(200,{
