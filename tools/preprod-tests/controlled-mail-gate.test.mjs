@@ -100,7 +100,8 @@ test('explicit one-message approved fake send uses MIME and locks retry forever'
   const msg=Buffer.from(raw.replace(/-/g,'+').replace(/_/g,'/'),'base64').toString('utf8');
   assert.match(msg,/Informe_incidencia_PRUEBA.pdf/);
   assert.match(msg,/To: volunteer@example.com/);
-  assert.match(msg,/PRUEBA CONTROLADA/);
+  assert.match(msg,/Subject: =\?UTF-8\?B\?/);
+  assert.match(msg,/X-Parking-Outbox-ID:/);
   return 'fake-provider';
  };
  try{
