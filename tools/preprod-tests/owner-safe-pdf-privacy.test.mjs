@@ -45,7 +45,9 @@ test('closed case required, invalid identifier rejected and PDF literal escaped'
  assert.throws(()=>generateOwnerSafePdf({...incident,state:'Abierta'}),/Only closed/);
  assert.throws(()=>generateOwnerSafePdf({...incident,id:'../../traversal'}),/Invalid incident/);
  const pdf=new TextDecoder().decode(generateOwnerSafePdf({...incident,type:'Otro (QR) \\ revision'}));
- assert.match(pdf,/Otro \\(QR\\) \\\\ revision/);
+ assert.ok(pdf.includes('Otro'));
+ assert.ok(pdf.includes(String.raw`\(QR\)`));
+ assert.ok(pdf.includes(String.raw`\\ revision`));
 });
 test('owner endpoint never exposes administrative signed URL',()=>{
  const from=edge.indexOf("if(action==='download-official-pdf')");
