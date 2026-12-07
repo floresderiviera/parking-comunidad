@@ -41,7 +41,7 @@ function environment(){
     },
     ContentService:{
       MimeType:{JSON:'application/json'},
-      createTextOutput:value=>({setMimeType(){return {content:value}}})
+      createTextOutput:value=>({content:value,setMimeType(){return this;}})
     }
   };
   vm.runInNewContext(sources,ctx,{timeout:1000});
