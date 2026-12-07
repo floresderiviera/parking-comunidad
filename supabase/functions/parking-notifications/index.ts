@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import ExcelJS from 'npm:exceljs@4.4.0';
+import { sendViaAppsScript } from './apps-script-mail.ts';
 import { isAllowedOrigin, jsonResponse, optionsResponse, corsHeaders } from '../_shared/http.ts';
 
 type RecordRow = Record<string, any>;
@@ -514,7 +515,8 @@ async function privateObjectExists(objectPath:string) {
 async function outboxBody(row:RecordRow,appUrl:string) {
   if(row.event_type==='weekly.report')return {
     subject:'Informe semanal de incidencias - Parking Comunidad',
-    body:'Se adjunta el informe semanal en Excel. Su contenido es confidencial.'
+    body:'Se adjunta el informe semanal en Excel. Su contenido es confidencial.',
+    event:{eventType:'weekly.report' as const}
   };
   const table=row.event_type.startsWith('incident.')?'incidents':'requests';
   // case_missing_obsolete_v1: only obsolete creation notifications may be retired.
@@ -534,7 +536,13 @@ async function outboxBody(row:RecordRow,appUrl:string) {
   // Do not expose internal close comments or third-party vehicle information.
   const body=[text,'Identificador: '+e.id,'Tipo: '+e.type,
     'Estado: '+e.state,'Abrir expediente (requiere iniciar sesión): '+link].join('\n');
-  return {subject:label+' - '+(row.event_type.endsWith('.created')?'nuevo registro':'resolución'),body};
+  const event={eventType:row.event_type,
+    reference:String(e.id),type:String(e.type||''),status:String(e.state||''),caseUrl:link,
+    ...(row.event_type==='request.resolved'?{resolution:/^(aprobada|aprobado|approved)$/i.test(String(e.state||''))?'approved':
+        /^(rechazada|rechazado|denegada|denegado|rejected)$/i.test(String(e.state||''))?'rejected':''}:{})};
+  if(row.event_type==='request.resolved'&&!event.resolution)
+    throw new Error('Unsupported request resolution for operational email');
+  return {subject:label+' - '+(row.event_type.endsWith('.created')?'nuevo registro':'resolución'),body,event};
 }
 // Historical quarantine is enforced in code, not by deleting or rewriting outbox records.
 // Must be set deliberately to the activation instant (UTC) before any future live release.
@@ -621,7 +629,7 @@ async function processOutbox(appUrl:string,limit=20) {
         blocked++;
         continue;
       }
-      const {subject,body}=message;
+      const {event}=message;
       const attachmentError=outboxAttachmentError(row);
       if(attachmentError)throw new Error(attachmentError);
       const attachments:any[]=[];
@@ -647,9 +655,9 @@ async function processOutbox(appUrl:string,limit=20) {
         blocked++;
         continue;
       }
-      if(!GMAIL_CLIENT_ID || !GMAIL_CLIENT_SECRET || !GMAIL_REFRESH_TOKEN)
-        throw new Error('Gmail OAuth2 credentials not configured');
-      // Gmail send has no equivalent of Resend's Idempotency-Key. Fail closed:
+      if(!Deno.env.get('PARKING_MAILAPP_WEBAPP_URL') || !Deno.env.get('PARKING_MAILAPP_BRIDGE_SECRET'))
+        throw new Error('Apps Script MailApp transport not configured');
+      // MailApp has an immutable Apps Script ledger and cannot guarantee recipient delivery. Fail closed:
       // before the network send, lock for manual reconciliation if delivery is ambiguous.
       const manualHold='2099-12-31T00:00:00.000Z';
       const reserved=await service.from('parking_notification_outbox')
@@ -657,7 +665,12 @@ async function processOutbox(appUrl:string,limit=20) {
         .eq('id',row.id).eq('state','sending').select('id').maybeSingle();
       if(reserved.error||!reserved.data)throw reserved.error||new Error('Send lock not acquired');
       sendAttempted=true;
-      const providerMessageId = await sendViaGmailApi(row.recipient_email,subject,body,attachments,row.id);
+      const providerMessageId = await sendViaAppsScript({
+        outboxId:row.id,recipient:row.recipient_email,event,attachments
+      },{
+        url:Deno.env.get('PARKING_MAILAPP_WEBAPP_URL')||'',
+        secret:Deno.env.get('PARKING_MAILAPP_BRIDGE_SECRET')||''
+      });
       const saved=await service.from('parking_notification_outbox').update({
         state:'sent',provider_message_id:providerMessageId,locked_until:null,next_attempt_at:null,
         sent_at:new Date().toISOString(),last_error:null
@@ -672,7 +685,7 @@ async function processOutbox(appUrl:string,limit=20) {
         new Date(Date.now()+Math.min(24,2**Math.min(row.attempts+1,5))*3600000).toISOString();
       const failure=await service.from('parking_notification_outbox').update({
         state:'failed',locked_until:null,
-        last_error:(sendAttempted?'REVISIÓN MANUAL: entrega Gmail incierta. ':'')+String(err).slice(0,390),
+        last_error:(sendAttempted?'REVISIÓN MANUAL: entrega MailApp incierta. ':'')+String(err).slice(0,390),
         next_attempt_at:delay
       }).eq('id',row.id).eq('state','sending');
       if(failure.error)console.error('Could not preserve outbox failure state for '+row.id);
