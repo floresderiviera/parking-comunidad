@@ -23,11 +23,12 @@ function parkingMailTemplateLink_(value) {
   var raw=String(value);
   // Only authenticated https destinations; never expose tokens or credentials.
   if (/\s|[<>"'\\]/.test(raw)) throw new Error('URL de expediente no válida');
-  var parsed;
-  try { parsed=new URL(raw); } catch(_e) { throw new Error('URL de expediente no válida'); }
-  if(parsed.protocol!=='https:' || !parsed.hostname ||
-     parsed.username || parsed.password || parsed.hash ||
-     /(?:^|[?&])(?:token|access_token|apikey|key|secret|password)=/i.test(parsed.search))
+  // Apps Script V8 does not guarantee WHATWG URL is available.
+  // Signed payload still originates from the trusted Supabase app URL.
+  var match=raw.match(/^https:\/\/([A-Za-z0-9.-]+)(?::443)?(?:\/[^#]*)?$/);
+  if(!match||match[1].startsWith('.')||match[1].endsWith('.')||
+     /\.\./.test(match[1])||/[?#]$/.test(match[1])||
+     /(?:^|[?&])(?:token|access_token|apikey|key|secret|password)=/i.test(raw))
     throw new Error('URL de expediente no segura');
   return raw;
 }
