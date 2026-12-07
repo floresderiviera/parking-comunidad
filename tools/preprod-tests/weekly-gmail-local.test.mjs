@@ -136,7 +136,7 @@ test('Admin authorization occurs before any report version mutation',()=>{
 test('DRY_RUN does not call Gmail or mark sent; ambiguous failures hold for manual review',()=>{
   const x=extract('async function processOutbox(', 'async function authenticatedAdmin(');
   const dry=x.indexOf("Deno.env.get('PARKING_EMAIL_DRY_RUN')");
-  const send=x.indexOf('sendViaGmailApi(');
+  const send=x.indexOf('sendViaAppsScript(');
   assert.ok(dry>=0&&send>dry);
   assert.match(x,/REVISI[ÓO]N MANUAL/);
   assert.match(x,/sendAttempted/);
