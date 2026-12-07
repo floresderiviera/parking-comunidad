@@ -320,6 +320,9 @@ async function logout(page, errors = null) {
       logoutVisible: !!document.querySelector('#logout'),
       toast: document.querySelector('#toast')?.innerText || '',
       app: document.querySelector('#app')?.innerText?.slice(0, 800) || ''
+    })).catch(diagnosticError => ({
+      diagnosticsUnavailable: String(diagnosticError),
+      pageClosed: page.isClosed()
     }));
 
     throw new Error(
@@ -380,6 +383,10 @@ test.describe('PRE · ROOT', () => {
   );
 
   test('login, navegación ADMIN, Sistema y logout', async ({ page }) => {
+    // ROOT visits every ADMIN view plus Sistema, which can exceed Playwright's
+    // generic 30-second test timeout while loading the actual Supabase data.
+    // Keep every assertion: a longer deadline must not mask broken logout.
+    test.setTimeout(90000);
     const errors =
       monitorBrowser(page);
 
