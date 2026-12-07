@@ -550,6 +550,21 @@ function isEligibleOutboxCreation(row:RecordRow,cutoff:string):boolean {
   const timestamp=Date.parse(String(row?.created_at||''));
   return Number.isFinite(timestamp)&&timestamp>=Date.parse(cutoff);
 }
+// Validate the recorded recipient against current identity, address and community role.
+// A missing user id (e.g. deleted profile) is never an authorization to send to a stale email.
+function outboxRecipientAuthorizationError(row:RecordRow, profile:RecordRow | null, membership:RecordRow | null):string | null {
+  if(!row.recipient_user_id) return 'Notification recipient has no linked user';
+  if(!profile || profile.state!=='Activo') return 'Notification recipient profile is not active';
+  if(!membership || membership.state!=='Activo') return 'Notification recipient community membership is not active';
+  const email=String(profile.email||'').trim().toLowerCase();
+  const destination=String(row.recipient_email||'').trim().toLowerCase();
+  if(!email || !destination || email!==destination) return 'Notification address no longer matches profile';
+  const roles=Array.isArray(membership.roles)?membership.roles:[];
+  if(row.recipient_kind==='ADMIN' && !roles.includes('ADMIN')) return 'Notification admin role revoked';
+  if(row.recipient_kind==='OWNER' && !roles.includes('PROPIETARIO')) return 'Notification owner role revoked';
+  if(!['ADMIN','OWNER'].includes(row.recipient_kind)) return 'Unknown recipient kind';
+  return null;
+}
 async function processOutbox(appUrl:string,limit=20) {
   if(OPERATIONAL_EMAILS_DISABLED) return {sent:0,failed:0,blocked:0,mode:'MANUAL_ONLY'};
   const cutoff=outboxSendNotBefore();
@@ -573,11 +588,11 @@ async function processOutbox(appUrl:string,limit=20) {
     if(claim.error||!claim.data)continue;
     let sendAttempted=false;
     try {
-      if(row.recipient_user_id){
-        const p=assertData<RecordRow>(await service.from('profiles').select('state').eq('user_id',row.recipient_user_id).single(),'recipient');
-        const m=await service.from('community_members').select('state,roles').eq('community_id',row.community_id).eq('user_id',row.recipient_user_id).single();
-        if(p.state!=='Activo'||m.error||m.data?.state!=='Activo'||(row.recipient_kind==='ADMIN'&&!(m.data.roles||[]).includes('ADMIN')))throw new Error('Recipient no longer authorized');
-      }
+      if(!row.recipient_user_id) throw new Error('Notification recipient has no linked user');
+      const p=assertData<RecordRow>(await service.from('profiles').select('state,email').eq('user_id',row.recipient_user_id).single(),'recipient');
+      const m=await service.from('community_members').select('state,roles').eq('community_id',row.community_id).eq('user_id',row.recipient_user_id).single();
+      const recipientError=outboxRecipientAuthorizationError(row,p,m.error?null:m.data);
+      if(recipientError) throw new Error(recipientError);
       const message=await outboxBody(row,appUrl);
       if(message===null){
         // Keep the original row, event and recipient for audit. Never retry an obsolete notification.
