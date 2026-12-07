@@ -565,6 +565,23 @@ function outboxRecipientAuthorizationError(row:RecordRow, profile:RecordRow | nu
   if(!['ADMIN','OWNER'].includes(row.recipient_kind)) return 'Unknown recipient kind';
   return null;
 }
+// Validate the exact private artifact before attempting to download or send it.
+// Never trust an outbox attachment_path as a cross-community Storage capability.
+function outboxAttachmentError(row:RecordRow):string | null {
+  const path=String(row.attachment_path||'');
+  if(row.event_type==='incident.closed'){
+    const expected=String(row.community_id)+'/incidents/'+String(row.entity_id)+'/informe-oficial.pdf';
+    return path===expected?null:'Incident official PDF path mismatch';
+  }
+  if(row.event_type==='weekly.report'){
+    // A report may be the immutable original or a reviewed immutable version.
+    const period=path.split('/')[1]||'';
+    const validPeriod=/^\d{4}-\d{2}-\d{2}$/.test(period);
+    return validPeriod&&allowedWeeklyPath(path,String(row.community_id),period)
+      ?null:'Weekly report attachment path mismatch';
+  }
+  return path?'Unexpected attachment on non-report event':null;
+}
 async function processOutbox(appUrl:string,limit=20) {
   if(OPERATIONAL_EMAILS_DISABLED) return {sent:0,failed:0,blocked:0,mode:'MANUAL_ONLY'};
   const cutoff=outboxSendNotBefore();
@@ -605,12 +622,21 @@ async function processOutbox(appUrl:string,limit=20) {
         continue;
       }
       const {subject,body}=message;
+      const attachmentError=outboxAttachmentError(row);
+      if(attachmentError)throw new Error(attachmentError);
       const attachments:any[]=[];
       if(row.attachment_path){
         const download=await service.storage.from(bucket).download(row.attachment_path);
         if(download.error||!download.data)throw download.error||new Error('Missing attachment');
         const bytes=new Uint8Array(await download.data.arrayBuffer());
         if(bytes.length>12*1024*1024)throw new Error('Attachment exceeds size limit');
+        if(row.event_type==='incident.closed' &&
+          (bytes.length<8 || String.fromCharCode(...bytes.slice(0,5))!=='%PDF-' ||
+          !new TextDecoder().decode(bytes.slice(-4096)).includes('%%EOF')))
+          throw new Error('Incident attachment is not a complete PDF');
+        if(row.event_type==='weekly.report' &&
+          (bytes.length<4 || bytes[0]!==0x50 || bytes[1]!==0x4b))
+          throw new Error('Weekly attachment is not an XLSX ZIP container');
         attachments.push({filename:row.event_type==='weekly.report'?'Informe_semanal.xlsx':'Informe_incidencia.pdf',content:encode64(bytes)});
       }
       if(Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false'){
