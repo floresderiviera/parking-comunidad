@@ -74,9 +74,20 @@ async function ownerIncidents(){try{const {hs,incs}=await ownerData(),hm=Object.
   busy(button);
   try{
     const result=await call('downloadIncidentPdf',{id:incident.ID_Incidencia});
-    if(result?.missing)throw new Error('El PDF oficial todavía no está preparado.');
-    if(!result?.url)throw new Error('El PDF oficial no está disponible.');
-    await downloadIncidentPdfFile(result.url,incident);
+    if(result?.missing)throw new Error('El informe de cierre todavía no está preparado.');
+    // Owners receive a server-generated summary, never a signed URL to the ADMIN PDF.
+    if(result?.audience!=='OWNER'||typeof result.pdf_base64!=='string')
+      throw new Error('El informe del propietario no está disponible.');
+    const encoded=result.pdf_base64;
+    if(!encoded||!/^[A-Za-z0-9+/]*={0,2}$/.test(encoded))
+      throw new Error('El informe del propietario no es válido.');
+    const bytes=Uint8Array.from(atob(encoded),char=>char.charCodeAt(0));
+    if(bytes.length>1024*1024||bytes.length<16||
+      String.fromCharCode(...bytes.slice(0,5))!=='%PDF-')
+      throw new Error('El informe del propietario no es un PDF válido.');
+    const safeUrl=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+    try{await downloadIncidentPdfFile(safeUrl,incident)}
+    finally{URL.revokeObjectURL(safeUrl)}
   }catch(error){toast(error.message||'No se pudo descargar el PDF oficial.',true)}
   finally{busy(button,false)}
 });render()}catch(e){err(e)}}
