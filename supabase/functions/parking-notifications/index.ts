@@ -666,7 +666,8 @@ async function processOutbox(appUrl:string,limit=20) {
       if(reserved.error||!reserved.data)throw reserved.error||new Error('Send lock not acquired');
       sendAttempted=true;
       const providerMessageId = await sendViaAppsScript({
-        outboxId:row.id,recipient:row.recipient_email,event,attachments
+        outboxId:row.id,recipient:row.recipient_email,
+        event:event as Parameters<typeof sendViaAppsScript>[0]['event'],attachments
       },{
         url:Deno.env.get('PARKING_MAILAPP_WEBAPP_URL')||'',
         secret:Deno.env.get('PARKING_MAILAPP_BRIDGE_SECRET')||''
