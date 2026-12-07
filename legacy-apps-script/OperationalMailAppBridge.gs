@@ -65,7 +65,7 @@ function parkingMailAppValidate_(payload) {
   });
   return {id:id,to:to,message:message,attachments:attachments};
 }
-function parkingMailAppHandle_(body){
+function parkingOperationalMailAppHandle_(body){
   var payload=parkingMailAppVerify_(body),mail=parkingMailAppValidate_(payload);
   var props=PropertiesService.getScriptProperties();
   if(props.getProperty('PARKING_MAILAPP_ENABLED')!=='true'||

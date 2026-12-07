@@ -60,7 +60,7 @@ function parkingBridgeHandlePost_(e){
   try{
     const body=parkingBridgeParseJson_(e&&e.postData&&e.postData.contents,{});
     // Separate signed mail action; cannot enqueue or activate via document commands.
-    if(body.action==='mail.outbox.send')return parkingMailAppHandle_(body);
+    if(body.action==='mail.outbox.send')return parkingOperationalMailAppHandle_(body);
     const verified=parkingBridgeVerifyRequest_(body),action=verified.action,payload=verified.payload||{};
     if(action==='ping')return parkingBridgeJson_(200,{ok:true,bridgeVersion:PARKING_BRIDGE_VERSION,checkedAt:parkingBridgeNow_()});
     if(action==='status')return parkingBridgeJson_(200,{ok:true,bridgeVersion:PARKING_BRIDGE_VERSION,checkedAt:parkingBridgeNow_(),data:parkingBridgeStatus_()});
