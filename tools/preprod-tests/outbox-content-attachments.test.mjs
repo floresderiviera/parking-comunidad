@@ -60,7 +60,7 @@ test('creation and request events reject unexpected attachments',()=>{
 });
 test('messages for all four events omit sensitive details',async()=>{
  for(const event_type of ['incident.created','incident.closed','request.created','request.resolved']){
-   fakeData={...fakeData,state:event_type.endsWith('created')?'Abierta':'Cerrada'};
+   fakeData={...fakeData,state:event_type==='request.resolved'?'Aprobada':event_type.endsWith('created')?'Abierta':'Cerrada'};
    const msg=await body({event_type,entity_id:'case-1',community_id:root},'https://parking.example.invalid/');
    assert.ok(msg.subject.includes(event_type.startsWith('incident.')?'Incidencia':'Solicitud'));
    assert.ok(msg.body.includes('case-1'));
@@ -95,7 +95,7 @@ test('worker guards block before download, inspect bytes before any send',()=>{
  const pdf=process.indexOf('Incident attachment is not a complete PDF');
  const xlsx=process.indexOf('Weekly attachment is not an XLSX ZIP container');
  const dry=process.indexOf("Deno.env.get('PARKING_EMAIL_DRY_RUN')");
- const send=process.indexOf('sendViaGmailApi(');
+ const send=process.indexOf('sendViaAppsScript(');
  assert.ok(kill>=0&&kill<cutoff&&cutoff<auth&&auth<path&&path<download&&download<pdf&&pdf<dry&&xlsx<dry&&dry<send);
  assert.match(process,/\.gte\('created_at',cutoff\)/);
  assert.match(process,/bytes\.length>12\*1024\*1024/);
