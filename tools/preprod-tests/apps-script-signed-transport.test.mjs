@@ -3,7 +3,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
-import {makeSignedMailAppRequest,sendViaAppsScript} from '../../supabase/functions/parking-notifications/apps-script-mail.ts';
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+const {transformSync}=createRequire(import.meta.url)('esbuild');
+const source=readFileSync(new URL('../../supabase/functions/parking-notifications/apps-script-mail.ts',import.meta.url),'utf8');
+const compiled=transformSync(source,{loader:'ts',format:'esm',target:'es2022'}).code;
+const {makeSignedMailAppRequest,sendViaAppsScript}=await import(
+  'data:text/javascript;base64,'+Buffer.from(compiled).toString('base64')
+);
 const input={
   outboxId:'d4a2ed7b-4c12-4dab-a83a-2f716293f801',
   recipient:'admin-preview@example.invalid',
