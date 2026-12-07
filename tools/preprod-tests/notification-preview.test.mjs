@@ -6,7 +6,7 @@ test('exact four production event types and six role-targeted previews',async()=
  assert.equal(p.mode,'OFFLINE_REVIEW_ONLY');
  assert.equal(p.messages.length,6);
  assert.deepEqual([...new Set(p.messages.map(x=>x.event_type))].sort(),
- ['incident.created','incident.closed','request.created','request.resolved']);
+ ['incident.closed','incident.created','request.created','request.resolved']);
  assert.deepEqual(p.messages.map(x=>x.recipient_kind),
  ['ADMIN','ADMIN','OWNER','ADMIN','ADMIN','OWNER']);
 });
