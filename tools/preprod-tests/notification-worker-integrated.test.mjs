@@ -82,7 +82,7 @@ function fixture(rows,opts={}){
         for(const target of filtered){Object.assign(target,this.patch);updates.push({id:target.id,patch:{...this.patch}});}
         return {data:single?(filtered[0]?{id:filtered[0].id}:null):null,error:null};
       }
-      return {data:single?(filtered[0]??null):filtered,error:null};
+      return {data:single?(filtered[0]?structuredClone(filtered[0]):null):structuredClone(filtered),error:null};
     }
   }
   const service={
