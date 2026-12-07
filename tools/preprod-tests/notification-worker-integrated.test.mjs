@@ -55,6 +55,7 @@ function fixture(rows,opts={}){
     'admin-1':{state:'Activo',roles:['ADMIN']},
     'owner-1':{state:'Activo',roles:['PROPIETARIO']}};
   const env={PARKING_OUTBOX_SEND_NOT_BEFORE:cutoff,PARKING_EMAIL_DRY_RUN:'true',
+    PARKING_MAILAPP_WEBAPP_URL:'https://script.google.com/macros/s/test/exec',PARKING_MAILAPP_BRIDGE_SECRET:'FAKE-NO-NETWORK',
     ...opts.env};
   class Query{
     constructor(table){this.table=table;this.filters=[];this.mode='select';this.patch=null;this.count=Infinity;}
@@ -102,8 +103,9 @@ function fixture(rows,opts={}){
     OPERATIONAL_EMAILS_DISABLED:opts.kill??false,
     assertData:(r,label)=>{if(r.error||!r.data)throw r.error||new Error('Missing '+label);return r.data;},
     encode64:bytes=>Buffer.from(bytes).toString('base64'),
-    sendViaGmailApi:async(to,subject,body,attachments,key)=>{
-      sent.push({to,subject,body,attachments,key});
+    sendViaAppsScript:async(input)=>{
+      const {recipient:to,event,attachments,outboxId:key}=input;
+      sent.push({to,event,attachments,key});
       if(opts.sendError)throw new Error('Fake post-send provider error');
       return 'fake-provider-'+key;
     },
@@ -148,10 +150,10 @@ test('four events: exact ADMIN/OWNER audiences, private bodies and shared offici
     ['admin@example.invalid','admin@example.invalid','admin@example.invalid',
      'admin@example.invalid','owner@example.invalid','owner@example.invalid'].sort());
   for(const m of h.sent){
-    assert.match(m.body,/requiere iniciar sesi[oó]n/);
-    assert.ok(!m.body.includes('PRIVATE-PLATE'));
-    assert.ok(!m.body.includes('PRIVATE-COMMENT'));
-    assert.ok(!m.body.includes('PRIVATE-REQUEST'));
+    assert.match(m.event.caseUrl,/open(?:Incident|Request)=/);
+    assert.ok(!JSON.stringify(m.event).includes('PRIVATE-PLATE'));
+    assert.ok(!JSON.stringify(m.event).includes('PRIVATE-COMMENT'));
+    assert.ok(!JSON.stringify(m.event).includes('PRIVATE-REQUEST'));
     const expected=m.key==='close-i'||m.key==='close-owner'?1:0;
     assert.equal(m.attachments.length,expected);
   }

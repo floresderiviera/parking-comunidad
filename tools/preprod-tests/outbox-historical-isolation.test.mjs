@@ -50,7 +50,7 @@ test('processor enforces quarantine before claiming rows, before any send',()=>{
   const query=processor.indexOf(".gte('created_at',cutoff)");
   const local=processor.indexOf('if(!isEligibleOutboxCreation(row,cutoff))');
   const claim=processor.indexOf("state:'sending'");
-  const send=processor.indexOf('sendViaGmailApi(');
+  const send=processor.indexOf('sendViaAppsScript(');
   assert.ok(stop>=0&&stop<config&&config<query&&query<local&&local<claim&&claim<send);
   assert.equal(processor.match(/\.gte\('created_at',cutoff\)/g)?.length,2,'query and atomic claim both enforce cutoff');
   assert.match(source,/const OPERATIONAL_EMAILS_DISABLED = true;/);

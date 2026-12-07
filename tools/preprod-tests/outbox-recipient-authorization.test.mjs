@@ -53,7 +53,7 @@ test('worker validates every recipient after claim but before body and attachmen
   const checkLocation=process.indexOf('outboxRecipientAuthorizationError(row,p,m.error?null:m.data)');
   const body=process.indexOf('outboxBody(row,appUrl)');
   const download=process.indexOf('.download(row.attachment_path)');
-  const send=process.indexOf('sendViaGmailApi(');
+  const send=process.indexOf('sendViaAppsScript(');
   assert.ok(guard>=0&&guard<claim&&claim<auth&&auth<checkLocation&&checkLocation<body&&body<download&&download<send);
   assert.match(process,/select\('state,email'\)/);
   assert.match(process,/eq\('community_id',row.community_id\)/);
