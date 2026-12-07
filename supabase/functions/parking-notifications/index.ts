@@ -536,20 +536,40 @@ async function outboxBody(row:RecordRow,appUrl:string) {
     'Estado: '+e.state,'Abrir expediente (requiere iniciar sesión): '+link].join('\n');
   return {subject:label+' - '+(row.event_type.endsWith('.created')?'nuevo registro':'resolución'),body};
 }
+// Historical quarantine is enforced in code, not by deleting or rewriting outbox records.
+// Must be set deliberately to the activation instant (UTC) before any future live release.
+// A missing/malformed cutoff fails closed, even if the operational kill switch is removed.
+function outboxSendNotBefore(): string | null {
+  const raw=String(Deno.env.get('PARKING_OUTBOX_SEND_NOT_BEFORE')||'').trim();
+  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(raw))return null;
+  const time=Date.parse(raw);
+  if(!Number.isFinite(time)||new Date(time).toISOString()!==raw)return null;
+  return raw;
+}
+function isEligibleOutboxCreation(row:RecordRow,cutoff:string):boolean {
+  const timestamp=Date.parse(String(row?.created_at||''));
+  return Number.isFinite(timestamp)&&timestamp>=Date.parse(cutoff);
+}
 async function processOutbox(appUrl:string,limit=20) {
   if(OPERATIONAL_EMAILS_DISABLED) return {sent:0,failed:0,blocked:0,mode:'MANUAL_ONLY'};
+  const cutoff=outboxSendNotBefore();
+  if(!cutoff)return {sent:0,failed:0,blocked:0,mode:'HISTORICAL_ISOLATION_NOT_CONFIGURED'};
   const now=new Date();
   const data=assertData<RecordRow[]>(await service.from('parking_notification_outbox').select('*')
-    .in('state',['pending','failed','sending']).order('created_at',{ascending:true}).limit(100),'outbox');
+    .in('state',['pending','failed','sending'])
+    .gte('created_at',cutoff)
+    .order('created_at',{ascending:true}).limit(100),'outbox');
   let sent=0,failed=0,blocked=0;
   for(const row of data) {
+    if(!isEligibleOutboxCreation(row,cutoff)){blocked++;continue;}
     if(sent+failed>=limit)break;
     if(row.next_attempt_at && new Date(row.next_attempt_at)>now)continue;
     if(row.state==='sending'&&row.locked_until&&new Date(row.locked_until)>now)continue;
     if(['incident.closed','weekly.report'].includes(row.event_type)&&!row.attachment_path){blocked++;continue;}
     const claim=await service.from('parking_notification_outbox').update({
       state:'sending',locked_until:new Date(Date.now()+120000).toISOString(),attempts:row.attempts+1
-    }).eq('id',row.id).eq('state',row.state).eq('attempts',row.attempts).select('id').maybeSingle();
+    }).eq('id',row.id).eq('state',row.state).eq('attempts',row.attempts)
+      .gte('created_at',cutoff).select('id').maybeSingle();
     if(claim.error||!claim.data)continue;
     let sendAttempted=false;
     try {
