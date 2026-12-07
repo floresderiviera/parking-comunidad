@@ -80,7 +80,7 @@ test('orphan creation suppressed while orphan closure fails closed',async()=>{
  for(const event_type of ['incident.closed','request.resolved'])
    await assert.rejects(body({event_type,community_id:root,entity_id:'missing'},'https://parking.example.invalid/'),/Missing case/);
  fakeData={id:'case-1',state:'Cerrada',type:'Otro'};
- fakeError={message:'database unavailable'};
+ fakeError=new Error('database unavailable');
  await assert.rejects(body({...incidentRow,entity_id:'case-1'},'https://parking.example.invalid/'),/database unavailable/);
  fakeError=null;
 });
