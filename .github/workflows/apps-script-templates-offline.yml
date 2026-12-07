@@ -6,6 +6,11 @@ on:
       - 'legacy-apps-script/OperationalEmailTemplates.preview.gs'
       - 'tools/preprod-tests/apps-script-operational-template-preview.test.mjs'
       - '.github/workflows/apps-script-templates-offline.yml'
+      - 'legacy-apps-script/OperationalMailAppBridge.gs'
+      - 'legacy-apps-script/LegacyBridge.gs'
+      - 'tools/preprod-tests/apps-script-mailapp-integration.test.mjs'
+      - 'supabase/functions/parking-notifications/apps-script-mail.ts'
+      - 'supabase/functions/parking-notifications/index.ts'
 permissions:
   contents: read
 jobs:
@@ -17,4 +22,4 @@ jobs:
         with:
           node-version: '22'
       - name: Validate pure offline templates
-        run: node --test tools/preprod-tests/apps-script-operational-template-preview.test.mjs
+        run: node --test tools/preprod-tests/apps-script-operational-template-preview.test.mjs tools/preprod-tests/apps-script-mailapp-integration.test.mjs
