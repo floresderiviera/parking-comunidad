@@ -42,7 +42,8 @@ jobs:
         run: node --check assets/js/supabase/incidents.js
       - name: Syntax assets/js/supabase/router.js
         run: node --input-type=module --check < assets/js/supabase/router.js
-      - name: Run npm test and publish first diagnostic
+      - id: npmcheck
+        name: Run npm test and publish first diagnostic
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -53,11 +54,21 @@ jobs:
           cat npm-check.log
           summary=$(grep -m1 -E 'not ok|Error:|ERR_|error:|FAIL|Cannot|SyntaxError' npm-check.log | head -c 130)
           if [ -z "$summary" ]; then summary=$(tail -n 2 npm-check.log | head -c 130); fi
+          # An artifact name exposes the first failed test even when action logs are inaccessible.
+          safe=$(printf '%s' "$summary" | tr -cd '[:alnum:] _.-' | tr ' ' '-' | head -c 100)
+          echo "summary=${safe:-unknown}" >> "$GITHUB_OUTPUT"
           export RESULT="$result" SUMMARY="$summary"
           node -e 'const state=process.env.RESULT==="0"?"success":"failure";require("fs").writeFileSync("npm-status.json",JSON.stringify({state,description:(process.env.SUMMARY||"Unknown").slice(0,140),context:"parking-notification-preview-test"}))'
           curl --silent --show-error --fail -X POST -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/json' \
             "https://api.github.com/repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" --data @npm-status.json || true
           exit "$result"
+      - name: Save npm failure diagnostic (offline tests only)
+        if: failure() && steps.npmcheck.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-test-error-${{ steps.npmcheck.outputs.summary }}
+          path: npm-check.log
+          retention-days: 3
       - name: Validate i18n and publish diagnostic
         shell: bash
         env:
