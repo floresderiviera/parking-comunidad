@@ -81,3 +81,26 @@ test('server endpoint demands diagnostic secret, no tick or outbox, and global b
   assert.match(route,/diagnoseMailAppConnection/);
   assert.doesNotMatch(route,/processOutbox|saveReport|service\.from|MailApp\.sendEmail|sendViaAppsScript/);
 });
+
+test('diagnostic exposes only a classified failure, never upstream response text',async()=>{
+  for (const [remote, expected] of [
+    [{status:400,ok:false,error:'Invalid mail signature'},'HMAC_REJECTED'],
+    [{status:400,ok:false,error:'Expired mail signature'},'EXPIRED_SIGNATURE'],
+    [{status:400,ok:false,error:'Recipient not allowed'},'RECIPIENT_NOT_ALLOWED'],
+    [{status:400,ok:false,error:'Invalid recipient',accepted:true},'INVALID_RECIPIENT_STATUS_MISMATCH'],
+    [{status:500,ok:false,error:'secret=never-log-this'},'UNEXPECTED_BRIDGE_RESPONSE'],
+    [null,'NON_JSON_RESPONSE'],
+  ]) {
+    let output='';
+    try {
+      await diagnoseMailAppConnection({url,secret},async()=>({
+        ok:true,status:200,json:async()=>remote,
+      }));
+    } catch (e) { output=String(e); }
+    assert.ok(output.includes(expected),output);
+    assert.doesNotMatch(output,/never-log-this|offline-diagnostic-bridge-secret|not-an-email/);
+  }
+  await assert.rejects(diagnoseMailAppConnection({url,secret},
+    async()=>({ok:false,status:403,json:async()=>({status:400,ok:false,error:'Invalid recipient'})})),
+    /INVALID_RECIPIENT_STATUS_MISMATCH.*http=403/);
+});
