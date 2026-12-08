@@ -29,13 +29,14 @@ const app='https://floresderiviera.github.io/parking-comunidad/index.html';
 test('immutable opening and closing PDF have valid offsets and frozen contents',()=>{
   for(const kind of ['incident.created','incident.closed']){
     const caseRow={...row,event_type:kind,state_label:kind==='incident.created'?'Abierta':'Cerrada',
-      event_snapshot:{...row.event_snapshot,close_action:'Aviso'}};
+      event_snapshot:{...row.event_snapshot,close_action:'Aviso',close_comment:'ADMIN_PRIVATE_COMMENT_NEVER_EMAIL'}};
     const bytes=generateIncidentEventPdf(caseRow);
     const pdf=Buffer.from(bytes).toString('utf8');
     assert.match(pdf,/^%PDF-1\.4/);
     assert.match(pdf,/\n%%EOF\n$/);
     assert.match(pdf,/\/Type \/Page /);
     assert.match(pdf,/0033HGC/);
+    assert.doesNotMatch(pdf,/ADMIN_PRIVATE_COMMENT_NEVER_EMAIL/);
     assert.match(pdf,/QR no presentado/);
     assert.ok(pdf.includes(kind==='incident.created'?'REGISTRO DE INCIDENCIA':'CIERRE DE INCIDENCIA'));
     const offset=Number(pdf.match(/startxref\n(\d+)\n%%EOF/)[1]);

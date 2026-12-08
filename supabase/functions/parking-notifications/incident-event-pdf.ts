@@ -45,8 +45,7 @@ export function generateIncidentEventPdf(row:IncidentPdfEvent):Uint8Array{
     'Matricula de infraccion: '+ascii(snapshot.infraction_plate),
     'Descripcion registrada: '+ascii(snapshot.description),
     ...(row.event_type==='incident.closed'?[
-      'Actuacion al cierre: '+ascii(snapshot.close_action),
-      'Observaciones de cierre: '+ascii(snapshot.close_comment)
+      'Actuacion al cierre: '+ascii(snapshot.close_action)
     ]:[])
   ].filter(x=>!x.endsWith(': '));
   const rendered=lines.flatMap(x=>wrapLine(x,90)).slice(0,47);
