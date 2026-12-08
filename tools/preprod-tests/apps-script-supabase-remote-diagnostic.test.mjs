@@ -29,6 +29,7 @@ test('valid signed diagnostic can only use an invalid email and receives a 400 r
     const expected=createHmac('sha256',secret)
       .update([req.ts,req.nonce,req.action,req.payloadJson].join('\n')).digest('hex');
     assert.equal(req.signature,expected);
+    assert.match(req.payloadJson, /^[\\x00-\\x7F]*$/, 'probe payload must be ASCII-only');
     const payload=JSON.parse(req.payloadJson);
     assert.equal(payload.recipient,'not-an-email');
     assert.doesNotMatch(payload.recipient,/@/);
