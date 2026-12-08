@@ -75,12 +75,28 @@ async function eventMembers(service:any,communityId:string){
     roles:Array.isArray(m.roles)?m.roles:[]
   }));
 }
-async function verifyCase(service:any,row:Row){
-  if(row.event_type==='weekly.report')return true;
+async function verifyCase(service:any,row:Row):Promise<Row|null>{
+  if(row.event_type==='weekly.report')return {id:row.entity_id,community_id:row.community_id};
   const table=row.event_type.startsWith('incident.')?'incidents':'requests';
-  const found=read<Row>(await service.from(table).select('id,community_id')
+  return read<Row|null>(await service.from(table).select('id,community_id,state,created_at')
     .eq('community_id',row.community_id).eq('id',row.entity_id).maybeSingle(),'case existence');
-  return Boolean(found);
+}
+// Historical recovery is strictly bounded and open-only, regardless of the
+// later date when a held dispatch is manually approved.
+const RECOVERY_START='2026-12-06T23:00:00.000Z'; // 7 Dec 00:00 Madrid
+const RECOVERY_END='2026-12-08T19:27:09.000Z';
+function recoveryStillEligible(row:Row,incident:Row|null):boolean{
+  if(row.origin!=='recovery')return true;
+  if(row.event_type!=='incident.created'||!incident||incident.state!=='Abierta')return false;
+  const when=Date.parse(String(incident.created_at||''));
+  return Number.isFinite(when)&&when>=Date.parse(RECOVERY_START)&&when<Date.parse(RECOVERY_END);
+}
+async function legacyAlreadySent(service:any,row:Row):Promise<boolean>{
+  if(row.origin!=='recovery')return false;
+  const result=await service.from('parking_notification_outbox').select('id')
+    .eq('community_id',row.community_id).eq('event_type','incident.created')
+    .eq('entity_id',row.entity_id).eq('state','sent').limit(1);
+  return (read<Row[]>(result,'legacy audit')||[]).length>0;
 }
 async function artifact(service:any,row:Row,pdf:(row:any)=>Uint8Array){
   const path=expectedPath(row);
@@ -126,12 +142,14 @@ export async function processGroupedDispatch(
   const cutoff=settings.cutoff;
   const rows=read<Row[]>(await service.from('parking_notification_dispatch').select('*')
     .in('state',['pending','failed','sending'])
+    .eq('release_state','approved')
     .gte('created_at',cutoff).order('created_at',{ascending:true}).limit(100),'grouped queue')||[];
   if(settings.dryRun)return {mode:'DRY_RUN',sent:0,failed:0,blocked:rows.length};
   let sent=0,failed=0,blocked=0;
   for(const row of rows){
     if(sent+failed>=limit)break;
-    if(!row.created_at||new Date(row.created_at).getTime()<new Date(cutoff).getTime()){
+    if(!row.created_at||new Date(row.created_at).getTime()<new Date(cutoff).getTime()||
+       row.release_state!=='approved'||!['live','recovery'].includes(row.origin)){
       blocked++;continue;
     }
     const now=Date.now();
@@ -141,14 +159,17 @@ export async function processGroupedDispatch(
       state:'sending',locked_until:new Date(now+120000).toISOString(),
       attempts:row.attempts+1
     }).eq('id',row.id).eq('state',row.state).eq('attempts',row.attempts)
-      .gte('created_at',cutoff).select('id').maybeSingle();
+      .gte('created_at',cutoff).eq('release_state','approved').select('id').maybeSingle();
     if(claim.error||!claim.data)continue;
     let sendAttempted=false;
     try{
-      if(!(await verifyCase(service,row))){
+      const caseRow=await verifyCase(service,row);
+      if(!caseRow||!recoveryStillEligible(row,caseRow)||
+          await legacyAlreadySent(service,row)){
         if(row.event_type.endsWith('.created')){
           const result=await service.from('parking_notification_dispatch').update({
-            state:'obsolete',locked_until:null,last_error:'Case deleted; never sent'
+            state:'obsolete',locked_until:null,
+            last_error:'Case missing, recovered case closed, or historic notice already sent'
           }).eq('id',row.id).eq('state','sending');
           if(result.error)throw result.error;
           blocked++;continue;
@@ -159,6 +180,18 @@ export async function processGroupedDispatch(
       const envelope=makeGroupedEmail(row as any,members,appUrl);
       // A PDF is mandatory for BOTH incident events and an XLSX for weekly.
       envelope.attachments=await artifact(service,row,injected.pdf);
+      // Re-read recovered incidents immediately before reserving the provider
+      // request, as closures may occur while the PDF is prepared.
+      if(row.origin==='recovery' &&
+          (!recoveryStillEligible(row,await verifyCase(service,row)) ||
+           await legacyAlreadySent(service,row))){
+        const retired=await service.from('parking_notification_dispatch').update({
+          state:'obsolete',locked_until:null,
+          last_error:'Recovered incident closed or previously emailed during preparation'
+        }).eq('id',row.id).eq('state','sending');
+        if(retired.error)throw retired.error;
+        blocked++;continue;
+      }
       const hold='2099-12-31T00:00:00.000Z';
       const reserved=await service.from('parking_notification_dispatch').update({
         locked_until:hold,next_attempt_at:hold

@@ -423,18 +423,8 @@ async function saveReport(community:RecordRow, period:{start:string;end:string},
       attachment_path:path,state:'ready',last_error:null,generated_at:new Date().toISOString()
     }).eq('id',record.id);
     if(update.error)throw update.error;
-    const queued=await service.rpc('parking_queue_weekly_report',{report_id:record.id});
-    // RPC is private; use a restricted public wrapper if supported by schema exposure.
-    if(queued.error) {
-      const admins=await adminRecipients(community.id);
-      for(const admin of admins){
-        const result=await service.from('parking_notification_outbox').upsert({
-          community_id:community.id,event_type:'weekly.report',entity_id:record.id,
-          recipient_user_id:admin.user_id,recipient_email:admin.email,recipient_kind:'ADMIN',attachment_path:path
-        },{onConflict:'community_id,event_type,entity_id,recipient_email',ignoreDuplicates:true});
-        if(result.error)throw result.error;
-      }
-    }
+    // The AFTER UPDATE trigger on parking_weekly_reports produces exactly one
+    // grouped dispatch. No per-recipient legacy outbox or browser-side loop.
     return {status:'ready',community:community.slug,...generated};
   }catch(e){
     await service.from('parking_weekly_reports').update({state:'failed',last_error:String(e).slice(0,1000)}).eq('id',record.id);

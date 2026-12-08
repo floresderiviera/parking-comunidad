@@ -102,7 +102,9 @@ returns trigger language plpgsql security definer set search_path = ''
 as $$
 begin
   if new.state<>'ready' or new.attachment_path is null then return null; end if;
-  if tg_op='UPDATE' and old.state='ready' then return null; end if;
+  if tg_op='UPDATE' then
+    if old.state='ready' then return null; end if;
+  end if;
   if new.generated_at < '2026-12-08T19:27:09.000Z'::timestamptz then return null; end if;
   insert into public.parking_notification_dispatch(
     community_id,event_type,entity_id,owner_user_id,event_at,type_label,
