@@ -56,7 +56,7 @@ test('all supported events render, case text is escaped and unsafe URLs omitted'
   assert.doesNotMatch(msg.html,/evil.example.com/);
   const valid=renderResendMail({eventType:'incident.created',
     caseUrl:'https://alanmulloa.github.io/parking-scanner/?openIncident=abc'});
-  assert.match(valid.html,/Abrir en Parking Comunidad/);
+  assert.match(valid.html,/Abrir Parking Comunidad/);
   assert.throws(()=>renderResendMail({eventType:'request.resolved'}));
 });
 test('PDF and XLSX attachments preserved exactly; no cross-type attachment',async()=>{
