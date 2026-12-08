@@ -1,0 +1,56 @@
+// Read-only Resend preflight. This module NEVER sends an email.
+const CONTRACT=[
+  {event:'incident.created',alias:'incident-notification',
+    variables:['REFERENCE','INCIDENT_TYPE','CREATED_AT','CASE_URL']},
+  {event:'incident.closed',alias:'incidencia-cerrada',
+    variables:['REFERENCE','INCIDENT_TYPE','CLOSED_AT','CASE_URL']},
+  {event:'request.created',alias:'parking-request-notice',
+    variables:['REFERENCE','REQUEST_TYPE','CREATED_AT','CASE_URL']},
+  {event:'request.resolved',alias:'solicitud-resuelta',
+    variables:['REFERENCE','REQUEST_TYPE','RESOLVED_AT','RESULT','CASE_URL']},
+  {event:'weekly.report',alias:'weekly-incident-report',
+    variables:['WEEK_START','WEEK_END','APP_URL']}
+] as const;
+export type PreflightResult={
+  ready:boolean;
+  templates:Array<{
+    event:string;alias:string;published:boolean;variablesMatch:boolean;
+    senderMatches:boolean;error?:string
+  }>
+};
+export async function inspectResendTemplates(
+  apiKey:string,expectedSender='notificaciones@parking-comunidad.cloudns.ph',
+  fetchImpl:typeof fetch=fetch
+):Promise<PreflightResult>{
+  if(!/^re_[a-z0-9_-]{8,}$/i.test(apiKey)){
+    return {ready:false,templates:CONTRACT.map(x=>({
+      event:x.event,alias:x.alias,published:false,variablesMatch:false,
+      senderMatches:false,error:'Resend API key not configured'
+    }))};
+  }
+  const checks=await Promise.all(CONTRACT.map(async item=>{
+    try{
+      const response=await fetchImpl('https://api.resend.com/templates/'+item.alias,{
+        method:'GET',headers:{authorization:'Bearer '+apiKey},
+        signal:AbortSignal.timeout(8000)
+      });
+      if(!response.ok)throw new Error('HTTP '+response.status);
+      const document=await response.json();
+      const published=document?.status==='published';
+      const declared=(document?.variables||[]).map((v:any)=>String(v.key||''));
+      const actual=new Set(declared);
+      const variablesMatch=actual.size===item.variables.length &&
+        item.variables.every(name=>actual.has(name));
+      const senderMatches=String(document?.from||'').toLowerCase()
+        .includes(expectedSender.toLowerCase());
+      return {event:item.event,alias:item.alias,
+        published,variablesMatch,senderMatches};
+    }catch(error){
+      return {event:item.event,alias:item.alias,
+        published:false,variablesMatch:false,senderMatches:false,
+        error:String(error).slice(0,100)};
+    }
+  }));
+  return {ready:checks.every(x=>x.published&&x.variablesMatch&&x.senderMatches),
+    templates:checks};
+}

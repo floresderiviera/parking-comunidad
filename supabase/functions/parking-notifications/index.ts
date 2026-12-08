@@ -2,6 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import ExcelJS from 'npm:exceljs@4.4.0';
 import { sendWithPrimaryFailover } from './primary-failover-mail.ts';
 import { processGroupedDispatch } from './grouped-dispatch-worker.ts';
+import { inspectResendTemplates } from './template-preflight.ts';
 import { diagnoseMailAppConnection } from './apps-script-diagnostic.ts';
 import { isAllowedOrigin, jsonResponse, optionsResponse, corsHeaders } from '../_shared/http.ts';
 
@@ -752,6 +753,41 @@ Deno.serve(async (req:Request)=>{
         secret:Deno.env.get('PARKING_MAILAPP_BRIDGE_SECRET')||''
       });
       return jsonResponse(200,{...connection,mode:'MANUAL_ONLY'},origin);
+    }
+    if(action==='operational-preflight') {
+      // Read-only, authenticated ADMIN view: never sends, queues, uploads,
+      // approves historic recovery or modifies Cron/Edge secrets.
+      const communityId=String(body.community_id||'');
+      if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(communityId))
+        throw new Error('Invalid community id');
+      await authenticatedAdmin(req,communityId);
+      const templates=await inspectResendTemplates(
+        Deno.env.get('RESEND_API_KEY')||'');
+      const queue=await service.from('parking_notification_dispatch')
+        .select('event_type,state,origin,release_state,created_at')
+        .eq('community_id',communityId).limit(1000);
+      const grouped=queue.data||[];
+      const counters={pending:0,held:0,sent:0,failed:0,obsolete:0};
+      for(const row of grouped){
+        if(row.release_state==='held')counters.held++;
+        else if(row.state==='sent')counters.sent++;
+        else if(row.state==='failed')counters.failed++;
+        else if(row.state==='obsolete')counters.obsolete++;
+        else counters.pending++;
+      }
+      const gates={
+        killSwitchDisabled:!OPERATIONAL_EMAILS_DISABLED,
+        groupedEnabled:Deno.env.get('PARKING_GROUPED_EMAIL_ENABLED')==='true',
+        dryRun:Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false',
+        cutoffPresent:outboxSendNotBefore()!==null
+      };
+      return jsonResponse(200,{
+        ok:true,readOnly:true,templates,queueAvailable:!queue.error,
+        counts:queue.error?null:counters,gates,
+        readyForReview:templates.ready&&!queue.error&&gates.cutoffPresent,
+        // Not an instruction to enable operational sending.
+        sendsEnabled:false
+      },origin);
     }
     if(action==='tick') {
       const secret=Deno.env.get('PARKING_CRON_SECRET');
