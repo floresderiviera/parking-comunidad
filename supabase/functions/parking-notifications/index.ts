@@ -754,6 +754,32 @@ Deno.serve(async (req:Request)=>{
       });
       return jsonResponse(200,{...connection,mode:'MANUAL_ONLY'},origin);
     }
+    if(action==='tick') {
+      const secret=Deno.env.get('PARKING_CRON_SECRET');
+      if(!secret||req.headers.get('x-parking-cron-secret')!==secret)throw new Error('Unauthorized scheduler');
+      const local=localParts();
+      const reports=[];
+      if(local.weekday==='Mon'&&local.hour>=8) {
+        const period=previousWeek();
+        const communities=assertData<RecordRow[]>(await service.from('communities').select('id,name,slug').eq('state','Activo'),'communities');
+        for(const c of communities)try{reports.push(await saveReport(c,period,appUrl))}catch(e){reports.push({community:c.slug,error:String(e)})}
+      }
+      // Legacy per-recipient outbox is NEVER processed by the scheduler.
+      // Only the grouped worker may send operational email, behind 3 gates.
+      const outbox=await processGroupedDispatch(service,appUrl,{
+        disabled:OPERATIONAL_EMAILS_DISABLED,
+        enabled:Deno.env.get('PARKING_GROUPED_EMAIL_ENABLED')==='true',
+        dryRun:Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false',
+        cutoff:outboxSendNotBefore(),
+        resend:{
+          apiKey:Deno.env.get('RESEND_API_KEY')||'',
+          from:Deno.env.get('RESEND_FROM_EMAIL')||''
+        }
+      });
+      return jsonResponse(200,{ok:true,local,reports,outbox,dryRun:OPERATIONAL_EMAILS_DISABLED||Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false'},origin);
+    }
+    // The official PDF is authorized by the incident and stored privately.
+    // Historic incidents may legitimately have no notification recipients.
     if(action==='operational-preflight') {
       // Read-only, authenticated ADMIN view: never sends, queues, uploads,
       // approves historic recovery or modifies Cron/Edge secrets.
@@ -789,32 +815,6 @@ Deno.serve(async (req:Request)=>{
         preflightSendsNoMail:true
       },origin);
     }
-    if(action==='tick') {
-      const secret=Deno.env.get('PARKING_CRON_SECRET');
-      if(!secret||req.headers.get('x-parking-cron-secret')!==secret)throw new Error('Unauthorized scheduler');
-      const local=localParts();
-      const reports=[];
-      if(local.weekday==='Mon'&&local.hour>=8) {
-        const period=previousWeek();
-        const communities=assertData<RecordRow[]>(await service.from('communities').select('id,name,slug').eq('state','Activo'),'communities');
-        for(const c of communities)try{reports.push(await saveReport(c,period,appUrl))}catch(e){reports.push({community:c.slug,error:String(e)})}
-      }
-      // Legacy per-recipient outbox is NEVER processed by the scheduler.
-      // Only the grouped worker may send operational email, behind 3 gates.
-      const outbox=await processGroupedDispatch(service,appUrl,{
-        disabled:OPERATIONAL_EMAILS_DISABLED,
-        enabled:Deno.env.get('PARKING_GROUPED_EMAIL_ENABLED')==='true',
-        dryRun:Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false',
-        cutoff:outboxSendNotBefore(),
-        resend:{
-          apiKey:Deno.env.get('RESEND_API_KEY')||'',
-          from:Deno.env.get('RESEND_FROM_EMAIL')||''
-        }
-      });
-      return jsonResponse(200,{ok:true,local,reports,outbox,dryRun:OPERATIONAL_EMAILS_DISABLED||Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false'},origin);
-    }
-    // The official PDF is authorized by the incident and stored privately.
-    // Historic incidents may legitimately have no notification recipients.
     if(action==='download-official-pdf') {
       const incidentId=String(body.incident_id||'');
       if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(incidentId))throw new Error('Invalid incident id');
