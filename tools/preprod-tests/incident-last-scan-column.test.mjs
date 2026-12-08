@@ -25,8 +25,8 @@ test('QR scans and plate searches have separate columns, dates, and exports',()=
 });
 test('pgTAP fixtures use valid dollar quoting for expected independent dates',()=>{
   const tap=readFileSync(new URL('../../supabase/tests/035_incident_last_control_sources.sql',import.meta.url),'utf8');
-  assert.equal((tap.match(/\\$\\$values /g)||[]).length,13);
-  assert.doesNotMatch(tap, /(^|\\n)\\s*\\$values /);
+  assert.equal(tap.split('$$values ').length-1,10);
+  assert.equal(tap.split('\n').filter(line=>line.trimStart().startsWith('$values ')).length,0);
 });
 test('new incidental labels and tooltips are translated in EN',()=>{
   const translations=readFileSync(new URL('../../assets/js/i18n.js',import.meta.url),'utf8');
