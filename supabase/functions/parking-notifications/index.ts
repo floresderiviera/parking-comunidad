@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import ExcelJS from 'npm:exceljs@4.4.0';
-import { sendViaAppsScript } from './apps-script-mail.ts';
+import { sendViaResend } from './resend-mail.ts';
 import { diagnoseMailAppConnection } from './apps-script-diagnostic.ts';
 import { isAllowedOrigin, jsonResponse, optionsResponse, corsHeaders } from '../_shared/http.ts';
 
@@ -656,9 +656,12 @@ async function processOutbox(appUrl:string,limit=20) {
         blocked++;
         continue;
       }
-      if(!Deno.env.get('PARKING_MAILAPP_WEBAPP_URL') || !Deno.env.get('PARKING_MAILAPP_BRIDGE_SECRET'))
-        throw new Error('Apps Script MailApp transport not configured');
-      // MailApp has an immutable Apps Script ledger and cannot guarantee recipient delivery. Fail closed:
+      // Never permit simultaneous transport or a surprise provider fallback.
+      if(Deno.env.get('PARKING_EMAIL_TRANSPORT')!=='resend')
+        throw new Error('Operational transport is not explicitly set to Resend');
+      if(!Deno.env.get('RESEND_API_KEY') || !Deno.env.get('RESEND_FROM_EMAIL'))
+        throw new Error('Resend server-side credentials not configured');
+      // Resend's idempotency is time-limited and cannot guarantee recipient delivery. Fail closed:
       // before the network send, lock for manual reconciliation if delivery is ambiguous.
       const manualHold='2099-12-31T00:00:00.000Z';
       const reserved=await service.from('parking_notification_outbox')
@@ -666,12 +669,12 @@ async function processOutbox(appUrl:string,limit=20) {
         .eq('id',row.id).eq('state','sending').select('id').maybeSingle();
       if(reserved.error||!reserved.data)throw reserved.error||new Error('Send lock not acquired');
       sendAttempted=true;
-      const providerMessageId = await sendViaAppsScript({
+      const providerMessageId = await sendViaResend({
         outboxId:row.id,recipient:row.recipient_email,
-        event:event as Parameters<typeof sendViaAppsScript>[0]['event'],attachments
+        event:event as Parameters<typeof sendViaResend>[0]['event'],attachments
       },{
-        url:Deno.env.get('PARKING_MAILAPP_WEBAPP_URL')||'',
-        secret:Deno.env.get('PARKING_MAILAPP_BRIDGE_SECRET')||''
+        apiKey:Deno.env.get('RESEND_API_KEY')||'',
+        from:Deno.env.get('RESEND_FROM_EMAIL')||''
       });
       const saved=await service.from('parking_notification_outbox').update({
         state:'sent',provider_message_id:providerMessageId,locked_until:null,next_attempt_at:null,
@@ -680,7 +683,7 @@ async function processOutbox(appUrl:string,limit=20) {
       if(saved.error)throw saved.error;
       sent++;
     }catch(err) {
-      // Do not blindly retry a message potentially accepted by Gmail.
+      // Do not blindly retry a message potentially accepted by Resend.
       // A human must reconcile the mailbox and outbox record before requeueing.
       const manualHold='2099-12-31T00:00:00.000Z';
       const delay=sendAttempted?manualHold:

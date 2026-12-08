@@ -1,6 +1,6 @@
 // Real processOutbox logic against in-memory fakes ONLY.
 // The kill switch can be turned off in this VM to exercise otherwise unreachable
-// branches, but no real Supabase, Storage, Gmail or network client is imported.
+// branches, but no real Supabase, Storage, Resend or network client is imported.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -55,7 +55,8 @@ function fixture(rows,opts={}){
     'admin-1':{state:'Activo',roles:['ADMIN']},
     'owner-1':{state:'Activo',roles:['PROPIETARIO']}};
   const env={PARKING_OUTBOX_SEND_NOT_BEFORE:cutoff,PARKING_EMAIL_DRY_RUN:'true',
-    PARKING_MAILAPP_WEBAPP_URL:'https://script.google.com/macros/s/test/exec',PARKING_MAILAPP_BRIDGE_SECRET:'FAKE-NO-NETWORK',
+    PARKING_EMAIL_TRANSPORT:'resend',RESEND_API_KEY:'FAKE-NO-NETWORK',
+    RESEND_FROM_EMAIL:'notificaciones@parking-comunidad.cloudns.ph',
     ...opts.env};
   class Query{
     constructor(table){this.table=table;this.filters=[];this.mode='select';this.patch=null;this.count=Infinity;}
@@ -103,7 +104,7 @@ function fixture(rows,opts={}){
     OPERATIONAL_EMAILS_DISABLED:opts.kill??false,
     assertData:(r,label)=>{if(r.error||!r.data)throw r.error||new Error('Missing '+label);return r.data;},
     encode64:bytes=>Buffer.from(bytes).toString('base64'),
-    sendViaAppsScript:async(input)=>{
+    sendViaResend:async(input)=>{
       const {recipient:to,event,attachments,outboxId:key}=input;
       sent.push({to,event,attachments,key});
       if(opts.sendError)throw new Error('Fake post-send provider error');
@@ -170,7 +171,7 @@ test('dry run restores pending state and attempt counter, sends nothing',async()
   assert.equal(h.rows[0].attempts,0);
   assert.equal(h.reads.filter(x=>x.startsWith('storage:')).length,1);
 });
-test('invalid email, revoked membership and role all fail closed before Storage and Gmail',async()=>{
+test('invalid email, revoked membership and role all fail closed before Storage and Resend',async()=>{
   const h=fixture([row('wrong-email','incident.closed','OWNER')],{env:{PARKING_EMAIL_DRY_RUN:'false'}});
   h.profile['owner-1'].email='new@example.invalid';
   let result=await h.run('https://parking.example.invalid/');

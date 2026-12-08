@@ -1,0 +1,120 @@
+// Resend implementation tests: the real TS transport is bundled by esbuild.
+// All network is mocked: no provider calls, no Supabase, no email.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+const {buildSync}=createRequire(import.meta.url)('esbuild');
+const source=new URL('../../supabase/functions/parking-notifications/resend-mail.ts',import.meta.url);
+const compiled=buildSync({entryPoints:[source.pathname],bundle:true,format:'esm',platform:'neutral',
+  target:'es2022',write:false}).outputFiles[0].text;
+const {renderResendMail,sendViaResend,validateResendInput}=await import(
+  'data:text/javascript;base64,'+Buffer.from(compiled).toString('base64')
+);
+const config={apiKey:'re_offline_fake_key_123456789012345',from:'notificaciones@parking-comunidad.cloudns.ph'};
+const base={outboxId:'d4a2ed7b-4c12-4dab-a83a-2f716293f801',
+  recipient:'alanmulloa@gmail.com',
+  event:{eventType:'incident.created',reference:'FICTICIO-001',type:'QR no presentado',
+    status:'Abierta'},attachments:[]};
+test('real sender uses only Resend with stable idempotency and HTML/text',async()=>{
+  let count=0;
+  const accepted=await sendViaResend(base,config,async(url,request)=>{
+    count++;
+    assert.equal(url,'https://api.resend.com/emails');
+    assert.equal(request.method,'POST');
+    assert.equal(request.headers.authorization,'Bearer '+config.apiKey);
+    assert.equal(request.headers['Idempotency-Key'],'parking-outbox-'+base.outboxId);
+    const body=JSON.parse(request.body);
+    assert.equal(body.from,'Parking Comunidad · No responder <'+config.from+'>');
+    assert.deepEqual(body.to,[base.recipient]);
+    assert.match(body.subject,/Urbanización Flores de Riviera/);
+    assert.match(body.html,/Gestión de acceso y parking/);
+    assert.match(body.text,/FICTICIO-001/);
+    assert.equal(body.attachments.length,0);
+    return {ok:true,status:200,json:async()=>({id:'c1887736-07aa-45b7-8fd6-72a01b063a4c'})};
+  });
+  assert.equal(accepted,'resend-accepted:c1887736-07aa-45b7-8fd6-72a01b063a4c');
+  assert.equal(count,1);
+});
+test('all supported events render, case text is escaped and unsafe URLs omitted',()=>{
+  const examples=[
+    {eventType:'incident.created'},{eventType:'incident.closed'},
+    {eventType:'request.created'},{eventType:'request.resolved',resolution:'approved'},
+    {eventType:'request.resolved',resolution:'rejected'},
+    {eventType:'weekly.report'}
+  ];
+  for(const event of examples){
+    const rendered=renderResendMail({...event,type:'<script>bad()</script>',reference:'&123'});
+    assert.match(rendered.subject,/Urbanización Flores de Riviera/);
+    assert.doesNotMatch(rendered.html,/<script>/);
+    assert.match(rendered.html,/&lt;script&gt;/);
+    assert.match(rendered.html,/&amp;123/);
+    assert.match(rendered.text,/&123/);
+  }
+  const msg=renderResendMail({eventType:'incident.created',
+    caseUrl:'https://evil.example.com/steal',reference:'ABC'});
+  assert.doesNotMatch(msg.html,/evil.example.com/);
+  const valid=renderResendMail({eventType:'incident.created',
+    caseUrl:'https://alanmulloa.github.io/parking-scanner/?openIncident=abc'});
+  assert.match(valid.html,/Abrir en Parking Comunidad/);
+  assert.throws(()=>renderResendMail({eventType:'request.resolved'}));
+});
+test('PDF and XLSX attachments preserved exactly; no cross-type attachment',async()=>{
+  for(const [eventType,filename,content] of [
+    ['incident.closed','Informe_incidencia.pdf',Buffer.from('%PDF-1.4\n%%EOF').toString('base64')],
+    ['weekly.report','Informe_semanal.xlsx',Buffer.from('PK\u0003\u0004 test').toString('base64')]
+  ]){
+    const attachment={filename,content};
+    let sent=0;
+    await sendViaResend({...base,event:{eventType},attachments:[attachment]},config,async(_url,req)=>{
+      sent++;
+      assert.deepEqual(JSON.parse(req.body).attachments,[attachment]);
+      return {ok:true,status:200,json:async()=>({id:'a1b2c3d4-e5f6-47a8-b9c0-a1b2c3d4e5f6'})};
+    });
+    assert.equal(sent,1);
+    assert.throws(()=>validateResendInput({...base,event:{eventType},attachments:[]},config));
+  }
+  assert.throws(()=>validateResendInput({...base,attachments:[{filename:'unexpected.pdf',content:'JVBERg=='}]},config));
+});
+test('bad destination, credentials, sender, ID and attachments fail before any fetch',async()=>{
+  const invalid=[
+    [{...base,recipient:'victim@example.com\r\nBcc: other@example.com'},config],
+    [{...base,outboxId:'random'},config],
+    [base,{...config,from:'notificaciones@evil.example'}],
+    [base,{...config,apiKey:''}],
+    [{...base,attachments:[{filename:'wrong.pdf',content:'abc'}]},config],
+    [{...base,event:{eventType:'weekly.report'},attachments:[{filename:'Informe_semanal.xlsx',content:'@'}]},config]
+  ];
+  let count=0;
+  for(const [mail,settings] of invalid)
+    await assert.rejects(sendViaResend(mail,settings,async()=>{count++;throw Error('Network forbidden')}));
+  assert.equal(count,0);
+});
+test('HTTP errors and ambiguous provider responses never silently retry or fallback',async()=>{
+  for(const remote of [
+    {ok:false,status:409,json:async()=>({name:'invalid_idempotent_request'})},
+    {ok:false,status:401,json:async()=>({message:'secret=bad'})},
+    {ok:true,status:200,json:async()=>({})},
+    {ok:true,status:200,json:async()=>({id:42})}
+  ]){
+    let calls=0;
+    await assert.rejects(sendViaResend(base,config,async()=>{calls++;return remote}),/Resend acceptance missing or uncertain/);
+    assert.equal(calls,1);
+  }
+});
+test('production outbox remains hard-blocked, selection Resend only, historical quarantine retained',()=>{
+  const source=readFileSync(new URL('../../supabase/functions/parking-notifications/index.ts',import.meta.url),'utf8');
+  assert.match(source,/const OPERATIONAL_EMAILS_DISABLED = true;/);
+  const start=source.indexOf('async function processOutbox(');
+  const stop=source.indexOf('async function authenticatedAdmin',start);
+  const outbox=source.slice(start,stop);
+  assert.ok(start>0&&stop>start);
+  assert.match(outbox,/if\(OPERATIONAL_EMAILS_DISABLED\) return/);
+  assert.match(outbox,/PARKING_OUTBOX_SEND_NOT_BEFORE|outboxSendNotBefore\(\)/);
+  assert.match(outbox,/PARKING_EMAIL_TRANSPORT'\)!=='resend'/);
+  assert.match(outbox,/sendViaResend\(/);
+  assert.doesNotMatch(outbox,/sendViaAppsScript\(|sendViaGmailApi\(|GMAIL_SEND_URL/);
+  assert.match(outbox,/outboxRecipientAuthorizationError\(/);
+  assert.match(outbox,/outboxAttachmentError\(/);
+  assert.match(outbox,/manualHold/);
+});
