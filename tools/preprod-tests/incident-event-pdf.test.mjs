@@ -76,7 +76,7 @@ function fixture(record={...row},opts={}){
       else if(this.table==='community_members')rows=memberships;
       else if(this.table==='profiles')rows=profiles;
       else if(this.table==='incidents')rows=[{id:queue.entity_id,community_id:queue.community_id}];
-      else if(this.table==='requests')rows=[];
+      else if(this.table==='requests')rows=[{id:queue.entity_id,community_id:queue.community_id}];
       else throw new Error('Unmocked '+this.table);
       const results=rows.filter(x=>this.pred.every(p=>p(x))).slice(0,this.n);
       if(this.updates){for(const x of results){Object.assign(x,this.updates);updates.push(this.updates);} }
@@ -157,6 +157,37 @@ test('ambiguous provider response remains held for manual review',async()=>{
   assert.equal(f.queue.next_attempt_at,'2099-12-31T00:00:00.000Z');
   assert.match(f.queue.last_error,/MANUAL_RECONCILIATION_REQUIRED/);
   assert.equal(f.sends.length,1);
+});
+test('grouped requests render templates without attachments or Storage',async()=>{
+  for(const [eventType,alias,state] of [
+    ['request.created','parking-request-notice','Abierta'],
+    ['request.resolved','solicitud-resuelta','Aprobada']
+  ]){
+    const f=fixture({...row,event_type:eventType,type_label:'RENOVACION_QR',
+      state_label:state,event_snapshot:null,attachment_path:null});
+    const result=await f.run();
+    assert.equal(result.sent,1);
+    assert.equal(f.sends.length,1);
+    assert.equal(f.sends[0].input.template.id,alias);
+    assert.equal(f.sends[0].input.attachments.length,0);
+    assert.equal(f.reads.filter(x=>x.startsWith('storage:')).length,0);
+  }
+});
+test('weekly report delivers one existing immutable XLSX to active admins',async()=>{
+  const path=row.community_id+'/2026-12-07/Informe_Incidencias_2026-12-07.xlsx';
+  const f=fixture({...row,event_type:'weekly.report',owner_user_id:null,
+    type_label:'Informe semanal',state_label:null,
+    period_start:'2026-12-07',period_end:'2026-12-14',
+    event_snapshot:null,attachment_path:path});
+  f.pdfs.set(path,new Uint8Array([0x50,0x4b,0x03,0x04,1,2,3,4,5,6,7]));
+  const result=await f.run();
+  assert.equal(result.sent,1);
+  assert.equal(f.sends.length,1);
+  assert.equal(f.sends[0].input.recipient,'admin1@example.net');
+  assert.deepEqual(f.sends[0].input.cc,['admin2@example.net','admin3@example.net']);
+  assert.equal(f.sends[0].input.template.id,'weekly-incident-report');
+  assert.equal(f.sends[0].input.attachments[0].filename,'Informe_semanal.xlsx');
+  assert.equal(f.reads.includes('storage:upload'),false);
 });
 test('no incident snapshot fails closed without contacting Resend',async()=>{
   const f=fixture({...row,event_snapshot:null});
