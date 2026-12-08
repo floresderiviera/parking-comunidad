@@ -85,7 +85,7 @@ test('orphan creation suppressed while orphan closure fails closed',async()=>{
  fakeError=null;
 });
 test('worker guards block before download, inspect bytes before any send',()=>{
- assert.match(src,/const OPERATIONAL_EMAILS_DISABLED = true;/);
+ assert.match(src,/const OPERATIONAL_EMAILS_DISABLED = Deno\.env\.get\('OPERATIONAL_EMAILS_DISABLED'\) !== 'false';/);
  const process=range('async function processOutbox(','async function authenticatedAdmin(');
  const kill=process.indexOf('if(OPERATIONAL_EMAILS_DISABLED)');
  const cutoff=process.indexOf('if(!cutoff)return');
