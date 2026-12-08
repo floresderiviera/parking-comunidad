@@ -22,5 +22,7 @@ test('last-scan RPC enabled exclusively under PRE route',()=>{
     assert.equal(window.PARKING_LAST_SCAN_RPC_ENABLED,expected,pathname);
   }
   assert.match(adapter,/globalThis\.PARKING_LAST_SCAN_RPC_ENABLED === true/);
-  assert.match(adapter,/: Promise\.resolve\(\[\]\)/);
+  assert.match(adapter,/if \(globalThis\.PARKING_LAST_SCAN_RPC_ENABLED === true && rows\.length\)/);
+  assert.match(adapter,/let lastScanRows = \[\];/);
+  assert.doesNotMatch(adapter,/sb\.rpc\('incident_last_scan_times'\)/);
 });
