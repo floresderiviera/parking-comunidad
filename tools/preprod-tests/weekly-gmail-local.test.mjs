@@ -133,16 +133,21 @@ test('Admin authorization occurs before any report version mutation',()=>{
   assert.ok(auth>=0&&mutation>auth);
   for(const action of ['regenerate-weekly-report','restore-weekly-report','list-weekly-report-versions'])assert.ok(x.includes(action));
 });
-test('DRY_RUN does not call Gmail or mark sent; ambiguous failures hold for manual review',()=>{
+test('DRY_RUN cannot reach primary or backup dispatch; ambiguous failures hold for manual review',()=>{
   const x=extract('async function processOutbox(', 'async function authenticatedAdmin(');
+  const disabled=x.indexOf('if(OPERATIONAL_EMAILS_DISABLED) return');
   const dry=x.indexOf("Deno.env.get('PARKING_EMAIL_DRY_RUN')");
-  const send=x.indexOf('sendViaAppsScript(');
-  assert.ok(dry>=0&&send>dry);
+  const send=x.indexOf('sendWithPrimaryFailover(');
+  assert.ok(disabled>=0&&dry>disabled&&send>dry,
+    'The global kill switch and DRY_RUN must guard the two-provider dispatcher');
+  assert.match(x,/PARKING_EMAIL_TRANSPORT/);
+  assert.match(x,/resend-with-mailapp-fallback/);
   assert.match(x,/REVISI[ÓO]N MANUAL/);
   assert.match(x,/sendAttempted/);
   assert.match(x,/2099-12-31T00:00:00.000Z/);
   const dryBranch=x.slice(dry,send);
   assert.doesNotMatch(dryBranch,/state\s*:\s*'sent'/);
+  assert.doesNotMatch(dryBranch,/sendViaResend\(|sendViaAppsScript\(|sendWithPrimaryFailover\(/);
 });
 test('Frontend uses protected routes and does not embed service secrets',()=>{
   for(const s of ['regenerate-weekly-report','list-weekly-report-versions','restore-weekly-report'])assert.ok(router.includes(s));
