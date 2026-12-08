@@ -15,7 +15,11 @@ insert into auth.users (
 update public.profiles set name='Scan Admin',state='Activo' where user_id='91000000-0000-4000-8000-000000000001';
 update public.profiles set name='Scan Owner',state='Activo' where user_id='91000000-0000-4000-8000-000000000002';
 update public.profiles set name='Scan Control',state='Activo' where user_id='91000000-0000-4000-8000-000000000003';
+-- ROOT is protected by private.protect_root_identity(). Fixture setup must
+-- simulate backend provisioning only inside this rollback-only isolated test.
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
 update public.profiles set name='Scan Root',state='Activo',is_root=true where user_id='91000000-0000-4000-8000-000000000004';
+select set_config('request.jwt.claims','{}',true);
 
 insert into public.communities (id,slug,name) values
   ('92000000-0000-4000-8000-000000000001','scan-rls-comm-a','Scan RLS A'),
