@@ -133,3 +133,40 @@ test('provider explicit 401/403/429 JSON rejections are classified without expos
     ok:false,status:429,json:async()=>({message:'missing error code'})
   })),/acceptance missing or uncertain/);
 });
+
+test('every event includes accessible HTML call-to-action and plain-text app link',()=>{
+  const events=[
+    {eventType:'incident.created'},{eventType:'incident.closed'},
+    {eventType:'request.created'},
+    {eventType:'request.resolved',resolution:'approved'},
+    {eventType:'request.resolved',resolution:'rejected'},
+    {eventType:'weekly.report'}
+  ];
+  for(const event of events){
+    const rendered=renderResendMail(event);
+    assert.match(rendered.html,/<a href="https:\/\/floresderiviera\.github\.io\/parking-comunidad\/"[^>]*>Abrir Parking Comunidad<\/a>/);
+    assert.match(rendered.html,/background:#104c3f/);
+    assert.match(rendered.text,/Abrir Parking Comunidad: https:\/\/floresderiviera\.github\.io\/parking-comunidad\//);
+    assert.match(rendered.html,/Accede con tu sesi[oó]n/);
+  }
+});
+test('case deep links are retained when safe, but hostile URLs never appear in email',()=>{
+  const valid='https://floresderiviera.github.io/parking-comunidad/?openIncident=fixture-id';
+  const event={eventType:'incident.created',caseUrl:valid};
+  const rendered=renderResendMail(event);
+  assert.match(rendered.html,/openIncident=fixture-id/);
+  assert.match(rendered.text,/openIncident=fixture-id/);
+  for(const caseUrl of [
+    'https://evil.example/collect?token=123',
+    'javascript:alert(1)',
+    'https://floresderiviera.github.io.evil.example/parking-comunidad/',
+    'https://floresderiviera.github.io/parking-comunidad/?token=secret',
+    'https://floresderiviera.github.io/parking-comunidad/?openIncident=abc&redirect=evil',
+    'https://attacker@floresderiviera.github.io/parking-comunidad/'
+  ]){
+    const result=renderResendMail({eventType:'incident.created',caseUrl});
+    assert.doesNotMatch(result.html,/evil\.example|javascript:|redirect=|token=|attacker@/);
+    assert.doesNotMatch(result.text,/evil\.example|javascript:|redirect=|token=|attacker@/);
+    assert.match(result.html,/href="https:\/\/floresderiviera\.github\.io\/parking-comunidad\/"/);
+  }
+});
