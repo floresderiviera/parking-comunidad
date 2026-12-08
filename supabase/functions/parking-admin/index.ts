@@ -13,10 +13,10 @@ function passwordValue() {
 }
 
 function normalizedRoles(value: unknown): string[] {
-  const roles = String(value || '').split(',').map((item) => item.trim().toUpperCase()).filter(Boolean);
-  if (!roles.length || roles.length > 2 || roles.some((role) => !allowedRoles.has(role))) throw new Error('Perfiles no válidos.');
-  if (roles.includes('ADMIN') && roles.includes('CONTROL')) throw new Error('ADMIN + CONTROL no es una combinación permitida.');
-  return [...new Set(roles)];
+  const roles = [...new Set(String(value || '').split(',').map((item) => item.trim().toUpperCase()).filter(Boolean))];
+  if (!roles.length || roles.length > 3 || roles.some((role) => !allowedRoles.has(role))) throw new Error('Perfiles no válidos.');
+  if (roles.length === 2 && roles.includes('ADMIN') && roles.includes('CONTROL')) throw new Error('ADMIN + CONTROL requiere también PROPIETARIO.');
+  return roles;
 }
 
 function normalizeKey(value: unknown) {
