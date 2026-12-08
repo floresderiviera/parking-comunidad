@@ -1,3 +1,5 @@
+> **ACTUALIZACIÓN (PR #74):** la política vigente es **Resend principal y Apps Script MailApp de respaldo** exclusivamente tras rechazo explícito, nunca tras una respuesta ambigua. El procedimiento completo y los nuevos controles se encuentran en [RESEND_FIRST_MAILAPP_FAILOVER.md](RESEND_FIRST_MAILAPP_FAILOVER.md). Las referencias históricas a “Resend único transportador” en este documento describen el PR #73 y **ya no son el diseño final**. El envío automático sigue bloqueado.
+
 # Migración de notificaciones operativas a Resend (sin envío activado)
 
 **Decisión:** Resend es el único transporte futuro de incidencias, solicitudes y reportes semanales. Supabase Auth mantiene su correo de recuperación independiente; Apps Script @199/@200/@201 y Gmail API no deben operar como envíos paralelos.
