@@ -291,7 +291,7 @@
   }
 
   async function listIncidents() {
-    const [rows, followupRows, refs, fileRows, lastScanRows] = await Promise.all([
+    const [rows, followupRows, refs, fileRows] = await Promise.all([
       unwrap(await sb.from('incidents').select('*').order('occurred_at', { ascending: false })) || [],
       unwrap(await sb.from('incident_followups').select('*').order('occurred_at')) || [],
       joinedReferenceData(),
@@ -300,17 +300,34 @@
           .from('file_objects')
           .select('incident_id,followup_id,object_path,created_at')
           .order('created_at')
-      ) || [],
-      // Supabase's PostgREST logs an HTTP 404 before this promise can handle
-      // an RPC that has not been installed. PRE/PRO share the database.
-      // Gate the optional projection until the read-only migration is deployed.
-      // Default false: no phantom "last scan" and no console 404 from missing RPC.
-      globalThis.PARKING_LAST_SCAN_RPC_ENABLED === true
-        ? Promise.resolve(sb.rpc('incident_last_scan_times'))
-          .then(({ data, error }) => error ? [] : (Array.isArray(data) ? data : []))
-          .catch(() => [])
-        : Promise.resolve([])
+      ) || []
     ]);
+    // Avoid the previous unbounded RPC, which timed out against PRE's RLS policy.
+    // Request only IDs of cases that the authenticated user already retrieved.
+    let lastScanRows = [];
+    let lastScanLookupFailed = false;
+    if (globalThis.PARKING_LAST_SCAN_RPC_ENABLED === true && rows.length) {
+      // The server also enforces a 100-ID maximum per call.
+      for (let start = 0; start < rows.length; start += 100) {
+        try {
+          const ids = rows.slice(start, start + 100).map(row => row.id);
+          const { data, error } = await sb.rpc('incident_last_scan_times_for_ids', {
+            p_incident_ids: ids
+          });
+          if (error) {
+            lastScanLookupFailed = true;
+            console.warn('[Incidencias] Consulta de último escaneo no disponible:', error.code || 'RPC_ERROR');
+            break;
+          }
+          if (Array.isArray(data)) lastScanRows.push(...data);
+        } catch (_error) {
+          lastScanLookupFailed = true;
+          console.warn('[Incidencias] Consulta de último escaneo no disponible: NETWORK_ERROR');
+          break;
+        }
+      }
+    }
+    if (lastScanLookupFailed) lastScanRows = [];
     const scanByIncident = new Map((lastScanRows || [])
       .filter(x => x && x.incident_id && x.last_scanned_at)
       .map(x => [String(x.incident_id), x.last_scanned_at]));
@@ -375,7 +392,7 @@
       incidentPhotos.get(row.id) || [],
       true,
       scanByIncident.get(String(row.id)) || ''
-    ));
+    )).map(item => ({ ...item, UltimoEscaneoError: lastScanLookupFailed }));
   }
 
   async function listControlOpenIncidents(vehicle, plate) {

@@ -560,6 +560,7 @@ const PARKING_UI_EN_EXACT={
   'Último acceso':'Last access',
   'Último seguimiento':'Last follow-up',
   'Último escaneo':'Last scan',
+  'No disponible':'Unavailable',
 
   'Matrícula':'Plate',
   'Matrícula habitual':'Main plate',
@@ -1001,6 +1002,7 @@ const PARKING_UI_EN_EXACT={
 
 const PARKING_UI_EN_ATTRIBUTES={
   'Último control QR o búsqueda de matrícula asociado durante la incidencia; no equivale a último seguimiento':'Last QR scan or plate lookup associated with the incident; not the same as the last follow-up',
+  'La consulta de último escaneo ha fallado; no significa que no haya controles':'The last-scan query failed; this does not mean there were no controls',
   'Buscar vivienda...':'Search property...',
   'Matrícula, temporal o vivienda...':'Plate, temporary plate or property...',
   'Matrícula, vivienda o tipo...':'Plate, property or type...',
