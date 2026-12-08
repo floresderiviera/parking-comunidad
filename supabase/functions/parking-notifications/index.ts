@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import ExcelJS from 'npm:exceljs@4.4.0';
 import { sendViaAppsScript } from './apps-script-mail.ts';
+import { diagnoseMailAppConnection } from './apps-script-diagnostic.ts';
 import { isAllowedOrigin, jsonResponse, optionsResponse, corsHeaders } from '../_shared/http.ts';
 
 type RecordRow = Record<string, any>;
@@ -738,6 +739,22 @@ Deno.serve(async (req:Request)=>{
     const action=String(body.action||'');
     const appUrl=String(Deno.env.get('PARKING_APP_URL')||'').replace(/\/$/,'');
     if(!/^https:\/\//.test(appUrl)&&!/^http:\/\/127\.0\.0\.1(?::\d+)?/.test(appUrl))throw new Error('PARKING_APP_URL missing or invalid');
+    // Protected, side-effect-free-to-business-data transport probe.
+    // Requires an independent server-only diagnostic key. It never queries
+    // notification tables and cannot run MailApp due to an invalid recipient.
+    if(action==='diagnose-mailapp') {
+      if(!OPERATIONAL_EMAILS_DISABLED)
+        throw new Error('MailApp diagnostic unavailable while operational mail is enabled');
+      const diagnosticSecret=Deno.env.get('PARKING_MAILAPP_DIAGNOSTIC_SECRET')||'';
+      if(diagnosticSecret.length<32 ||
+         req.headers.get('x-parking-diagnostic-secret')!==diagnosticSecret)
+        return jsonResponse(403,{ok:false,error:'Forbidden'},origin);
+      const connection=await diagnoseMailAppConnection({
+        url:Deno.env.get('PARKING_MAILAPP_WEBAPP_URL')||'',
+        secret:Deno.env.get('PARKING_MAILAPP_BRIDGE_SECRET')||''
+      });
+      return jsonResponse(200,{...connection,mode:'MANUAL_ONLY'},origin);
+    }
     if(action==='tick') {
       const secret=Deno.env.get('PARKING_CRON_SECRET');
       if(!secret||req.headers.get('x-parking-cron-secret')!==secret)throw new Error('Unauthorized scheduler');
