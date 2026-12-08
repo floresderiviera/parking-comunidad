@@ -21,6 +21,10 @@
     };
     window.INITIAL_TOKEN = new URLSearchParams(location.search).get('q') || '';
     window.WEB_APP_URL = location.origin + location.pathname;
+    // PRE only: enable read-only last-scan RPC AFTER the shared Supabase
+    // migration has been applied and verified. Do not enable on PRO.
+    window.PARKING_LAST_SCAN_RPC_ENABLED =
+      /^\/parking-comunidad\/preproduccion\/(?:index\.html)?$/.test(location.pathname);
     window.EXTERNAL_SCANNER_URL = new URL('./scanner/', location.href).href;
   </script>
 
