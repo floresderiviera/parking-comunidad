@@ -1,6 +1,7 @@
 // Resend FIRST. MailApp is a strictly conditional emergency provider,
 // NEVER an additional send or a retry after ambiguous Resend acceptance.
 import {sendViaResend,ResendDefinitelyRejectedError} from './resend-mail.ts';
+export {ResendDefinitelyRejectedError} from './resend-mail.ts';
 import {sendViaAppsScript} from './apps-script-mail.ts';
 import type {ResendMail,ResendConfig} from './resend-mail.ts';
 
