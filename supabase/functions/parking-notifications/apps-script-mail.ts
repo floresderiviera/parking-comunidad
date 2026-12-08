@@ -17,8 +17,8 @@ export async function makeSignedMailAppRequest(input:{
   const ts=String(now);
   // Canonical ASCII-only JSON avoids Google Apps Script's Unicode HMAC
   // byte interpretation mismatch; JSON.parse reconstructs original text.
-  const payloadJson=JSON.stringify(input).replace(/[\\u007f-\\uffff]/g,
-    ch=>'\\\\u'+ch.charCodeAt(0).toString(16).padStart(4,'0'));
+  const payloadJson=JSON.stringify(input).replace(/[\u007f-\uffff]/g,
+    ch=>'\\u'+ch.charCodeAt(0).toString(16).padStart(4,'0'));
   const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),
     {name:'HMAC',hash:'SHA-256'},false,['sign']);
   const digest=await crypto.subtle.sign('HMAC',key,
