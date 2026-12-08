@@ -55,23 +55,23 @@ test('dedupes admins by email, active role and membership; no administrators fai
     ['a-admin@example.net','b-admin@example.net','z-admin@example.net']);
   assert.throws(()=>resolveGroupedRecipients(uuid(1),people.filter(x=>!x.roles.includes('ADMIN')),uuid(11)));
 });
-test('incident closure, request opening/resolution, weekly report use exact variable names',()=>{
-  const samples=[
-    ['incident.closed',{CLOSED_AT:1,INCIDENT_TYPE:1,REFERENCE:1,CASE_URL:1}],
-    ['request.created',{CREATED_AT:1,REQUEST_TYPE:1,REFERENCE:1,CASE_URL:1}],
-    ['request.resolved',{RESOLVED_AT:1,REQUEST_TYPE:1,REFERENCE:1,CASE_URL:1,RESULT:1}],
-    ['weekly.report',{WEEK_START:1,WEEK_END:1,APP_URL:1}]
-  ];
-  for(const [eventType,expected] of samples){
+const variablesByEvent=[
+  ['incident.closed',['CLOSED_AT','INCIDENT_TYPE','REFERENCE','CASE_URL']],
+  ['request.created',['CREATED_AT','REQUEST_TYPE','REFERENCE','CASE_URL']],
+  ['request.resolved',['RESOLVED_AT','REQUEST_TYPE','REFERENCE','CASE_URL','RESULT']],
+  ['weekly.report',['WEEK_START','WEEK_END','APP_URL']]
+];
+for(const [eventType,expected] of variablesByEvent){
+  test(eventType+' exact Resend template variables',()=>{
     const row={...base,event_type,state_label:'Aprobada',
       period_start:'2026-12-07',period_end:'2026-12-14'};
     const mail=makeGroupedEmail(row,people,app);
-    assert.deepEqual(Object.keys(mail.template.variables).sort(),Object.keys(expected).sort());
+    assert.deepEqual(Object.keys(mail.template.variables).sort(),expected.sort());
     assert.match(mail.template.id,/^[a-z-]+$/);
     if(eventType==='request.resolved')assert.equal(mail.template.variables.RESULT,'Aprobada');
     if(eventType==='weekly.report')assert.equal(mail.template.variables.WEEK_END,'13/12/2026');
-  }
-});
+  });
+}
 test('foreign-community members cannot receive incident data',()=>{
   const foreign=people.map(m=>({...m,community_id:uuid(99)}));
   assert.throws(()=>makeGroupedEmail(base,foreign,app),/No authorized administrator/);
