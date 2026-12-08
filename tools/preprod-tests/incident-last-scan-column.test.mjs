@@ -1,0 +1,29 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const ui=readFileSync(new URL('../../assets/js/admin/incidents.js',import.meta.url),'utf8');
+const adapter=readFileSync(new URL('../../assets/js/supabase/incidents.js',import.meta.url),'utf8');
+const sql=readFileSync(new URL('../../supabase/migrations/20261208140000_incident_last_scan_readonly.sql',import.meta.url),'utf8');
+
+test('list displays actual last scan separately from incident and followup dates',()=>{
+  assert.match(ui,/<th class="sortable-th" data-sort="UltimoEscaneo"/);
+  assert.match(ui,/<td data-label="Último escaneo">\$\{r\.UltimoEscaneo\?esc\(shortDateTime\(r\.UltimoEscaneo\)\):'—'\}/);
+  assert.match(ui,/UltimoSeguimiento\|UltimoEscaneo/);
+  assert.match(adapter,/UltimoEscaneo:\s*lastScannedAt\s*\|\|\s*''/);
+  assert.match(adapter,/incident_last_scan_times/);
+  assert.match(adapter,/error \? \[\] :/);
+  assert.doesNotMatch(adapter,/UltimoEscaneo:\s*row\.last_followup_at/);
+});
+test('read-only SQL derives from real QR or plate control timestamps and respects RLS',()=>{
+  assert.match(sql,/language sql\s+stable\s+security invoker/i);
+  assert.match(sql,/from public\.qr_controls qc/);
+  assert.match(sql,/from public\.plate_controls pc/);
+  assert.match(sql,/qc\.vehicle_id = i\.vehicle_id/);
+  assert.match(sql,/pc\.normalized_searched_plate = public\.normalize_plate\(i\.observed_plate\)/);
+  assert.match(sql,/qc\.community_id = i\.community_id/);
+  assert.match(sql,/pc\.community_id = i\.community_id/);
+  assert.match(sql,/coalesce\(i\.closed_at,now\(\)\)/);
+  assert.match(sql,/private\.has_community_role\(i\.community_id,array\['ADMIN','CONTROL'\]/);
+  assert.match(sql,/revoke all on function public\.incident_last_scan_times\(\) from public, anon/);
+  assert.doesNotMatch(sql,/security definer|insert into|update public\.|delete from/i);
+});
