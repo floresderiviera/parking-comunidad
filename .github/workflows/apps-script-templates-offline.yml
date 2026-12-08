@@ -7,6 +7,8 @@ on:
       - 'tools/preprod-tests/apps-script-operational-template-preview.test.mjs'
       - '.github/workflows/apps-script-templates-offline.yml'
       - 'legacy-apps-script/OperationalMailAppBridge.gs'
+      - 'legacy-apps-script/MailAppOneShotReview.gs'
+      - 'tools/preprod-tests/mailapp-one-shot-review.test.mjs'
       - 'legacy-apps-script/LegacyBridge.gs'
       - 'tools/preprod-tests/apps-script-mailapp-integration.test.mjs'
       - 'tools/preprod-tests/apps-script-signed-transport.test.mjs'
@@ -32,4 +34,4 @@ jobs:
       - name: Validate safe Apps Script staging bundle
         run: python3 tools/preprod-tests/apps-script-bundle.test.py
       - name: Validate pure offline templates
-        run: node --test tools/preprod-tests/apps-script-operational-template-preview.test.mjs tools/preprod-tests/apps-script-mailapp-integration.test.mjs tools/preprod-tests/apps-script-signed-transport.test.mjs tools/preprod-tests/apps-script-end-to-end-offline.test.mjs tools/preprod-tests/apps-script-supabase-remote-diagnostic.test.mjs
+        run: node --test tools/preprod-tests/apps-script-operational-template-preview.test.mjs tools/preprod-tests/apps-script-mailapp-integration.test.mjs tools/preprod-tests/apps-script-signed-transport.test.mjs tools/preprod-tests/apps-script-end-to-end-offline.test.mjs tools/preprod-tests/apps-script-supabase-remote-diagnostic.test.mjs tools/preprod-tests/mailapp-one-shot-review.test.mjs
