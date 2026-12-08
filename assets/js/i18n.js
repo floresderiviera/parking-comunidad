@@ -560,6 +560,11 @@ const PARKING_UI_EN_EXACT={
   'Último acceso':'Last access',
   'Último seguimiento':'Last follow-up',
   'Último escaneo':'Last scan',
+  'Último QR':'Last QR scan',
+  'Última búsqueda':'Last plate lookup',
+  'Último control QR asociado durante la incidencia':'Latest QR scan associated with this incident',
+  'Última búsqueda de matrícula asociada durante la incidencia':'Latest plate lookup associated with this incident',
+  'Consulta de controles fallida':'Control lookup failed',
   'No disponible':'Unavailable',
 
   'Matrícula':'Plate',
