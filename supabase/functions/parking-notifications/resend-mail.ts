@@ -12,6 +12,9 @@ const EMAIL=/^[^\s@,;<>\r\n]+@[^\s@,;<>\r\n]+\.[^\s@,;<>\r\n]+$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DOMAIN='parking-comunidad.cloudns.ph';
 const DISPLAY='Parking Comunidad · No responder';
+// Public Pages path derived from the GitHub project and deployment structure.
+// This URL has no tokens or personal identifiers, and requires app login.
+const HOME_URL='https://floresderiviera.github.io/parking-comunidad/';
 function escapeHtml(text:unknown):string{
   return String(text??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||c));
 }
@@ -19,8 +22,10 @@ function safeLink(input:string|undefined):string|null{
   if(!input)return null;
   try {
     const u=new URL(input);
-    if(u.protocol!=='https:'||u.username||u.password||u.hostname!=='alanmulloa.github.io'||
-      !u.pathname.startsWith('/parking-scanner/'))return null;
+    const approvedPage=(u.hostname==='floresderiviera.github.io'&&
+      (u.pathname.startsWith('/parking-comunidad/'))) ||
+      (u.hostname==='alanmulloa.github.io'&&u.pathname.startsWith('/parking-scanner/'));
+    if(u.protocol!=='https:'||u.username||u.password||!approvedPage)return null;
     if([...u.searchParams.keys()].some(k=>!['openIncident','openRequest'].includes(k)))return null;
     return u.toString();
   }catch{return null;}
@@ -51,17 +56,21 @@ export function renderResendMail(event:NotificationEvent){
     '',
     'Este mensaje es automático. No respondas a esta dirección.'
   ].filter(Boolean);
-  const link=safeLink(event.caseUrl);
+  // Deep link for known cases; plain login/home link for weekly and pilot emails.
+  // Unsafe supplied links must never be embedded or appear in visible text.
+  const link=safeLink(event.caseUrl)||HOME_URL;
   const detail=[
     name==='weekly.report'?'<p>Se adjunta el informe semanal en Excel. Su contenido es confidencial.</p>':'',
     event.reference?'<p><strong>Referencia:</strong> '+escapeHtml(event.reference)+'</p>':'',
     event.type?'<p><strong>Tipo:</strong> '+escapeHtml(event.type)+'</p>':'',
     event.status?'<p><strong>Estado:</strong> '+escapeHtml(event.status)+'</p>':'',
-    link?'<p><a style="color:#104c3f;font-weight:bold" href="'+escapeHtml(link)+'">Abrir en Parking Comunidad</a></p>':'',
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0"><tr><td bgcolor="#104c3f" style="background:#104c3f;border-radius:6px;text-align:center">'+
+      '<a href="'+escapeHtml(link)+'" style="display:inline-block;padding:15px 25px;color:#ffffff;background:#104c3f;border-radius:6px;text-decoration:none;font-family:Arial,sans-serif;font-size:15px;font-weight:bold">Abrir Parking Comunidad</a>'+
+      '</td></tr></table>',
     '<p>Accede con tu sesión para consultar la información.</p>'
   ].join('');
   return {
-    subject:title,text:lines.join('\n')+(link?'\nAbrir en Parking Comunidad: '+link:''),
+    subject:title,text:lines.join('\n')+'\nAbrir Parking Comunidad: '+link,
     html:'<!doctype html><html lang="es"><body style="margin:0;padding:24px;background:#f4f7f6;font-family:Arial,sans-serif;color:#173b35">'+
       '<table role="presentation" style="max-width:600px;width:100%;margin:auto;background:#fff;border-collapse:collapse"><tr><td style="background:#adf3e1;padding:28px">'+
       '<h1 style="font-size:22px;margin:0">Urbanización Flores de Riviera</h1><p style="margin:8px 0 0">Gestión de acceso y parking de la comunidad</p></td></tr>'+
