@@ -14,6 +14,8 @@ on:
       - 'tools/preprod-tests/apps-script-bundle.test.py'
       - 'tools/release/build-appsscript-bundle.py'
       - 'supabase/functions/parking-notifications/apps-script-mail.ts'
+      - 'supabase/functions/parking-notifications/resend-mail.ts'
+      - 'tools/preprod-tests/resend-operational-transport.test.mjs'
       - 'supabase/functions/parking-notifications/apps-script-diagnostic.ts'
       - 'tools/preprod-tests/apps-script-supabase-remote-diagnostic.test.mjs'
       - 'supabase/functions/parking-notifications/index.ts'
@@ -32,4 +34,4 @@ jobs:
       - name: Validate safe Apps Script staging bundle
         run: python3 tools/preprod-tests/apps-script-bundle.test.py
       - name: Validate pure offline templates
-        run: node --test tools/preprod-tests/apps-script-operational-template-preview.test.mjs tools/preprod-tests/apps-script-mailapp-integration.test.mjs tools/preprod-tests/apps-script-signed-transport.test.mjs tools/preprod-tests/apps-script-end-to-end-offline.test.mjs tools/preprod-tests/apps-script-supabase-remote-diagnostic.test.mjs
+        run: node --test tools/preprod-tests/apps-script-operational-template-preview.test.mjs tools/preprod-tests/apps-script-mailapp-integration.test.mjs tools/preprod-tests/apps-script-signed-transport.test.mjs tools/preprod-tests/apps-script-end-to-end-offline.test.mjs tools/preprod-tests/apps-script-supabase-remote-diagnostic.test.mjs tools/preprod-tests/resend-operational-transport.test.mjs
