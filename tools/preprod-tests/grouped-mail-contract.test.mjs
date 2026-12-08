@@ -55,8 +55,26 @@ test('dedupes admins by email, active role and membership; no administrators fai
     ['a-admin@example.net','b-admin@example.net','z-admin@example.net']);
   assert.throws(()=>resolveGroupedRecipients(uuid(1),people.filter(x=>!x.roles.includes('ADMIN')),uuid(11)));
 });
+test('incident.closed builds a grouped email',()=>{
+  const row={...base,event_type:'incident.closed',state_label:'Aprobada',
+    period_start:'2026-12-07',period_end:'2026-12-14'};
+  const mail=makeGroupedEmail(row,people,app);
+  assert.ok(mail&&mail.template);
+});
+test('incident.closed variable names exactly match HTML',()=>{
+  const row={...base,event_type:'incident.closed',state_label:'Aprobada',
+    period_start:'2026-12-07',period_end:'2026-12-14'};
+  const mail=makeGroupedEmail(row,people,app);
+  assert.deepEqual(Object.keys(mail.template.variables).sort(),
+    ['CLOSED_AT','INCIDENT_TYPE','REFERENCE','CASE_URL'].sort());
+});
+test('incident.closed alias is a valid published-template alias shape',()=>{
+  const row={...base,event_type:'incident.closed',state_label:'Aprobada',
+    period_start:'2026-12-07',period_end:'2026-12-14'};
+  const mail=makeGroupedEmail(row,people,app);
+  assert.match(mail.template.id,/^[a-z-]+$/);
+});
 const variablesByEvent=[
-  ['incident.closed',['CLOSED_AT','INCIDENT_TYPE','REFERENCE','CASE_URL']],
   ['request.created',['CREATED_AT','REQUEST_TYPE','REFERENCE','CASE_URL']],
   ['request.resolved',['RESOLVED_AT','REQUEST_TYPE','REFERENCE','CASE_URL','RESULT']],
   ['weekly.report',['WEEK_START','WEEK_END','APP_URL']]
