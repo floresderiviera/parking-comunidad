@@ -189,7 +189,7 @@
     return actions;
   }
 
-  function mapIncident(row, refs, followups, photoUrl = '', photos = [], includeActors = true) {
+  function mapIncident(row, refs, followups, photoUrl = '', photos = [], includeActors = true, lastScannedAt = '') {
     const h = refs.housingById.get(row.dwelling_id) || {};
     const v = refs.vehicleById.get(row.vehicle_id) || {};
     const creator = includeActors ? (refs.profiles.get(row.created_by) || {}) : {};
@@ -273,6 +273,7 @@
       Prioridad: row.priority || 'Normal',
       PrioridadInicial: row.initial_priority || 'Normal',
       UltimoSeguimiento: row.last_followup_at || '',
+      UltimoEscaneo: lastScannedAt || '',
       ITV_Vencida: row.expired_itv ? 'Sí' : 'No verificado',
       FugaLiquidos: row.fluid_leak ? 'Sí' : 'No',
       FechaCierre: row.closed_at || '',
@@ -290,7 +291,7 @@
   }
 
   async function listIncidents() {
-    const [rows, followupRows, refs, fileRows] = await Promise.all([
+    const [rows, followupRows, refs, fileRows, lastScanRows] = await Promise.all([
       unwrap(await sb.from('incidents').select('*').order('occurred_at', { ascending: false })) || [],
       unwrap(await sb.from('incident_followups').select('*').order('occurred_at')) || [],
       joinedReferenceData(),
@@ -299,8 +300,15 @@
           .from('file_objects')
           .select('incident_id,followup_id,object_path,created_at')
           .order('created_at')
-      ) || []
+      ) || [],
+      // Optional until the read-only migration is applied; never invent scan dates.
+      Promise.resolve(sb.rpc('incident_last_scan_times'))
+        .then(({ data, error }) => error ? [] : (Array.isArray(data) ? data : []))
+        .catch(() => [])
     ]);
+    const scanByIncident = new Map((lastScanRows || [])
+      .filter(x => x && x.incident_id && x.last_scanned_at)
+      .map(x => [String(x.incident_id), x.last_scanned_at]));
 
     const storagePath = (row) =>
       row?.object_path ? `storage:${row.object_path}` : '';
@@ -360,7 +368,8 @@
       followupsByIncident.get(row.id) || [],
       urls.get(row.photo_url) || '',
       incidentPhotos.get(row.id) || [],
-      true
+      true,
+      scanByIncident.get(String(row.id)) || ''
     ));
   }
 
