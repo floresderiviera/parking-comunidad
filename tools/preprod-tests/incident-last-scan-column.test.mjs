@@ -5,22 +5,23 @@ const ui=readFileSync(new URL('../../assets/js/admin/incidents.js',import.meta.u
 const adapter=readFileSync(new URL('../../assets/js/supabase/incidents.js',import.meta.url),'utf8');
 const sql=readFileSync(new URL('../../supabase/migrations/20261208140000_incident_last_scan_readonly.sql',import.meta.url),'utf8');
 
-test('list displays actual last scan separately from incident and followup dates',()=>{
-  assert.match(ui,/<th class="sortable-th" data-sort="UltimoEscaneo"/);
-  assert.match(ui,/<td data-label="Último escaneo">/);
-  assert.match(ui,/r\.UltimoEscaneoError\?/);
-  assert.match(ui,/No disponible/);
-  assert.match(ui,/UltimoSeguimiento\|UltimoEscaneo/);
-  assert.match(adapter,/UltimoEscaneo:\s*lastScannedAt\s*\|\|\s*''/);
-  assert.match(adapter,/incident_last_scan_times_for_ids/);
-  assert.match(adapter,/p_incident_ids:\s*ids/);
-  assert.match(adapter,/start \+= 100/);
-  assert.match(adapter,/lastScanLookupFailed/);
-  assert.match(adapter,/globalThis\.PARKING_LAST_SCAN_RPC_ENABLED === true/);
-  assert.doesNotMatch(adapter,/sb\.rpc\('incident_last_scan_times'\)/);
-  assert.match(adapter,/UltimoEscaneo:\s*lastScannedAt\s*\|\|\s*''/);
-  assert.match(adapter,/console\.warn\('\[Incidencias\]/);
-  assert.doesNotMatch(adapter,/UltimoEscaneo:\s*row\.last_followup_at/);
+test('QR scans and plate searches have separate columns, dates, and exports',()=>{
+  assert.match(ui, /data-sort="UltimoQR"/);
+  assert.match(ui, /data-sort="UltimaBusquedaMatricula"/);
+  assert.match(ui, /<td data-label="Último QR">/);
+  assert.match(ui, /<td data-label="Última búsqueda">/);
+  assert.doesNotMatch(ui, /<td data-label="Último escaneo">/);
+  assert.match(ui, /r\.UltimoControlError\?/);
+  assert.match(ui, /UltimoSeguimiento\|UltimoQR\|UltimaBusquedaMatricula/);
+  assert.match(adapter, /UltimoQR:\s*lastQrAt\s*\|\|\s*''/);
+  assert.match(adapter, /UltimaBusquedaMatricula:\s*lastPlateLookupAt\s*\|\|\s*''/);
+  assert.match(adapter, /sb\.rpc\('incident_last_control_times_for_ids'/);
+  assert.match(adapter, /p_incident_ids:\s*ids/);
+  assert.match(adapter, /start \+= 100/);
+  assert.match(adapter, /lastControlLookupFailed/);
+  assert.match(adapter, /globalThis\.PARKING_LAST_SCAN_RPC_ENABLED === true/);
+  assert.doesNotMatch(adapter, /sb\.rpc\('incident_last_scan_times'\)/);
+  assert.doesNotMatch(adapter, /UltimoQR:\s*row\.last_followup_at/);
 });
 test('read-only SQL derives from real QR or plate control timestamps and respects RLS',()=>{
   assert.match(sql,/language sql\s+stable\s+security invoker/i);

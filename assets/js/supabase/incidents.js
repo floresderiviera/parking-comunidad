@@ -189,7 +189,7 @@
     return actions;
   }
 
-  function mapIncident(row, refs, followups, photoUrl = '', photos = [], includeActors = true, lastScannedAt = '') {
+  function mapIncident(row, refs, followups, photoUrl = '', photos = [], includeActors = true, lastQrAt = '', lastPlateLookupAt = '') {
     const h = refs.housingById.get(row.dwelling_id) || {};
     const v = refs.vehicleById.get(row.vehicle_id) || {};
     const creator = includeActors ? (refs.profiles.get(row.created_by) || {}) : {};
@@ -273,7 +273,8 @@
       Prioridad: row.priority || 'Normal',
       PrioridadInicial: row.initial_priority || 'Normal',
       UltimoSeguimiento: row.last_followup_at || '',
-      UltimoEscaneo: lastScannedAt || '',
+      UltimoQR: lastQrAt || '',
+      UltimaBusquedaMatricula: lastPlateLookupAt || '',
       ITV_Vencida: row.expired_itv ? 'Sí' : 'No verificado',
       FugaLiquidos: row.fluid_leak ? 'Sí' : 'No',
       FechaCierre: row.closed_at || '',
@@ -304,33 +305,36 @@
     ]);
     // Avoid the previous unbounded RPC, which timed out against PRE's RLS policy.
     // Request only IDs of cases that the authenticated user already retrieved.
-    let lastScanRows = [];
-    let lastScanLookupFailed = false;
+    let lastControlRows = [];
+    let lastControlLookupFailed = false;
     if (globalThis.PARKING_LAST_SCAN_RPC_ENABLED === true && rows.length) {
       // The server also enforces a 100-ID maximum per call.
       for (let start = 0; start < rows.length; start += 100) {
         try {
           const ids = rows.slice(start, start + 100).map(row => row.id);
-          const { data, error } = await sb.rpc('incident_last_scan_times_for_ids', {
+          const { data, error } = await sb.rpc('incident_last_control_times_for_ids', {
             p_incident_ids: ids
           });
           if (error) {
-            lastScanLookupFailed = true;
+            lastControlLookupFailed = true;
             console.warn('[Incidencias] Consulta de último escaneo no disponible:', error.code || 'RPC_ERROR');
             break;
           }
-          if (Array.isArray(data)) lastScanRows.push(...data);
+          if (Array.isArray(data)) lastControlRows.push(...data);
         } catch (_error) {
-          lastScanLookupFailed = true;
+          lastControlLookupFailed = true;
           console.warn('[Incidencias] Consulta de último escaneo no disponible: NETWORK_ERROR');
           break;
         }
       }
     }
-    if (lastScanLookupFailed) lastScanRows = [];
-    const scanByIncident = new Map((lastScanRows || [])
-      .filter(x => x && x.incident_id && x.last_scanned_at)
-      .map(x => [String(x.incident_id), x.last_scanned_at]));
+    if (lastControlLookupFailed) lastControlRows = [];
+    const qrByIncident = new Map((lastControlRows || [])
+      .filter(x => x && x.incident_id && x.last_qr_at)
+      .map(x => [String(x.incident_id), x.last_qr_at]));
+    const plateLookupByIncident = new Map((lastControlRows || [])
+      .filter(x => x && x.incident_id && x.last_plate_lookup_at)
+      .map(x => [String(x.incident_id), x.last_plate_lookup_at]));
 
     const storagePath = (row) =>
       row?.object_path ? `storage:${row.object_path}` : '';
@@ -391,8 +395,9 @@
       urls.get(row.photo_url) || '',
       incidentPhotos.get(row.id) || [],
       true,
-      scanByIncident.get(String(row.id)) || ''
-    )).map(item => ({ ...item, UltimoEscaneoError: lastScanLookupFailed }));
+      qrByIncident.get(String(row.id)) || '',
+      plateLookupByIncident.get(String(row.id)) || ''
+    )).map(item => ({ ...item, UltimoControlError: lastControlLookupFailed }));
   }
 
   async function listControlOpenIncidents(vehicle, plate) {

@@ -25,11 +25,10 @@ test('sargable QR/vehicle/plate paths preserve exact incident time window',()=>{
   assert.equal((sql.match(/order by (?:qc|pc)\.occurred_at desc\s+limit 1/g)||[]).length,3);
   assert.match(sql,/greatest\(q\.scanned_at,pv\.scanned_at,pp\.scanned_at\)/);
 });
-test('frontend asks only already visible incident IDs in chunks, never reports a failed lookup as empty scan',()=>{
+test('frontend queries separate sources by 100 IDs and reports errors',()=>{
   assert.match(adapter,/rows\.slice\(start, start \+ 100\)\.map\(row => row\.id\)/);
-  assert.match(adapter,/sb\.rpc\('incident_last_scan_times_for_ids', \{/);
+  assert.match(adapter,/sb\.rpc\('incident_last_control_times_for_ids', \{/);
   assert.match(adapter,/p_incident_ids: ids/);
-  assert.match(adapter,/if \(lastScanLookupFailed\) lastScanRows = \[\]/);
-  assert.match(adapter,/UltimoEscaneoError: lastScanLookupFailed/);
-  assert.doesNotMatch(adapter,/sb\.rpc\('incident_last_scan_times'\)/);
+  assert.match(adapter,/if \(lastControlLookupFailed\) lastControlRows = \[\]/);
+  assert.match(adapter,/UltimoControlError: lastControlLookupFailed/);
 });
