@@ -5,13 +5,23 @@ export type NotificationEvent = {
   reference?:string;type?:string;status?:string;caseUrl?:string;resolution?:'approved'|'rejected';
 };
 export type NotificationAttachment={filename:string;content:string};
-export type ResendMail={outboxId:string;recipient:string;event:NotificationEvent;attachments:NotificationAttachment[]};
+export type ResendTemplate={id:string;variables:Record<string,string|number>};
+export type ResendMail={outboxId:string;recipient:string;cc?:string[];template?:ResendTemplate;event:NotificationEvent;attachments:NotificationAttachment[]};
 export type ResendConfig={apiKey:string;from:string};
 
 const EMAIL=/^[^\s@,;<>\r\n]+@[^\s@,;<>\r\n]+\.[^\s@,;<>\r\n]+$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DOMAIN='parking-comunidad.cloudns.ph';
 const DISPLAY='Parking Comunidad · No responder';
+// Contracts correspond to the five published dashboard template designs. Values
+// must come from the trusted worker, never from browser-submitted email fields.
+const REQUIRED_TEMPLATE_VARIABLES:Record<NotificationEvent['eventType'],string[]>={
+  'incident.created':['REFERENCE','INCIDENT_TYPE','CREATED_AT','CASE_URL'],
+  'incident.closed':['REFERENCE','INCIDENT_TYPE','CLOSED_AT','CASE_URL'],
+  'request.created':['REFERENCE','REQUEST_TYPE','CREATED_AT','CASE_URL'],
+  'request.resolved':['REFERENCE','REQUEST_TYPE','RESOLVED_AT','RESULT','CASE_URL'],
+  'weekly.report':['WEEK_START','WEEK_END','APP_URL']
+};
 // Public Pages path derived from the GitHub project and deployment structure.
 // This URL has no tokens or personal identifiers, and requires app login.
 const HOME_URL='https://floresderiviera.github.io/parking-comunidad/';
@@ -86,8 +96,32 @@ export function validateResendInput(mail:ResendMail,config:ResendConfig){
     throw new Error('Resend sender must use the verified dedicated address');
   if(!UUID.test(mail.outboxId))throw new Error('Invalid outbox ID');
   if(!EMAIL.test(mail.recipient))throw new Error('Invalid recipient');
+  const to=mail.recipient.trim().toLowerCase();
+  const cc=mail.cc===undefined?[]:mail.cc;
+  if(!Array.isArray(cc)||cc.length>49||cc.some(address=>typeof address!=='string'||!EMAIL.test(address)))
+    throw new Error('Invalid CC recipient');
+  const destinations=[to,...cc.map(address=>address.trim().toLowerCase())];
+  if(new Set(destinations).size!==destinations.length)throw new Error('Duplicate email destination');
+  if(mail.template!==undefined){
+    const t=mail.template;
+    if(!t||typeof t.id!=='string'||!/^([a-z0-9][a-z0-9-]{2,79}|[0-9a-f]{8}-[0-9a-f-]{27,})$/i.test(t.id))
+      throw new Error('Invalid Resend template ID or alias');
+    if(!t.variables||typeof t.variables!=='object'||Array.isArray(t.variables))
+      throw new Error('Missing template variables');
+    const required=REQUIRED_TEMPLATE_VARIABLES[mail.event.eventType];
+    if(Object.keys(t.variables).length!==required.length||
+      required.some(key=>!Object.prototype.hasOwnProperty.call(t.variables,key)))
+      throw new Error('Template variables do not match event contract');
+    for(const [key,value] of Object.entries(t.variables)){
+      if(typeof value!=='string'||!value.trim()||value.length>2000||/[<>\\r\\n]/.test(value))
+        throw new Error('Unsafe or missing template variable: '+key);
+      if((key==='CASE_URL'||key==='APP_URL')&&safeLink(value)!==value)
+        throw new Error('Unapproved email template URL');
+    }
+  }
   if(!Array.isArray(mail.attachments)||mail.attachments.length>1)throw new Error('Invalid attachments');
-  const required=mail.event.eventType==='incident.closed'||mail.event.eventType==='weekly.report';
+  const required=mail.event.eventType==='incident.closed'||mail.event.eventType==='weekly.report'||
+    (mail.event.eventType==='incident.created'&&mail.template!==undefined);
   if(required!== (mail.attachments.length===1))throw new Error('Invalid attachment count for event');
   for(const a of mail.attachments){
     const expected=mail.event.eventType==='weekly.report'?'Informe_semanal.xlsx':'Informe_incidencia.pdf';
@@ -110,7 +144,8 @@ export async function sendViaResend(
   const request={
     from:DISPLAY+' <'+config.from.trim().toLowerCase()+'>',
     to:[mail.recipient.trim().toLowerCase()],
-    subject:body.subject,html:body.html,text:body.text,
+    ...(mail.cc?.length?{cc:mail.cc.map(x=>x.trim().toLowerCase())}:{}),
+    ...(mail.template?{template:mail.template}:{subject:body.subject,html:body.html,text:body.text}),
     attachments:mail.attachments.map(x=>({filename:x.filename,content:x.content}))
   };
   // Stable per outbox row. A new random key would defeat provider deduplication.
