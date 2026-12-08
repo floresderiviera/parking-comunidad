@@ -2,6 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import ExcelJS from 'npm:exceljs@4.4.0';
 import { sendWithPrimaryFailover } from './primary-failover-mail.ts';
 import { processGroupedDispatch } from './grouped-dispatch-worker.ts';
+import { inspectResendTemplates } from './template-preflight.ts';
 import { diagnoseMailAppConnection } from './apps-script-diagnostic.ts';
 import { isAllowedOrigin, jsonResponse, optionsResponse, corsHeaders } from '../_shared/http.ts';
 
@@ -423,18 +424,8 @@ async function saveReport(community:RecordRow, period:{start:string;end:string},
       attachment_path:path,state:'ready',last_error:null,generated_at:new Date().toISOString()
     }).eq('id',record.id);
     if(update.error)throw update.error;
-    const queued=await service.rpc('parking_queue_weekly_report',{report_id:record.id});
-    // RPC is private; use a restricted public wrapper if supported by schema exposure.
-    if(queued.error) {
-      const admins=await adminRecipients(community.id);
-      for(const admin of admins){
-        const result=await service.from('parking_notification_outbox').upsert({
-          community_id:community.id,event_type:'weekly.report',entity_id:record.id,
-          recipient_user_id:admin.user_id,recipient_email:admin.email,recipient_kind:'ADMIN',attachment_path:path
-        },{onConflict:'community_id,event_type,entity_id,recipient_email',ignoreDuplicates:true});
-        if(result.error)throw result.error;
-      }
-    }
+    // The AFTER UPDATE trigger on parking_weekly_reports produces exactly one
+    // grouped dispatch. No per-recipient legacy outbox or browser-side loop.
     return {status:'ready',community:community.slug,...generated};
   }catch(e){
     await service.from('parking_weekly_reports').update({state:'failed',last_error:String(e).slice(0,1000)}).eq('id',record.id);
@@ -789,6 +780,41 @@ Deno.serve(async (req:Request)=>{
     }
     // The official PDF is authorized by the incident and stored privately.
     // Historic incidents may legitimately have no notification recipients.
+    if(action==='operational-preflight') {
+      // Read-only, authenticated ADMIN view: never sends, queues, uploads,
+      // approves historic recovery or modifies Cron/Edge secrets.
+      const communityId=String(body.community_id||'');
+      if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(communityId))
+        throw new Error('Invalid community id');
+      await authenticatedAdmin(req,communityId);
+      const templates=await inspectResendTemplates(
+        Deno.env.get('RESEND_API_KEY')||'');
+      const queue=await service.from('parking_notification_dispatch')
+        .select('event_type,state,origin,release_state,created_at')
+        .eq('community_id',communityId).limit(1000);
+      const grouped=queue.data||[];
+      const counters={pending:0,held:0,sent:0,failed:0,obsolete:0};
+      for(const row of grouped){
+        if(row.release_state==='held')counters.held++;
+        else if(row.state==='sent')counters.sent++;
+        else if(row.state==='failed')counters.failed++;
+        else if(row.state==='obsolete')counters.obsolete++;
+        else counters.pending++;
+      }
+      const gates={
+        killSwitchDisabled:!OPERATIONAL_EMAILS_DISABLED,
+        groupedEnabled:Deno.env.get('PARKING_GROUPED_EMAIL_ENABLED')==='true',
+        dryRun:Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false',
+        cutoffPresent:outboxSendNotBefore()!==null
+      };
+      return jsonResponse(200,{
+        ok:true,readOnly:true,templates,queueAvailable:!queue.error,
+        counts:queue.error?null:counters,gates,
+        readyForReview:templates.ready&&!queue.error&&gates.cutoffPresent,
+        // Not an instruction to enable operational sending.
+        preflightSendsNoMail:true
+      },origin);
+    }
     if(action==='download-official-pdf') {
       const incidentId=String(body.incident_id||'');
       if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(incidentId))throw new Error('Invalid incident id');

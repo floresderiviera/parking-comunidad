@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+const {buildSync}=createRequire(import.meta.url)('esbuild');
+const data=buildSync({entryPoints:[new URL('../../supabase/functions/parking-notifications/template-preflight.ts',import.meta.url).pathname],
+  write:false,bundle:true,format:'esm',platform:'neutral',target:'es2022'}).outputFiles[0].text;
+const {inspectResendTemplates}=await import('data:text/javascript;base64,'+Buffer.from(data).toString('base64'));
+const key='re_fake_key_123456789';
+const declarations={
+  'incident-notification':['REFERENCE','INCIDENT_TYPE','CREATED_AT','CASE_URL'],
+  'incidencia-cerrada':['REFERENCE','INCIDENT_TYPE','CLOSED_AT','CASE_URL'],
+  'parking-request-notice':['REFERENCE','REQUEST_TYPE','CREATED_AT','CASE_URL'],
+  'solicitud-resuelta':['REFERENCE','REQUEST_TYPE','RESOLVED_AT','RESULT','CASE_URL'],
+  'weekly-incident-report':['WEEK_START','WEEK_END','APP_URL']
+};
+test('preflight performs exactly five read-only GETs, no email',async()=>{
+  const requests=[];
+  const result=await inspectResendTemplates(key,undefined,async(url,request)=>{
+    requests.push({url,request});
+    const alias=url.split('/').pop();
+    assert.equal(request.method,'GET');
+    assert.match(url,/^https:\/\/api\.resend\.com\/templates\//);
+    return {ok:true,status:200,json:async()=>({
+      status:'published',from:'Parking Comunidad <notificaciones@parking-comunidad.cloudns.ph>',
+      variables:declarations[alias].map(key=>({key,type:'string'}))
+    })};
+  });
+  assert.equal(result.ready,true);
+  assert.equal(requests.length,5);
+  assert.equal(new Set(requests.map(r=>r.url)).size,5);
+});
+test('unpublished template, missing variable and incorrect sender fail readiness',async()=>{
+  for(const changed of ['unpublished','missing','sender']){
+    const result=await inspectResendTemplates(key,undefined,async(url)=>{
+      const alias=url.split('/').pop();
+      return {ok:true,status:200,json:async()=>({
+        status:changed==='unpublished'&&alias==='incidencia-cerrada'?'draft':'published',
+        from:changed==='sender'&&alias==='incidencia-cerrada'
+          ?'wrong@example.net':'Parking <notificaciones@parking-comunidad.cloudns.ph>',
+        variables:(changed==='missing'&&alias==='incidencia-cerrada'
+          ?declarations[alias].slice(0,-1):declarations[alias]).map(key=>({key,type:'string'}))
+      })};
+    });
+    assert.equal(result.ready,false);
+  }
+});
+test('missing key fails closed without network',async()=>{
+  let called=0;
+  const result=await inspectResendTemplates('',undefined,async()=>{called++;throw Error('Unexpected')});
+  assert.equal(result.ready,false);
+  assert.equal(called,0);
+});
