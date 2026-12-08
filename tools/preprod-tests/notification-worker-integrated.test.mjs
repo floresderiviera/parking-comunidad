@@ -227,3 +227,53 @@ test('ambiguous post-provider failure is held for manual review and is not retri
   const retry=await h.run('https://parking.example.invalid/');
   assert.equal(retry.sent,0);assert.equal(h.sent.length,1);
 });
+
+test('current-week report: only active ADMIN, exact XLSX bytes and filename, no case link',async()=>{
+  const reportId='2026-week-50-fixture';
+  const path=community+'/2026-12-07/Informe_Incidencias_2026-12-07.xlsx';
+  const weekly=row(reportId,'weekly.report','ADMIN',{id:'weekly-admin',attachment_path:path});
+  const h=fixture([weekly],{env:{PARKING_EMAIL_DRY_RUN:'false'}});
+  const bytes=new Uint8Array([0x50,0x4b,0x03,0x04,0x01,0x02,0x03,0x04]);
+  h.uploads.set(path,bytes);
+  const result=await h.run('https://parking.example.invalid/');
+  assert.equal(result.sent,1);
+  assert.equal(result.failed,0);
+  assert.equal(h.sent.length,1);
+  const sent=h.sent[0];
+  assert.equal(sent.to,'admin@example.invalid');
+  assert.equal(sent.event.eventType,'weekly.report');
+  assert.equal(sent.event.caseUrl,undefined);
+  assert.equal(sent.attachments.length,1);
+  assert.equal(sent.attachments[0].filename,'Informe_semanal.xlsx');
+  assert.equal(sent.attachments[0].content,Buffer.from(bytes).toString('base64'));
+  assert.ok(!JSON.stringify(sent).includes('PRIVATE-PLATE'));
+  assert.equal(h.rows[0].state,'sent');
+});
+test('weekly report corrupted XLSX or revoked ADMIN must not reach transport',async()=>{
+  const path=community+'/2026-12-07/Informe_Incidencias_2026-12-07.xlsx';
+  const make=()=>fixture([row('report-id','weekly.report','ADMIN',{
+    id:'weekly-invalid',attachment_path:path
+  })],{env:{PARKING_EMAIL_DRY_RUN:'false'}});
+  const invalid=make();
+  invalid.uploads.set(path,new TextEncoder().encode('not a workbook'));
+  assert.equal((await invalid.run('https://parking.example.invalid/')).failed,1);
+  assert.equal(invalid.sent.length,0);
+  const revoked=make();
+  revoked.memberships['admin-1'].roles=['CONTROL'];
+  revoked.uploads.set(path,new Uint8Array([0x50,0x4b,0x03,0x04]));
+  assert.equal((await revoked.run('https://parking.example.invalid/')).failed,1);
+  assert.equal(revoked.sent.length,0);
+  assert.equal(revoked.reads.some(x=>x.startsWith('storage:')),false);
+});
+test('cutoff excludes all historical report records without reading private XLSX',async()=>{
+  const path=community+'/2026-12-07/Informe_Incidencias_2026-12-07.xlsx';
+  const h=fixture([row('old-report','weekly.report','ADMIN',{
+    id:'weekly-historic',created_at:original,attachment_path:path
+  })],{env:{PARKING_EMAIL_DRY_RUN:'false'}});
+  h.uploads.set(path,new Uint8Array([0x50,0x4b,0x03,0x04]));
+  const result=await h.run('https://parking.example.invalid/');
+  assert.equal(result.sent,0);
+  assert.equal(h.sent.length,0);
+  assert.equal(h.rows[0].state,'pending');
+  assert.ok(!h.reads.some(x=>x.startsWith('storage:')));
+});
