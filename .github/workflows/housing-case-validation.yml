@@ -51,7 +51,7 @@ jobs:
           npm test > npm-test-check.log 2>&1
           result=$?
           cat npm-test-check.log
-          summary=$(grep -m1 -E 'AssertionError|ERR_ASSERTION|not ok|Error:|Cannot|failed' npm-test-check.log | head -c 130)
+          summary=$(grep -m1 -E '✖|not ok|AssertionError|ERR_ASSERTION|^Error:|^# error:' npm-test-check.log | head -c 130)
           if [ -z "$summary" ]; then summary=$(tail -n 2 npm-test-check.log | head -c 130); fi
           export RESULT="$result" SUMMARY="$summary"
           node -e 'const state=process.env.RESULT==="0"?"success":"failure";require("fs").writeFileSync("npm-test-status.json",JSON.stringify({state,description:(process.env.SUMMARY||"Unknown").slice(0,140),context:"parking-npm-test"}))'
