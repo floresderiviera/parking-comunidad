@@ -1,0 +1,198 @@
+// 100% offline grouped worker & immutable PDF checks, no credentials/network/DB.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+const {buildSync}=createRequire(import.meta.url)('esbuild');
+async function load(path){
+  const built=buildSync({entryPoints:[new URL(path,import.meta.url).pathname],
+    bundle:true,format:'esm',platform:'neutral',target:'es2022',write:false}).outputFiles[0].text;
+  return import('data:text/javascript;base64,'+Buffer.from(built).toString('base64'));
+}
+const {generateIncidentEventPdf}=await load('../../supabase/functions/parking-notifications/incident-event-pdf.ts');
+const {processGroupedDispatch}=await load('../../supabase/functions/parking-notifications/grouped-dispatch-worker.ts');
+const UUID=n=>String(n).padStart(8,'0')+'-0000-4000-8000-000000000001';
+const row={
+  id:UUID(10),entity_id:UUID(12),community_id:UUID(11),owner_user_id:UUID(1),
+  event_type:'incident.created',event_at:'2026-12-08T19:31:00.000Z',
+  type_label:'QR no presentado',state_label:'Abierta',
+  event_snapshot:{observed_plate:'0033HGC',description:'Vehiculo en plaza ajena'},
+  period_start:null,period_end:null,attachment_path:null,
+  created_at:'2026-12-08T19:31:01.000Z',
+  state:'pending',attempts:0,next_attempt_at:null,locked_until:null
+};
+const settings={
+  enabled:true,disabled:false,dryRun:false,cutoff:'2026-12-08T19:27:09.000Z',
+  resend:{from:'notificaciones@parking-comunidad.cloudns.ph',apiKey:'re_not_real_123456789'}
+};
+const app='https://floresderiviera.github.io/parking-comunidad/index.html';
+
+test('immutable opening and closing PDF have valid offsets and frozen contents',()=>{
+  for(const kind of ['incident.created','incident.closed']){
+    const caseRow={...row,event_type:kind,state_label:kind==='incident.created'?'Abierta':'Cerrada',
+      event_snapshot:{...row.event_snapshot,close_action:'Aviso',close_comment:'ADMIN_PRIVATE_COMMENT_NEVER_EMAIL'}};
+    const bytes=generateIncidentEventPdf(caseRow);
+    const pdf=Buffer.from(bytes).toString('utf8');
+    assert.match(pdf,/^%PDF-1\.4/);
+    assert.match(pdf,/\n%%EOF\n$/);
+    assert.match(pdf,/\/Type \/Page /);
+    assert.match(pdf,/0033HGC/);
+    assert.doesNotMatch(pdf,/ADMIN_PRIVATE_COMMENT_NEVER_EMAIL/);
+    assert.match(pdf,/QR no presentado/);
+    assert.ok(pdf.includes(kind==='incident.created'?'REGISTRO DE INCIDENCIA':'CIERRE DE INCIDENCIA'));
+    const offset=Number(pdf.match(/startxref\n(\d+)\n%%EOF/)[1]);
+    assert.equal(pdf.slice(offset,offset+5),'xref\n');
+    assert.ok(bytes.length<12000);
+  }
+  assert.throws(()=>generateIncidentEventPdf({...row,event_snapshot:null}),/Missing immutable/);
+});
+function fixture(record={...row},opts={}){
+  const queue=structuredClone(record),pdfs=new Map(),reads=[],updates=[],sends=[];
+  const memberships=[
+    {user_id:UUID(1),community_id:row.community_id,state:'Activo',roles:['PROPIETARIO']},
+    {user_id:UUID(2),community_id:row.community_id,state:'Activo',roles:['ADMIN']},
+    {user_id:UUID(3),community_id:row.community_id,state:'Activo',roles:['ADMIN']},
+    {user_id:UUID(4),community_id:row.community_id,state:'Activo',roles:['ADMIN']}
+  ];
+  const profiles=[
+    {user_id:UUID(1),email:'owner@example.net',state:'Activo'},
+    {user_id:UUID(2),email:'admin2@example.net',state:'Activo'},
+    {user_id:UUID(3),email:'admin1@example.net',state:'Activo'},
+    {user_id:UUID(4),email:'admin3@example.net',state:'Activo'}
+  ];
+  class Q{
+    constructor(table){this.table=table;this.pred=[];this.updates=null;this.n=Infinity;}
+    select(){return this;}
+    in(key,vals){this.pred.push(x=>vals.includes(x[key]));return this;}
+    eq(key,value){this.pred.push(x=>x[key]===value);return this;}
+    gte(key,value){this.pred.push(x=>String(x[key])>=String(value));return this;}
+    order(){return this;}
+    limit(n){this.n=n;return this;}
+    update(patch){this.updates=patch;return this;}
+    async maybeSingle(){const x=await this.run();return {data:x.data?.[0]||null,error:x.error};}
+    then(ok,bad){return this.run().then(ok,bad);}
+    async run(){
+      reads.push(this.table);
+      let rows;
+      if(this.table==='parking_notification_dispatch')rows=[queue];
+      else if(this.table==='community_members')rows=memberships;
+      else if(this.table==='profiles')rows=profiles;
+      else if(this.table==='incidents')rows=[{id:queue.entity_id,community_id:queue.community_id}];
+      else if(this.table==='requests')rows=[{id:queue.entity_id,community_id:queue.community_id}];
+      else throw new Error('Unmocked '+this.table);
+      const results=rows.filter(x=>this.pred.every(p=>p(x))).slice(0,this.n);
+      if(this.updates){for(const x of results){Object.assign(x,this.updates);updates.push(this.updates);} }
+      return {data:results.map(x=>structuredClone(x)),error:null};
+    }
+  }
+  const service={
+    from:table=>new Q(table),
+    storage:{from:()=>({
+      download:async(path)=>{
+        reads.push('storage:download');
+        if(!pdfs.has(path))return {data:null,error:{message:'not found'}};
+        const copy=pdfs.get(path).slice();
+        return {data:{arrayBuffer:async()=>copy.buffer},error:null};
+      },
+      upload:async(path,bytes)=>{
+        reads.push('storage:upload');
+        if(pdfs.has(path))return {error:{message:'duplicate'}};
+        pdfs.set(path,bytes.slice());return {error:null};
+      }
+    })}
+  };
+  const injected={
+    pdf:generateIncidentEventPdf,
+    send:async(input,env)=>{
+      sends.push({input,env});
+      if(opts.sendError)throw Error('timeout after possible acceptance');
+      return 'resend-accepted:fake-provider-id';
+    }
+  };
+  return {service,queue,pdfs,reads,updates,sends,injected,
+    run:(cfg=settings)=>processGroupedDispatch(service,app,cfg,injected)};
+}
+test('three independent gates fail closed before any database read',async()=>{
+  for(const cfg of [
+    {...settings,disabled:true},
+    {...settings,enabled:false},
+    {...settings,cutoff:null},
+    {...settings,cutoff:'2026-12-08'}
+  ]){
+    const f=fixture();
+    const res=await f.run(cfg);
+    assert.equal(res.sent,0);
+    assert.equal(f.reads.length,0);
+    assert.equal(f.sends.length,0);
+  }
+});
+test('dry run is truly read only: no reservations, Storage writes or provider calls',async()=>{
+  const f=fixture();
+  const result=await f.run({...settings,dryRun:true});
+  assert.equal(result.mode,'DRY_RUN');
+  assert.equal(result.sent,0);
+  assert.equal(f.queue.state,'pending');
+  assert.equal(f.updates.length,0);
+  assert.ok(f.reads.every(x=>x==='parking_notification_dispatch'));
+  assert.equal(f.sends.length,0);
+});
+test('one grouped provider call with snapshot PDF and owner To/three admins CC',async()=>{
+  const f=fixture();
+  const res=await f.run();
+  assert.equal(res.sent,1);
+  assert.equal(f.queue.state,'sent');
+  assert.equal(f.sends.length,1);
+  assert.equal(f.sends[0].input.recipient,'owner@example.net');
+  assert.deepEqual(f.sends[0].input.cc,['admin1@example.net','admin2@example.net','admin3@example.net']);
+  assert.equal(f.sends[0].input.template.id,'incident-notification');
+  assert.equal(f.sends[0].input.attachments.length,1);
+  assert.match(f.queue.attachment_path,/opening-/);
+  assert.equal(Buffer.from(f.sends[0].input.attachments[0].content,'base64').slice(0,5).toString(),'%PDF-');
+  assert.equal((await f.run()).sent,0,'must never replay sent row');
+  assert.equal(f.sends.length,1);
+});
+test('ambiguous provider response remains held for manual review',async()=>{
+  const f=fixture(undefined,{sendError:true});
+  const result=await f.run();
+  assert.equal(result.failed,1);
+  assert.equal(f.queue.state,'failed');
+  assert.equal(f.queue.next_attempt_at,'2099-12-31T00:00:00.000Z');
+  assert.match(f.queue.last_error,/MANUAL_RECONCILIATION_REQUIRED/);
+  assert.equal(f.sends.length,1);
+});
+test('grouped requests render templates without attachments or Storage',async()=>{
+  for(const [eventType,alias,state] of [
+    ['request.created','parking-request-notice','Abierta'],
+    ['request.resolved','solicitud-resuelta','Aprobada']
+  ]){
+    const f=fixture({...row,event_type:eventType,type_label:'RENOVACION_QR',
+      state_label:state,event_snapshot:null,attachment_path:null});
+    const result=await f.run();
+    assert.equal(result.sent,1);
+    assert.equal(f.sends.length,1);
+    assert.equal(f.sends[0].input.template.id,alias);
+    assert.equal(f.sends[0].input.attachments.length,0);
+    assert.equal(f.reads.filter(x=>x.startsWith('storage:')).length,0);
+  }
+});
+test('weekly report delivers one existing immutable XLSX to active admins',async()=>{
+  const path=row.community_id+'/2026-12-07/Informe_Incidencias_2026-12-07.xlsx';
+  const f=fixture({...row,event_type:'weekly.report',owner_user_id:null,
+    type_label:'Informe semanal',state_label:null,
+    period_start:'2026-12-07',period_end:'2026-12-14',
+    event_snapshot:null,attachment_path:path});
+  f.pdfs.set(path,new Uint8Array([0x50,0x4b,0x03,0x04,1,2,3,4,5,6,7]));
+  const result=await f.run();
+  assert.equal(result.sent,1);
+  assert.equal(f.sends.length,1);
+  assert.equal(f.sends[0].input.recipient,'admin1@example.net');
+  assert.deepEqual(f.sends[0].input.cc,['admin2@example.net','admin3@example.net']);
+  assert.equal(f.sends[0].input.template.id,'weekly-incident-report');
+  assert.equal(f.sends[0].input.attachments[0].filename,'Informe_semanal.xlsx');
+  assert.equal(f.reads.includes('storage:upload'),false);
+});
+test('no incident snapshot fails closed without contacting Resend',async()=>{
+  const f=fixture({...row,event_snapshot:null});
+  const result=await f.run();
+  assert.equal(result.failed,1);
+  assert.equal(f.sends.length,0);
+});
