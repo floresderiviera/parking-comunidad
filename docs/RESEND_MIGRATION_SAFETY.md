@@ -32,3 +32,31 @@ No hay envíos reales desde pruebas, CI, ni al importar el módulo. La ruta de o
 ## Sobre Resend
 
 Resend documenta los adjuntos `attachments: [{filename,content}]` con contenido base64 y los encabezados `Idempotency-Key`. La respuesta exitosa con ID indica aceptación de la API, **no entrega al buzón**. Consultar logs de Resend para incidentes de entrega.
+
+
+## Piloto real de **un solo correo**, sin outbox
+
+El PR incluye \`tools/resend/one-shot.mjs\`, que tiene dos acciones separadas:
+
+\`node tools/resend/one-shot.mjs prepare\`
+
+Esto crea un borrador de **20 minutos de validez**, con todos los campos (HTML completo incluido), un ID y un SHA-256 de revisión. No consulta Supabase, no requiere clave y **no envía**. El directorio local conserva el borrador con permisos privados.
+
+El piloto se enviaría exclusivamente a **\`alanmulloa@gmail.com\`** desde **\`Parking Comunidad · No responder <notificaciones@parking-comunidad.cloudns.ph>\`**, sin adjuntos y con el asunto **\`[PRUEBA - NO OPERATIVO] Nueva incidencia registrada · Urbanización Flores de Riviera\`**. El cuerpo contiene solo \`MAIL-RESEND-TEST-001\`, tipo \`Prueba técnica ficticia\`, estado \`No operativa\` y una advertencia visible de prueba.
+
+**No ejecutar \`send\` hasta que el propietario haya revisado y autorizado el contenido/destino exactos.** Con aprobación expresa, almacenar la clave Resend localmente en \`~/.config/parking-comunidad/resend-api-key\` con permisos \`0600\` y ejecutar el siguiente comando, sustituyendo ID y SHA por los del resultado de \`prepare\`:
+
+\`\`\`bash
+PARKING_RESEND_TEST_LIVE_APPROVED=YES_ONE_RESEND_TEST_EMAIL \
+  node tools/resend/one-shot.mjs send \
+  --id ID_DEL_BORRADOR \
+  --digest SHA256_DEL_BORRADOR \
+  --confirm "AUTORIZO UN CORREO REAL DE PRUEBA RESEND"
+\`\`\`
+
+La función \`send\` verifica el contenido exacto, su digest y caducidad; reserva el ID **antes** de llamar a Resend, y usa \`Idempotency-Key\` estable. Si Resend responde ambiguamente, no se reintenta: se comprueban los logs de Resend y el buzón antes de cualquier intervención manual. Incluso en el caso de aceptación API, comprobar la entrega en el buzón.
+
+El piloto local **no activa** \`PARKING_EMAIL_TRANSPORT\`, no modifica los interruptores del backend ni toca el histórico. El acceso a Resend se proporciona desde un archivo local protegido, nunca desde este chat ni en un comando con la clave en sus argumentos.
+
+Prueba aislada del piloto:
+\`node --test tools/preprod-tests/resend-one-shot-review.test.mjs\`.
