@@ -93,7 +93,7 @@ test('bad destination, credentials, sender, ID and attachments fail before any f
 test('HTTP errors and ambiguous provider responses never silently retry or fallback',async()=>{
   for(const remote of [
     {ok:false,status:409,json:async()=>({name:'invalid_idempotent_request'})},
-    {ok:false,status:401,json:async()=>({message:'secret=bad'})},
+    {ok:false,status:500,json:async()=>({name:'server_error',message:'secret=bad'})},
     {ok:true,status:200,json:async()=>({})},
     {ok:true,status:200,json:async()=>({id:42})}
   ]){
@@ -102,7 +102,7 @@ test('HTTP errors and ambiguous provider responses never silently retry or fallb
     assert.equal(calls,1);
   }
 });
-test('production outbox remains hard-blocked, selection Resend only, historical quarantine retained',()=>{
+test('production outbox remains hard-blocked, dual transport gated, historical quarantine retained',()=>{
   const source=readFileSync(new URL('../../supabase/functions/parking-notifications/index.ts',import.meta.url),'utf8');
   assert.match(source,/const OPERATIONAL_EMAILS_DISABLED = true;/);
   const start=source.indexOf('async function processOutbox(');
@@ -111,10 +111,25 @@ test('production outbox remains hard-blocked, selection Resend only, historical 
   assert.ok(start>0&&stop>start);
   assert.match(outbox,/if\(OPERATIONAL_EMAILS_DISABLED\) return/);
   assert.match(outbox,/PARKING_OUTBOX_SEND_NOT_BEFORE|outboxSendNotBefore\(\)/);
-  assert.match(outbox,/PARKING_EMAIL_TRANSPORT'\)!=='resend'/);
-  assert.match(outbox,/sendViaResend\(/);
-  assert.doesNotMatch(outbox,/sendViaAppsScript\(|sendViaGmailApi\(|GMAIL_SEND_URL/);
+  assert.match(outbox,/PARKING_EMAIL_TRANSPORT'\)!=='resend-with-mailapp-fallback'/);
+  assert.match(outbox,/sendWithPrimaryFailover\(/);
+  assert.doesNotMatch(outbox,/sendViaAppsScript\(|sendViaResend\(|sendViaGmailApi\(|GMAIL_SEND_URL/);
   assert.match(outbox,/outboxRecipientAuthorizationError\(/);
   assert.match(outbox,/outboxAttachmentError\(/);
   assert.match(outbox,/manualHold/);
+});
+
+test('provider explicit 401/403/429 JSON rejections are classified without exposing body',async()=>{
+  for(const status of [401,403,429]){
+    let calls=0;
+    await assert.rejects(sendViaResend(base,config,async()=>{
+      calls++;
+      return {ok:false,status,json:async()=>({name:'rate_limit_exceeded',message:'sensitive provider text'})};
+    }),err=>err.name==='ResendDefinitelyRejectedError'&&err.status===status&&
+      !String(err).includes('sensitive provider text'));
+    assert.equal(calls,1);
+  }
+  await assert.rejects(sendViaResend(base,config,async()=>({
+    ok:false,status:429,json:async()=>({message:'missing error code'})
+  })),/acceptance missing or uncertain/);
 });

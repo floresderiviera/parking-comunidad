@@ -88,6 +88,12 @@ export function validateResendInput(mail:ResendMail,config:ResendConfig){
   }
   return renderResendMail(mail.event);
 }
+export class ResendDefinitelyRejectedError extends Error {
+  constructor(public readonly status: number){
+    super('Resend explicitly rejected request (HTTP '+status+'); no provider acceptance');
+    this.name='ResendDefinitelyRejectedError';
+  }
+}
 export async function sendViaResend(
   mail:ResendMail,config:ResendConfig,fetchImpl:typeof fetch=fetch
 ):Promise<string>{
@@ -109,6 +115,13 @@ export async function sendViaResend(
     body:JSON.stringify(request),signal:AbortSignal.timeout(20000)
   });
   const result=await response.json().catch(()=>null);
+  // Only an explicit provider rejection on a 401/403/429 status may
+  // trigger fallback. 5xx, timeouts, malformed JSON, 409 and even 2xx
+  // without a message ID are AMBIGUOUS and must never fail over.
+  if(!response.ok && [401,403,429].includes(response.status) &&
+     result && typeof result==='object' && typeof result.name==='string' &&
+     result.name.length>0 && result.name.length<100)
+    throw new ResendDefinitelyRejectedError(response.status);
   if(!response.ok||!result||typeof result.id!=='string'||
      !/^[a-zA-Z0-9-]{8,100}$/.test(result.id))
     throw new Error('Resend acceptance missing or uncertain; reconcile manually (HTTP '+response.status+')');

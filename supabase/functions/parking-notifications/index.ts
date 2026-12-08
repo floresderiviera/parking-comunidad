@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import ExcelJS from 'npm:exceljs@4.4.0';
-import { sendViaResend } from './resend-mail.ts';
+import { sendWithPrimaryFailover } from './primary-failover-mail.ts';
 import { diagnoseMailAppConnection } from './apps-script-diagnostic.ts';
 import { isAllowedOrigin, jsonResponse, optionsResponse, corsHeaders } from '../_shared/http.ts';
 
@@ -656,11 +656,14 @@ async function processOutbox(appUrl:string,limit=20) {
         blocked++;
         continue;
       }
-      // Never permit simultaneous transport or a surprise provider fallback.
-      if(Deno.env.get('PARKING_EMAIL_TRANSPORT')!=='resend')
-        throw new Error('Operational transport is not explicitly set to Resend');
+      // Explicitly gated PRIMARY Resend and SECONDARY MailApp. Never broadcast
+      // to both providers; fallback only after definitive Resend rejection.
+      if(Deno.env.get('PARKING_EMAIL_TRANSPORT')!=='resend-with-mailapp-fallback')
+        throw new Error('Dual operational mail transport not explicitly enabled');
       if(!Deno.env.get('RESEND_API_KEY') || !Deno.env.get('RESEND_FROM_EMAIL'))
         throw new Error('Resend server-side credentials not configured');
+      if(!Deno.env.get('PARKING_MAILAPP_WEBAPP_URL') || !Deno.env.get('PARKING_MAILAPP_BRIDGE_SECRET'))
+        throw new Error('MailApp backup server-side credentials not configured');
       // Resend's idempotency is time-limited and cannot guarantee recipient delivery. Fail closed:
       // before the network send, lock for manual reconciliation if delivery is ambiguous.
       const manualHold='2099-12-31T00:00:00.000Z';
@@ -669,12 +672,13 @@ async function processOutbox(appUrl:string,limit=20) {
         .eq('id',row.id).eq('state','sending').select('id').maybeSingle();
       if(reserved.error||!reserved.data)throw reserved.error||new Error('Send lock not acquired');
       sendAttempted=true;
-      const providerMessageId = await sendViaResend({
+      const providerMessageId = await sendWithPrimaryFailover({
         outboxId:row.id,recipient:row.recipient_email,
-        event:event as Parameters<typeof sendViaResend>[0]['event'],attachments
+        event:event as Parameters<typeof sendWithPrimaryFailover>[0]['event'],attachments
       },{
-        apiKey:Deno.env.get('RESEND_API_KEY')||'',
-        from:Deno.env.get('RESEND_FROM_EMAIL')||''
+        resend:{apiKey:Deno.env.get('RESEND_API_KEY')||'',from:Deno.env.get('RESEND_FROM_EMAIL')||''},
+        mailapp:{url:Deno.env.get('PARKING_MAILAPP_WEBAPP_URL')||'',
+          secret:Deno.env.get('PARKING_MAILAPP_BRIDGE_SECRET')||''}
       });
       const saved=await service.from('parking_notification_outbox').update({
         state:'sent',provider_message_id:providerMessageId,locked_until:null,next_attempt_at:null,
@@ -683,14 +687,14 @@ async function processOutbox(appUrl:string,limit=20) {
       if(saved.error)throw saved.error;
       sent++;
     }catch(err) {
-      // Do not blindly retry a message potentially accepted by Resend.
+      // Do not blindly retry after potential acceptance by either provider.
       // A human must reconcile the mailbox and outbox record before requeueing.
       const manualHold='2099-12-31T00:00:00.000Z';
       const delay=sendAttempted?manualHold:
         new Date(Date.now()+Math.min(24,2**Math.min(row.attempts+1,5))*3600000).toISOString();
       const failure=await service.from('parking_notification_outbox').update({
         state:'failed',locked_until:null,
-        last_error:(sendAttempted?'REVISIÓN MANUAL: entrega MailApp incierta. ':'')+String(err).slice(0,390),
+        last_error:(sendAttempted?'REVISIÓN MANUAL: entrega de correo incierta. ':'')+String(err).slice(0,390),
         next_attempt_at:delay
       }).eq('id',row.id).eq('state','sending');
       if(failure.error)console.error('Could not preserve outbox failure state for '+row.id);

@@ -4,6 +4,10 @@ const src=readFileSync('supabase/functions/parking-notifications/index.ts','utf8
 const auth=readFileSync('assets/js/supabase/auth.js','utf8');
 assert.match(src,/const OPERATIONAL_EMAILS_DISABLED = true;/);
 assert.match(src,/async function processOutbox[^]*?if\(OPERATIONAL_EMAILS_DISABLED\) return \{sent:0,failed:0,blocked:0,mode:'MANUAL_ONLY'\};/);
-assert.match(src,/async function sendViaGmailApi[^]*?if\(OPERATIONAL_EMAILS_DISABLED\) throw new Error\('Operational email disabled \(MANUAL_ONLY\)'\);/);
+const outbox=src.slice(src.indexOf('async function processOutbox('),src.indexOf('async function authenticatedAdmin('));
+assert.match(outbox,/sendWithPrimaryFailover\(/);
+assert.match(outbox,/PARKING_EMAIL_TRANSPORT/);
+assert.match(outbox,/resend-with-mailapp-fallback/);
+assert.doesNotMatch(outbox,/sendViaGmailApi\(|sendViaAppsScript\(|sendViaResend\(/);
 assert.match(auth,/resetPasswordForEmail\(/,'Supabase Auth password recovery remains available');
 console.log('OK: operational email sending disabled; password recovery remains separate');

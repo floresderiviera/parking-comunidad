@@ -95,7 +95,7 @@ test('worker guards block before download, inspect bytes before any send',()=>{
  const pdf=process.indexOf('Incident attachment is not a complete PDF');
  const xlsx=process.indexOf('Weekly attachment is not an XLSX ZIP container');
  const dry=process.indexOf("Deno.env.get('PARKING_EMAIL_DRY_RUN')");
- const send=process.indexOf('sendViaResend(');
+ const send=process.indexOf('sendWithPrimaryFailover(');
  assert.ok(kill>=0&&kill<cutoff&&cutoff<auth&&auth<path&&path<download&&download<pdf&&pdf<dry&&xlsx<dry&&dry<send);
  assert.match(process,/\.gte\('created_at',cutoff\)/);
  assert.match(process,/bytes\.length>12\*1024\*1024/);
