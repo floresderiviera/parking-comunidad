@@ -74,22 +74,30 @@ test('incident.closed alias is a valid published-template alias shape',()=>{
   const mail=makeGroupedEmail(row,people,app);
   assert.match(mail.template.id,/^[a-z-]+$/);
 });
-const variablesByEvent=[
-  ['request.created',['CREATED_AT','REQUEST_TYPE','REFERENCE','CASE_URL']],
-  ['request.resolved',['RESOLVED_AT','REQUEST_TYPE','REFERENCE','CASE_URL','RESULT']],
-  ['weekly.report',['WEEK_START','WEEK_END','APP_URL']]
-];
-for(const [eventType,expected] of variablesByEvent){
-  test(eventType+' exact Resend template variables',()=>{
-    const row={...base,event_type,state_label:'Aprobada',
-      period_start:'2026-12-07',period_end:'2026-12-14'};
-    const mail=makeGroupedEmail(row,people,app);
-    assert.deepEqual(Object.keys(mail.template.variables).sort(),expected.sort());
-    assert.match(mail.template.id,/^[a-z-]+$/);
-    if(eventType==='request.resolved')assert.equal(mail.template.variables.RESULT,'Aprobada');
-    if(eventType==='weekly.report')assert.equal(mail.template.variables.WEEK_END,'13/12/2026');
-  });
-}
+test('request.created exact Resend template variables',()=>{
+  const row={...base,event_type:'request.created',state_label:'Aprobada'};
+  const mail=makeGroupedEmail(row,people,app);
+  assert.deepEqual(Object.keys(mail.template.variables).sort(),
+    ['CREATED_AT','REQUEST_TYPE','REFERENCE','CASE_URL'].sort());
+  assert.equal(mail.template.id,'parking-request-notice');
+});
+test('request.resolved exact Resend template variables',()=>{
+  const row={...base,event_type:'request.resolved',state_label:'Aprobada'};
+  const mail=makeGroupedEmail(row,people,app);
+  assert.deepEqual(Object.keys(mail.template.variables).sort(),
+    ['RESOLVED_AT','REQUEST_TYPE','REFERENCE','CASE_URL','RESULT'].sort());
+  assert.equal(mail.template.variables.RESULT,'Aprobada');
+  assert.equal(mail.template.id,'solicitud-resuelta');
+});
+test('weekly.report exact Resend template variables',()=>{
+  const row={...base,event_type:'weekly.report',state_label:'Aprobada',
+    period_start:'2026-12-07',period_end:'2026-12-14'};
+  const mail=makeGroupedEmail(row,people,app);
+  assert.deepEqual(Object.keys(mail.template.variables).sort(),
+    ['WEEK_START','WEEK_END','APP_URL'].sort());
+  assert.equal(mail.template.variables.WEEK_END,'13/12/2026');
+  assert.equal(mail.template.id,'weekly-incident-report');
+});
 test('foreign-community members cannot receive incident data',()=>{
   const foreign=people.map(m=>({...m,community_id:uuid(99)}));
   assert.throws(()=>makeGroupedEmail(base,foreign,app),/No authorized administrator/);
