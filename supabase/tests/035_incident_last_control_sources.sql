@@ -78,21 +78,21 @@ select results_eq(
   $$select incident_id,last_qr_at,last_plate_lookup_at from public.incident_last_control_times_for_ids(
     array['95000000-0000-4000-8000-000000000001'::uuid]
   )$$,
-  $values ('95000000-0000-4000-8000-000000000001'::uuid,now()-interval '30 minutes',now()-interval '40 minutes')$,
+  $$values ('95000000-0000-4000-8000-000000000001'::uuid,now()-interval '30 minutes',now()-interval '40 minutes')$$,
   'ADMIN sees independent QR and plate timestamps'
 );
 select results_eq(
   $$select incident_id,last_qr_at,last_plate_lookup_at from public.incident_last_control_times_for_ids(
     array['95000000-0000-4000-8000-000000000002'::uuid]
   )$$,
-  $values ('95000000-0000-4000-8000-000000000002'::uuid,null::timestamptz,now()-interval '2 hours 30 minutes')$,
+  $$values ('95000000-0000-4000-8000-000000000002'::uuid,null::timestamptz,now()-interval '2 hours 30 minutes')$$,
   'closed incident excludes controls after closed_at'
 );
 select results_eq(
   $$select incident_id,last_qr_at,last_plate_lookup_at from public.incident_last_control_times_for_ids(
     array['95000000-0000-4000-8000-000000000004'::uuid]
   )$$,
-  $values ('95000000-0000-4000-8000-000000000004'::uuid,null::timestamptz,null::timestamptz)$,
+  $$values ('95000000-0000-4000-8000-000000000004'::uuid,null::timestamptz,null::timestamptz)$$,
   'no control results in separate NULL values'
 );
 select results_eq(

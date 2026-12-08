@@ -23,6 +23,21 @@ test('QR scans and plate searches have separate columns, dates, and exports',()=
   assert.doesNotMatch(adapter, /sb\.rpc\('incident_last_scan_times'\)/);
   assert.doesNotMatch(adapter, /UltimoQR:\s*row\.last_followup_at/);
 });
+test('pgTAP fixtures use valid dollar quoting for expected independent dates',()=>{
+  const tap=readFileSync(new URL('../../supabase/tests/035_incident_last_control_sources.sql',import.meta.url),'utf8');
+  assert.equal((tap.match(/\\$\\$values /g)||[]).length,13);
+  assert.doesNotMatch(tap, /(^|\\n)\\s*\\$values /);
+});
+test('new incidental labels and tooltips are translated in EN',()=>{
+  const translations=readFileSync(new URL('../../assets/js/i18n.js',import.meta.url),'utf8');
+  for(const label of [
+    'Último QR',
+    'Última búsqueda',
+    'Último control QR asociado durante la incidencia',
+    'Última búsqueda de matrícula asociada durante la incidencia',
+    'Consulta de controles fallida',
+  ])assert.ok(translations.includes("'"+label+"':"),label);
+});
 test('read-only SQL derives from real QR or plate control timestamps and respects RLS',()=>{
   assert.match(sql,/language sql\s+stable\s+security invoker/i);
   assert.match(sql,/from public\.qr_controls qc/);
