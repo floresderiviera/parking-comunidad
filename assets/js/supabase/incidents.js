@@ -301,10 +301,15 @@
           .select('incident_id,followup_id,object_path,created_at')
           .order('created_at')
       ) || [],
-      // Optional until the read-only migration is applied; never invent scan dates.
-      Promise.resolve(sb.rpc('incident_last_scan_times'))
-        .then(({ data, error }) => error ? [] : (Array.isArray(data) ? data : []))
-        .catch(() => [])
+      // Supabase's PostgREST logs an HTTP 404 before this promise can handle
+      // an RPC that has not been installed. PRE/PRO share the database.
+      // Gate the optional projection until the read-only migration is deployed.
+      // Default false: no phantom "last scan" and no console 404 from missing RPC.
+      globalThis.PARKING_LAST_SCAN_RPC_ENABLED === true
+        ? Promise.resolve(sb.rpc('incident_last_scan_times'))
+          .then(({ data, error }) => error ? [] : (Array.isArray(data) ? data : []))
+          .catch(() => [])
+        : Promise.resolve([])
     ]);
     const scanByIncident = new Map((lastScanRows || [])
       .filter(x => x && x.incident_id && x.last_scanned_at)
