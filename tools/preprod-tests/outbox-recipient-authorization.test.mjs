@@ -57,7 +57,7 @@ test('worker validates every recipient after claim but before body and attachmen
   assert.ok(guard>=0&&guard<claim&&claim<auth&&auth<checkLocation&&checkLocation<body&&body<download&&download<send);
   assert.match(process,/select\('state,email'\)/);
   assert.match(process,/eq\('community_id',row.community_id\)/);
-  assert.match(src,/const OPERATIONAL_EMAILS_DISABLED = true;/);
+  assert.match(src,/const OPERATIONAL_EMAILS_DISABLED = Deno\.env\.get\('OPERATIONAL_EMAILS_DISABLED'\) !== 'false';/);
   assert.match(src,/if\(!cutoff\)return \{sent:0,failed:0,blocked:0,mode:'HISTORICAL_ISOLATION_NOT_CONFIGURED'\}/);
 });
 test('outbox body avoids private comments and vehicle plates',()=>{

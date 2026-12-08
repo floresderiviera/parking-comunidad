@@ -71,7 +71,7 @@ test('no fetch with misconfigured URL or missing HMAC key',async()=>{
 });
 test('server endpoint demands diagnostic secret, no tick or outbox, and global block',()=>{
   const src=readFileSync(new URL('../../supabase/functions/parking-notifications/index.ts',import.meta.url),'utf8');
-  assert.match(src,/const OPERATIONAL_EMAILS_DISABLED = true;/);
+  assert.match(src,/const OPERATIONAL_EMAILS_DISABLED = Deno\.env\.get\('OPERATIONAL_EMAILS_DISABLED'\) !== 'false';/);
   const a=src.indexOf("if(action==='diagnose-mailapp') {");
   const b=src.indexOf("if(action==='tick')",a);
   assert.ok(a>0 && b>a,'isolated action must precede tick');

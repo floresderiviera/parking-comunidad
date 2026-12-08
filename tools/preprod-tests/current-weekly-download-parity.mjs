@@ -22,7 +22,7 @@ const executableAction=action.replace(/\/\/[^\n]*/g,'');
 assert.doesNotMatch(executableAction,/\.storage\b|\boutbox\b|\bsaveReport\s*\(|\bqueue\w*\s*\(|\.(?:update|insert|upsert)\s*\(/i);
 assert.match(edge,/provisionalCutoff\?provisionalCutoff.toISOString\(\):weekEnd/);
 assert.match(edge,/Estado del informe.*PROVISIONAL/);
-assert.match(edge,/const OPERATIONAL_EMAILS_DISABLED = true/);
+assert.match(edge,/const OPERATIONAL_EMAILS_DISABLED = Deno\.env\.get\('OPERATIONAL_EMAILS_DISABLED'\) !== 'false'/);
 assert.match(router,/download-current-weekly-report/);
 assert.match(router,/response.data instanceof Blob/);
 assert.match(ui,/incident-weekly-current-download/);

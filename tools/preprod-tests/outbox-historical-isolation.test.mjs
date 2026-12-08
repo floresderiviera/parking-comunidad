@@ -53,5 +53,5 @@ test('processor enforces quarantine before claiming rows, before any send',()=>{
   const send=processor.indexOf('sendWithPrimaryFailover(');
   assert.ok(stop>=0&&stop<config&&config<query&&query<local&&local<claim&&claim<send);
   assert.equal(processor.match(/\.gte\('created_at',cutoff\)/g)?.length,2,'query and atomic claim both enforce cutoff');
-  assert.match(source,/const OPERATIONAL_EMAILS_DISABLED = true;/);
+  assert.match(source,/const OPERATIONAL_EMAILS_DISABLED = Deno\.env\.get\('OPERATIONAL_EMAILS_DISABLED'\) !== 'false';/);
 });

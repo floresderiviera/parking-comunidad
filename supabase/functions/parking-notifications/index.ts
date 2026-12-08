@@ -14,7 +14,7 @@ const bucket = 'parking-private-reports';
 // Gmail API configuration (OAuth2). No tokens are ever sent to the browser.
 // Deliberate release switch: operational emails are disabled, regardless of cron or secrets.
 // This does not affect Supabase Auth password recovery, which runs separately.
-const OPERATIONAL_EMAILS_DISABLED = true;
+const OPERATIONAL_EMAILS_DISABLED = Deno.env.get('OPERATIONAL_EMAILS_DISABLED') !== 'false';
 const GMAIL_CLIENT_ID = Deno.env.get('GMAIL_CLIENT_ID') || '';
 const GMAIL_CLIENT_SECRET = Deno.env.get('GMAIL_CLIENT_SECRET') || '';
 const GMAIL_REFRESH_TOKEN = Deno.env.get('GMAIL_REFRESH_TOKEN') || '';

@@ -112,7 +112,7 @@ export async function buildNotificationPreview(){
     throw new Error('Official PDFs must be identical for both audiences');
   return {
     mode:'OFFLINE_REVIEW_ONLY',
-    production_emails_disabled:/const OPERATIONAL_EMAILS_DISABLED = true;/.test(source),
+    production_emails_disabled:/const OPERATIONAL_EMAILS_DISABLED = Deno\.env\.get\('OPERATIONAL_EMAILS_DISABLED'\) !== 'false';/.test(source),
     source:'supabase/functions/parking-notifications/index.ts',
     recipients:'SYNTHETIC_EXAMPLE_INVALID_ONLY',
     live_dispatch:false,

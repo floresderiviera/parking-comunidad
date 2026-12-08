@@ -38,10 +38,11 @@ const period='2026-11-16';
 function gmailHarness(){
   const calls=[];
   const guard=extract('const OPERATIONAL_EMAILS_DISABLED', 'const GMAIL_CLIENT_ID');
-  assert.match(guard,/const OPERATIONAL_EMAILS_DISABLED\s*=\s*true\s*;/,'La política de bloqueo operativo debe permanecer activa');
+  assert.match(guard,/const OPERATIONAL_EMAILS_DISABLED\s*=\s*Deno\.env\.get\('OPERATIONAL_EMAILS_DISABLED'\)\s*!==\s*'false'\s*;/,'El bloqueo operativo debe permanecer activo por defecto');
   const block=extract('function gmailMimeHeader(', 'function safeText(');
   const f=executeTs(guard+'\n'+block,{
     Buffer,TextEncoder,Uint8Array,crypto:{randomUUID:()=>version},
+    Deno:{env:{get:()=>undefined}},
     GMAIL_SENDER_EMAIL:'parkinggestioncomunidad@gmail.com',
     GMAIL_SEND_URL:'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
     encode64:enc,

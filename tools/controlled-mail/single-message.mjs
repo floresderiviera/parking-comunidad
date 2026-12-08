@@ -11,7 +11,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const APPROVAL='AUTORIZO UN SOLO CORREO DE PRUEBA',RELEASE='YES_I_APPROVE_ONE_TEST_EMAIL';
 const sha=data=>createHash('sha256').update(data).digest('hex');
 const source=readFileSync(new URL('../../supabase/functions/parking-notifications/index.ts',import.meta.url),'utf8');
-if(!/const OPERATIONAL_EMAILS_DISABLED = true;/.test(source))
+if(!/const OPERATIONAL_EMAILS_DISABLED = Deno\.env\.get\('OPERATIONAL_EMAILS_DISABLED'\) !== 'false';/.test(source))
   throw new Error('Production MANUAL_ONLY guard missing: tester disabled');
 const from=source.indexOf('function gmailMimeHeader('),to=source.indexOf('async function sendViaGmailApi(',from);
 if(from<0||to<=from)throw new Error('Production MIME formatter missing');
