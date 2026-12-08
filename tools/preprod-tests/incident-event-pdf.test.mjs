@@ -17,7 +17,7 @@ const row={
   type_label:'QR no presentado',state_label:'Abierta',
   event_snapshot:{observed_plate:'0033HGC',description:'Vehiculo en plaza ajena'},
   period_start:null,period_end:null,attachment_path:null,
-  created_at:'2026-12-08T19:31:01.000Z',
+  created_at:'2026-12-08T19:31:01.000Z',origin:'live',release_state:'approved',
   state:'pending',attempts:0,next_attempt_at:null,locked_until:null
 };
 const settings={
@@ -47,6 +47,10 @@ test('immutable opening and closing PDF have valid offsets and frozen contents',
 });
 function fixture(record={...row},opts={}){
   const queue=structuredClone(record),pdfs=new Map(),reads=[],updates=[],sends=[];
+  const incidentCase={
+    id:queue.entity_id,community_id:queue.community_id,state:opts.caseState||'Abierta',
+    created_at:opts.caseCreatedAt||'2026-12-07T10:00:00.000Z'
+  };
   const memberships=[
     {user_id:UUID(1),community_id:row.community_id,state:'Activo',roles:['PROPIETARIO']},
     {user_id:UUID(2),community_id:row.community_id,state:'Activo',roles:['ADMIN']},
@@ -76,7 +80,10 @@ function fixture(record={...row},opts={}){
       if(this.table==='parking_notification_dispatch')rows=[queue];
       else if(this.table==='community_members')rows=memberships;
       else if(this.table==='profiles')rows=profiles;
-      else if(this.table==='incidents')rows=[{id:queue.entity_id,community_id:queue.community_id}];
+      else if(this.table==='incidents')rows=[incidentCase];
+      else if(this.table==='parking_notification_outbox')
+        rows=opts.legacySent?[{id:'legacy',community_id:queue.community_id,
+          event_type:'incident.created',entity_id:queue.entity_id,state:'sent'}]:[];
       else if(this.table==='requests')rows=[{id:queue.entity_id,community_id:queue.community_id}];
       else throw new Error('Unmocked '+this.table);
       const results=rows.filter(x=>this.pred.every(p=>p(x))).slice(0,this.n);
@@ -108,7 +115,7 @@ function fixture(record={...row},opts={}){
       return 'resend-accepted:fake-provider-id';
     }
   };
-  return {service,queue,pdfs,reads,updates,sends,injected,
+  return {service,queue,pdfs,reads,updates,sends,injected,incidentCase,
     run:(cfg=settings)=>processGroupedDispatch(service,app,cfg,injected)};
 }
 test('three independent gates fail closed before any database read',async()=>{
@@ -195,4 +202,74 @@ test('no incident snapshot fails closed without contacting Resend',async()=>{
   const result=await f.run();
   assert.equal(result.failed,1);
   assert.equal(f.sends.length,0);
+});
+
+test('unapproved historic recovery is held; worker cannot send it',async()=>{
+  const f=fixture({...row,origin:'recovery',release_state:'held'});
+  const result=await f.run();
+  assert.equal(result.sent,0);
+  assert.equal(f.queue.state,'pending');
+  assert.equal(f.sends.length,0);
+});
+test('approved open recovery sends exactly once using historical owner',async()=>{
+  const f=fixture({...row,origin:'recovery',release_state:'approved',
+    event_at:'2026-12-07T10:00:00.000Z'});
+  const result=await f.run();
+  assert.equal(result.sent,1);
+  assert.equal(f.sends.length,1);
+  assert.equal(f.sends[0].input.recipient,'owner@example.net');
+  assert.equal((await f.run()).sent,0);
+});
+test('closed historic incident is obsoleted, never emailed',async()=>{
+  const f=fixture({...row,origin:'recovery',release_state:'approved',
+    event_at:'2026-12-07T10:00:00.000Z'},{caseState:'Cerrada'});
+  const result=await f.run();
+  assert.equal(result.sent,0);
+  assert.equal(f.queue.state,'obsolete');
+  assert.equal(f.sends.length,0);
+});
+test('legacy-sent historic case is suppressed',async()=>{
+  const f=fixture({...row,origin:'recovery',release_state:'approved',
+    event_at:'2026-12-07T10:00:00.000Z'},{legacySent:true});
+  const result=await f.run();
+  assert.equal(result.sent,0);
+  assert.equal(f.queue.state,'obsolete');
+  assert.equal(f.sends.length,0);
+});
+test('old incident outside approved historic window is not released',async()=>{
+  const f=fixture({...row,origin:'recovery',release_state:'approved',
+    event_at:'2026-12-06T22:59:59.000Z'},
+    {caseCreatedAt:'2026-12-06T22:59:59.000Z'});
+  const result=await f.run();
+  assert.equal(result.sent,0);
+  assert.equal(f.queue.state,'obsolete');
+  assert.equal(f.sends.length,0);
+});
+test('incident closes during PDF preparation: final guard prevents mail',async()=>{
+  const f=fixture({...row,origin:'recovery',release_state:'approved',
+    event_at:'2026-12-07T10:00:00.000Z'});
+  const original=f.service.storage.from;
+  f.service.storage.from=(bucketName)=>{
+    const storage=original(bucketName);
+    const upload=storage.upload;
+    storage.upload=async(...args)=>{
+      const result=await upload(...args);
+      f.incidentCase.state='Cerrada';
+      return result;
+    };
+    return storage;
+  };
+  const result=await f.run();
+  assert.equal(result.sent,0);
+  assert.equal(f.queue.state,'obsolete');
+  assert.equal(f.sends.length,0);
+});
+test('tick is grouped-only and weekly generator no longer creates legacy messages',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const source=readFileSync(new URL('../../supabase/functions/parking-notifications/index.ts',import.meta.url),'utf8');
+  const tick=source.slice(source.indexOf("if(action==='tick')"),source.indexOf("if(action==='download-official-pdf')"));
+  assert.match(tick,/processGroupedDispatch\(/);
+  assert.doesNotMatch(tick,/processOutbox\(/);
+  const weekly=source.slice(source.indexOf('async function saveReport('),source.indexOf('function weeklyBase('));
+  assert.doesNotMatch(weekly,/parking_queue_weekly_report|parking_notification_outbox|recipient_email/);
 });

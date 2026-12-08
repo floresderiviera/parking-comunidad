@@ -786,7 +786,7 @@ Deno.serve(async (req:Request)=>{
         counts:queue.error?null:counters,gates,
         readyForReview:templates.ready&&!queue.error&&gates.cutoffPresent,
         // Not an instruction to enable operational sending.
-        sendsEnabled:false
+        preflightSendsNoMail:true
       },origin);
     }
     if(action==='tick') {
