@@ -64,6 +64,17 @@ function monitorBrowser(page) {
   });
 
   page.on('response', response => {
+    if (response.status() === 404) {
+      // The generic browser console message omits the failing resource.
+      // Print only a redacted endpoint (no tokens, query, private object path).
+      const rawUrl = new URL(response.url());
+      const pathname = rawUrl.pathname;
+      const path = /\/storage\/v1\/object\//.test(pathname)
+        ? '/storage/v1/object/:private-object'
+        : pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/gi, ':id')
+            .replace(/\/[A-Za-z0-9_-]{80,}(?=\/|$)/g, '/:opaque');
+      errors.push('http 404: ' + response.request().method() + ' ' + rawUrl.origin + path);
+    }
     if (response.status() === 429) {
       const request = response.request();
       const url = new URL(response.url());
