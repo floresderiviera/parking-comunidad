@@ -53,12 +53,28 @@ export async function diagnoseMailAppConnection(
     signal: AbortSignal.timeout(15000),
   });
   const result = await response.json().catch(() => null);
-  // Apps Script ContentService often responds HTTP 200 even for app-level 400.
-  // This specific error happens AFTER HMAC validation, before MailApp.
+  // Apps Script ContentService usually responds HTTP 200 even for app-level 400.
+  // This specific error happens AFTER HMAC validation, BEFORE MailApp.
+  // Do not expose upstream raw error strings: Google may return private text.
   if (!response.ok || result?.status !== 400 ||
       result?.ok !== false || result?.error !== 'Invalid recipient' ||
-      result?.accepted === true)
-    throw new Error('MailApp diagnostic rejected or unexpected; no delivery attempted by diagnostic');
+      result?.accepted === true) {
+    const httpStatus = Number.isInteger(response.status) && response.status >= 100 &&
+      response.status <= 599 ? response.status : 0;
+    const upstreamStatus = Number.isInteger(result?.status) && result.status >= 100 &&
+      result.status <= 599 ? result.status : 0;
+    const reason = !result || typeof result !== 'object' ? 'NON_JSON_RESPONSE' :
+      result?.error === 'Invalid mail signature' ? 'HMAC_REJECTED' :
+      result?.error === 'Expired mail signature' ? 'EXPIRED_SIGNATURE' :
+      result?.error === 'Mail bridge secret missing' ? 'BRIDGE_SECRET_MISSING' :
+      result?.error === 'Recipient not allowed' ? 'RECIPIENT_NOT_ALLOWED' :
+      result?.error === 'Invalid recipient' ? 'INVALID_RECIPIENT_STATUS_MISMATCH' :
+      result?.accepted === true ? 'UNEXPECTED_ACCEPTANCE' :
+      'UNEXPECTED_BRIDGE_RESPONSE';
+    // Classification only: NEVER log recipient, raw payload, HMAC, URL or secret.
+    throw new Error('MailApp diagnostic ' + reason +
+      ' (http=' + httpStatus + ', bridge=' + upstreamStatus + '); no delivery attempted by diagnostic');
+  }
   return {
     ok: true,
     endpointReachable: true,
