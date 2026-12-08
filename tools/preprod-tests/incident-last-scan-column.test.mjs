@@ -11,6 +11,9 @@ test('list displays actual last scan separately from incident and followup dates
   assert.match(ui,/UltimoSeguimiento\|UltimoEscaneo/);
   assert.match(adapter,/UltimoEscaneo:\s*lastScannedAt\s*\|\|\s*''/);
   assert.match(adapter,/incident_last_scan_times/);
+  assert.match(adapter,/globalThis\.PARKING_LAST_SCAN_RPC_ENABLED === true/);
+  assert.match(adapter,/: Promise\.resolve\(\[\]\)/);
+  assert.match(adapter,/UltimoEscaneo:\s*lastScannedAt\s*\|\|\s*''/);
   assert.match(adapter,/error \? \[\] :/);
   assert.doesNotMatch(adapter,/UltimoEscaneo:\s*row\.last_followup_at/);
 });
