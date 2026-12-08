@@ -40,8 +40,8 @@ export async function diagnoseMailAppConnection(
     event: {
       eventType: 'incident.created',
       reference: 'MAIL-HEALTH-CHECK',
-      type: 'Prueba sin envío',
-      status: 'Simulación',
+      type: 'Offline probe',
+      status: 'Simulation',
     },
     attachments: [],
   }, config.secret);
