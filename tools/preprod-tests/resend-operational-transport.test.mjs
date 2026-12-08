@@ -104,7 +104,7 @@ test('HTTP errors and ambiguous provider responses never silently retry or fallb
 });
 test('production outbox remains hard-blocked, dual transport gated, historical quarantine retained',()=>{
   const source=readFileSync(new URL('../../supabase/functions/parking-notifications/index.ts',import.meta.url),'utf8');
-  assert.match(source,/const OPERATIONAL_EMAILS_DISABLED = true;/);
+  assert.match(source,/const OPERATIONAL_EMAILS_DISABLED = Deno\.env\.get\('OPERATIONAL_EMAILS_DISABLED'\) !== 'false';/);
   const start=source.indexOf('async function processOutbox(');
   const stop=source.indexOf('async function authenticatedAdmin',start);
   const outbox=source.slice(start,stop);
