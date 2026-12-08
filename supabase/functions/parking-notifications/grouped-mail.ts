@@ -11,8 +11,8 @@ export type DispatchRecord={
   attachment_path:string|null;
 };
 export type DeliveryMember={
-  user_id:string;email:string;profile_state:string;membership_state:string;
-  roles:string[];
+  user_id:string;community_id:string;email:string;profile_state:string;
+  membership_state:string;roles:string[];
 };
 export type GroupedEmail=ResendMail & {recipient:string;cc:string[];template:ResendTemplate};
 
@@ -29,7 +29,8 @@ function normalizeAddress(value:unknown){
   const address=String(value??'').trim().toLowerCase();
   return EMAIL.test(address)?address:null;
 }
-function memberEmail(m:DeliveryMember,role:string):string|null{
+function memberEmail(m:DeliveryMember,role:string,communityId:string):string|null{
+  if(m.community_id!==communityId)return null;
   if(m.profile_state!=='Activo'||m.membership_state!=='Activo'||
      !Array.isArray(m.roles)||!m.roles.includes(role))return null;
   return normalizeAddress(m.email);
@@ -70,18 +71,19 @@ function canonicalAppUrl(value:string):string{
   return u.toString();
 }
 export function resolveGroupedRecipients(
-  ownerId:string|null, members:DeliveryMember[]
+  ownerId:string|null,members:DeliveryMember[],communityId:string
 ):{recipient:string;cc:string[]}{
+  if(!UUID.test(communityId))throw new Error('Invalid community for notification recipients');
   const activeAdmins=new Set<string>();
   for(const person of members){
-    const address=memberEmail(person,'ADMIN');
+    const address=memberEmail(person,'ADMIN',communityId);
     if(address)activeAdmins.add(address);
   }
   const admins=[...activeAdmins].sort();
   if(!admins.length)throw new Error('No authorized administrator in community');
   // Never identify a later owner through an incident's *current* dwelling.
   const owner=ownerId?members.find(m=>m.user_id===ownerId):undefined;
-  const ownerEmail=owner?memberEmail(owner,'PROPIETARIO'):null;
+  const ownerEmail=owner?memberEmail(owner,'PROPIETARIO',communityId):null;
   const recipient=ownerEmail||admins[0];
   const cc=admins.filter(email=>email!==recipient);
   if(new Set([recipient,...cc]).size!==1+cc.length)
@@ -136,7 +138,7 @@ export function makeGroupedEmail(
   }
   return {
     outboxId:row.id,
-    ...resolveGroupedRecipients(row.owner_user_id,members),
+    ...resolveGroupedRecipients(row.owner_user_id,members,row.community_id),
     event,template:{id:aliases[eventType],variables:vars},attachments:[]
   };
 }

@@ -14,7 +14,7 @@ const base={id:uuid(10),community_id:uuid(11),entity_id:uuid(12),owner_user_id:u
   type_label:'QR no presentado',state_label:'Abierta',
   period_start:null,period_end:null,attachment_path:null};
 const member=(id,email,roles=['PROPIETARIO'])=>({
-  user_id:uuid(id),email,roles,profile_state:'Activo',membership_state:'Activo'
+  user_id:uuid(id),community_id:uuid(11),email,roles,profile_state:'Activo',membership_state:'Activo'
 });
 const people=[
   member(1,'owner@example.net'),
@@ -51,9 +51,9 @@ test('owner who is also ADMIN appears exactly once, in To',()=>{
 test('dedupes admins by email, active role and membership; no administrators fails closed',()=>{
   const members=[...people,member(5,'a-admin@example.net',['ADMIN']),
     {...member(6,'inactive@example.net',['ADMIN']),profile_state:'Baja'}];
-  assert.deepEqual(resolveGroupedRecipients(uuid(1),members).cc,
+  assert.deepEqual(resolveGroupedRecipients(uuid(1),members,uuid(11)).cc,
     ['a-admin@example.net','b-admin@example.net','z-admin@example.net']);
-  assert.throws(()=>resolveGroupedRecipients(uuid(1),people.filter(x=>!x.roles.includes('ADMIN'))));
+  assert.throws(()=>resolveGroupedRecipients(uuid(1),people.filter(x=>!x.roles.includes('ADMIN')),uuid(11)));
 });
 test('incident closure, request opening/resolution, weekly report use exact variable names',()=>{
   const samples=[
@@ -71,6 +71,14 @@ test('incident closure, request opening/resolution, weekly report use exact vari
     if(eventType==='request.resolved')assert.equal(mail.template.variables.RESULT,'Aprobada');
     if(eventType==='weekly.report')assert.equal(mail.template.variables.WEEK_END,'13/12/2026');
   }
+});
+test('foreign-community members cannot receive incident data',()=>{
+  const foreign=people.map(m=>({...m,community_id:uuid(99)}));
+  assert.throws(()=>makeGroupedEmail(base,foreign,app),/No authorized administrator/);
+  const localAdmins=people.filter(p=>p.roles.includes('ADMIN'));
+  const crossOwner={...people[0],community_id:uuid(99)};
+  const result=makeGroupedEmail(base,[...localAdmins,crossOwner],app);
+  assert.equal(result.recipient,'a-admin@example.net');
 });
 test('invalid URL, case identity, state and weekly period fail closed',()=>{
   for(const bad of [
