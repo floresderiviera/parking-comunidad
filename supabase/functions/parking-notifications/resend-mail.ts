@@ -113,7 +113,7 @@ export function validateResendInput(mail:ResendMail,config:ResendConfig){
       required.some(key=>!Object.prototype.hasOwnProperty.call(t.variables,key)))
       throw new Error('Template variables do not match event contract');
     for(const [key,value] of Object.entries(t.variables)){
-      if(typeof value!=='string'||!value.trim()||value.length>2000||/[<>\\r\\n]/.test(value))
+      if(typeof value!=='string'||!value.trim()||value.length>2000||/[<>\r\n]/.test(value))
         throw new Error('Unsafe or missing template variable: '+key);
       if((key==='CASE_URL'||key==='APP_URL')&&safeLink(value)!==value)
         throw new Error('Unapproved email template URL');
