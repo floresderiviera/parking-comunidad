@@ -142,43 +142,6 @@ async function uploadIncidentCloseReports(row,housingLabel){
   await call('uploadIncidentPdf',{id:row.ID_Incidencia,audience:'ADMIN',pdfBase64:await to64(pdf)});
 }
 
-async function prepareIncidentOpeningReports(ids,photoPaths){
-  const unique=[...new Set((ids||[]).filter(Boolean))];
-  if(!unique.length)return [];
-  const response=await call('listIncidentsPayload');
-  const records=response?.rows||[];
-  const to64=blob=>new Promise((resolve,reject)=>{
-    const reader=new FileReader();
-    reader.onload=()=>resolve(String(reader.result||'').split(',')[1]||'');
-    reader.onerror=()=>reject(reader.error||new Error(t('common.pdfOpeningRead')));
-    reader.readAsDataURL(blob);
-  });
-  const errors=[];
-  for(const id of unique){
-    try{
-      const row=records.find(r=>r.ID_Incidencia===id);
-      if(!row||row.Estado!=='Abierta'||row.FechaCierre||
-         (row.Seguimientos||[]).length)
-        throw new Error(t('common.pdfOpeningChanged'));
-      // The submitted paths are immutable object identifiers, never signed URLs.
-      const photoUrls=incidentPhotoUrls(row);
-      if(photoUrls.length!==photoPaths.length)
-        throw new Error(t('common.pdfOpeningPhotos'));
-      // Never use the renderer's normal missing-image placeholder for mailed PDFs.
-      const pdf=await generateIncidentPdf(row,recordHousingLabel(row),
-        {asBlob:true,requireAllPhotos:true});
-      if(!pdf||pdf.size>10*1024*1024)
-        throw new Error(t('common.pdfOpeningOversize'));
-      await call('uploadIncidentOpeningPdf',{
-        id,photoPaths,pdfBase64:await to64(pdf)
-      });
-    }catch(error){
-      errors.push({id,message:String(error?.message||error)});
-    }
-  }
-  return errors;
-}
-
 function unregisteredCollageItems(rows){
   const items=[],seenIncidents=new Set();
   for(const row of rows||[]){
@@ -976,15 +939,7 @@ function incidentForm(prefill=state.scanResult){
   }
   photoInputs.forEach(input=>input.onchange=addIncidentPhotos);
   refreshIncidentPhotos();
-  $('#incident-form').onsubmit=async e=>{e.preventDefault();if(incidentPhotoUploading){toast('Termina de subir las fotografías antes de registrar.',true);return}const b=e.submitter;busy(b);const data=Object.fromEntries(new FormData(e.target));try{data.Fotos=JSON.parse(data.FotosJson||'[]')}catch(_){data.Fotos=[]}delete data.FotosJson;if(!data.Fotos.length){toast('Debes adjuntar al menos una fotografía antes de registrar la incidencia.',true);busy(b,false);return}data.Foto=data.Fotos[0];if(origin==='QR'&&['QR no corresponde con matrícula','Uso indebido'].includes(data.Tipo)){if(!normalizePlateClient(data.MatriculaObservada)){toast('Indica la matrícula realmente observada.',true);busy(b,false);return}if(normalizePlateClient(data.MatriculaObservada)===normalizePlateClient(data.MatriculaAutorizada)){toast('La matrícula observada debe ser distinta de la asociada al QR.',true);busy(b,false);return}}Object.assign(data,{ID_Vivienda:v.ID_Vivienda||'',ID_Vehiculo:v.ID_Vehiculo||''});try{const out=await call('saveIncident',data);if(out.mode==='BLOCKED'){toast(out.message||'Ya existe una incidencia equivalente hoy.',true);busy(b,false);return}if(out.mode==='FOLLOWUP_REQUIRED'){const refs=(out.existing||[]).map(x=>`${x.ID_Incidencia} · ${x.Tipo}${x.Situacion?' · '+x.Situacion:''}`).join('\n');if(!confirm(`Ya existe una incidencia abierta equivalente:\n\n${refs}\n\n¿Registrar el intento de hoy como seguimiento?`)){busy(b,false);return}await call('saveIncidentFollowup',Object.assign({},data,{ids:out.existingIds,Observacion:data.Descripcion}));toast('Seguimiento diario registrado.');state.scanResult=null;state.view==='control'?control():incidents(out.existingIds[0]);return}let openingPdfErrors=[];if(out.mode==='CREATED'){
-        const createdIds=out.IDs||[out.ID_Incidencia].filter(Boolean);
-        try{openingPdfErrors=await prepareIncidentOpeningReports(createdIds,data.Fotos)}
-        catch(pdfError){openingPdfErrors=[{id:'alta',message:String(pdfError?.message||pdfError)}]}
-        if(openingPdfErrors.length)
-          toast(t('common.pdfOpeningPending')+
-            openingPdfErrors.map(item=>item.id+' · '+item.message).join(' / '),true);
-      }
-      const count=(out.IDs||[]).length;const linked=(out.created||[]).map(x=>x.Tipo+(x.Situacion?` · ${x.Situacion}`:'')).join(' / ');if(!openingPdfErrors.length)toast(count>1?`${count} incidencias vinculadas registradas${linked?`: ${linked}`:''}.`:`Incidencia ${out.ID_Incidencia} registrada.`);state.scanResult=null;state.view==='control'?control():incidents(out.ID_Incidencia)}catch(x){toast(x.message,true);busy(b,false)}};
+  $('#incident-form').onsubmit=async e=>{e.preventDefault();if(incidentPhotoUploading){toast('Termina de subir las fotografías antes de registrar.',true);return}const b=e.submitter;busy(b);const data=Object.fromEntries(new FormData(e.target));try{data.Fotos=JSON.parse(data.FotosJson||'[]')}catch(_){data.Fotos=[]}delete data.FotosJson;if(!data.Fotos.length){toast('Debes adjuntar al menos una fotografía antes de registrar la incidencia.',true);busy(b,false);return}data.Foto=data.Fotos[0];if(origin==='QR'&&['QR no corresponde con matrícula','Uso indebido'].includes(data.Tipo)){if(!normalizePlateClient(data.MatriculaObservada)){toast('Indica la matrícula realmente observada.',true);busy(b,false);return}if(normalizePlateClient(data.MatriculaObservada)===normalizePlateClient(data.MatriculaAutorizada)){toast('La matrícula observada debe ser distinta de la asociada al QR.',true);busy(b,false);return}}Object.assign(data,{ID_Vivienda:v.ID_Vivienda||'',ID_Vehiculo:v.ID_Vehiculo||''});try{const out=await call('saveIncident',data);if(out.mode==='BLOCKED'){toast(out.message||'Ya existe una incidencia equivalente hoy.',true);busy(b,false);return}if(out.mode==='FOLLOWUP_REQUIRED'){const refs=(out.existing||[]).map(x=>`${x.ID_Incidencia} · ${x.Tipo}${x.Situacion?' · '+x.Situacion:''}`).join('\n');if(!confirm(`Ya existe una incidencia abierta equivalente:\n\n${refs}\n\n¿Registrar el intento de hoy como seguimiento?`)){busy(b,false);return}await call('saveIncidentFollowup',Object.assign({},data,{ids:out.existingIds,Observacion:data.Descripcion}));toast('Seguimiento diario registrado.');state.scanResult=null;state.view==='control'?control():incidents(out.existingIds[0]);return}const count=(out.IDs||[]).length;const linked=(out.created||[]).map(x=>x.Tipo+(x.Situacion?` · ${x.Situacion}`:'')).join(' / ');toast(count>1?`${count} incidencias vinculadas registradas${linked?`: ${linked}`:''}.`:`Incidencia ${out.ID_Incidencia} registrada.`);state.scanResult=null;state.view==='control'?control():incidents(out.ID_Incidencia)}catch(x){toast(x.message,true);busy(b,false)}};
   host.scrollIntoView({behavior:'smooth'});
 }
 function fileData(file){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file)})}
