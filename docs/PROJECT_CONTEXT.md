@@ -90,6 +90,10 @@ La persona operadora compartió resultados del **SQL Editor del proyecto identif
 7. Nunca ejecutar acciones con efecto externo ni activar notificaciones sin autorización explícita y comprobación de bloqueos.
 8. En el siguiente chat, comenzar por: `docs/PROJECT_CONTEXT.md`, estado remoto reciente, PR abiertos y despliegues, sin repetir auditorías generales.
 
-### Fase de extracción del renderizado (PR pendiente)
+### Extracción del renderizado (PR #93 fusionado)
 
-Un PR separado propone extraer la composición actual a `assets/js/admin/incident-pdf-renderer.js`, inyectando jsPDF, carga de imágenes, puntuación y formateadores. El frontend conserva su wrapper y sus métodos de descarga/Blob. Esto **todavía no implementa** generación automática en Deno, captura histórica ni el adjunto con Resend: requiere adaptador server, permisos de fotos, paridad visual y tests operativos. No activar envíos a raíz de este PR.
+El PR #93 extrajo la composición actual a `assets/js/admin/incident-pdf-renderer.js`, inyectando jsPDF, carga de imágenes, puntuación y formateadores. El frontend conserva su wrapper y sus métodos de descarga/Blob. Esto **todavía no implementa** generación automática en Deno, captura histórica ni el adjunto con Resend: requiere adaptador server, permisos de fotos, paridad visual y tests operativos. No activar envíos a raíz de este PR.
+
+### Validación documental previa a generación automática (PR pendiente)
+
+El renderer oficial del PR #93 ya fue fusionado en `supabase-poc`, pero el trigger de `20261209003000` solo congela `observed_plate`, `infraction_plate`, `description` y `close_action`: **no es un expediente completo**. No inferir seguimientos, fotos o vivienda histórica desde el estado actual al preparar una apertura. El PR de preflight introduce un contrato `parking-official-document-v1` con manifiestos de evidencia privada (ruta y hash), cronología, datos históricos y resolución. **No modifica todavía el trigger ni acepta ese contrato desde él**: los eventos existentes fallarán cerrados; el cambio es intencionado y sin efectos operativos. Queda pendiente diseñar la captura atómica/inmutable de esas referencias, probar el adaptador de jsPDF en Deno, resolver permisos de Storage, validar paridad visual y únicamente entonces considerar la integración con el worker. No activar correos.
