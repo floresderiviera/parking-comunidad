@@ -1,0 +1,69 @@
+# Arquitectura verificable — QR Parking Comunidad
+
+> Corte: 2026-12-09. Este documento describe **contratos y límites de componentes**; el estado puntual está en [MIGRATION_STATUS.md](MIGRATION_STATUS.md). Para contexto y normas de continuidad, ver [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). No copiar aquí claves, emails, matrículas, URLs firmadas o datos de incidencias reales.
+
+## Componentes y fuentes de verdad
+
+| Capa | Responsabilidad | Código/referencia |
+|---|---|---|
+| Frontend | Administración, propietario, CONTROL, QR, consultas y PDF interactivo | `assets/js/supabase/entry.js`, `assets/js/admin/incidents.js`, `assets/js/admin/incident-pdf-renderer.js` |
+| Persistencia | Incidencias, seguimiento, viviendas, responsables históricos, RLS, notificaciones agrupadas | Supabase PostgreSQL; [modelo de datos](SUPABASE_DATA_MODEL.md), `supabase/migrations/` |
+| Evidencias | Fotografías privadas y referencias `file_objects` | `parking-private`; `assets/js/supabase/evidence.js` |
+| Informes | PDF/XLSX privados | `parking-private-reports`; `parking-notifications/index.ts` |
+| Comunicaciones | Un evento, un mensaje agrupado, destinatario To y CC, Resend con bloqueo operativo | `parking_notification_dispatch`, `grouped-dispatch-worker.ts`, `grouped-mail.ts`, `resend-mail.ts` |
+| Legado | Google Sheets, Apps Script, Drive/Docs, backup y bridge | Proyecto Apps Script **externo al conjunto `legacy-apps-script/`**; [bridge](LEGACY_APPS_SCRIPT_BRIDGE.md), [inventario](ORIGINAL_APPS_SCRIPT_ZIP_INVENTORY.md) |
+| Hosting | GitHub Pages; main → PRO frontend; supabase-poc → PRE frontend | `.github/workflows/deploy-pages.yml` |
+| Datos públicos | QR y recursos publicados | `parking-public` — no confundir con los buckets privados |
+
+**El despliegue de una rama frontend no despliega automáticamente la Edge Function de Supabase.** Verificar versiones y puertas de activación en cada entorno por separado.
+
+## Flujos de extremo a extremo
+
+### Alta de incidencia (apertura)
+
+```text
+CONTROL/ADMIN → subir fotos a parking-private (rutas pendientes)
+  → RPC save_parking_incident_candidates → INSERT incidents
+  → trigger parking_grouped_incident_events → parking_notification_dispatch
+     (evento + snapshot RESUMIDO; no PDF completo)
+  → frontend registra file_objects (después del INSERT)
+  → [PENDIENTE] sellar expediente completo y preparar PDF oficial
+  → parking-private-reports/.../opening-<dispatch>.pdf
+  → worker agrupado, solo tras puertas operativas y aprobación aplicable
+  → Resend (un mensaje, To/CC, PDF adjunto)
+```
+
+El orden de foto/RPC/`file_objects` es crucial: el trigger se ejecuta **antes** del registro de evidencias. No reconstruir una apertura antigua con seguimientos/fotos posteriores. A fecha de corte, **no se ha completado la generación automática de apertura**. El contrato de integridad está en `official-event-document-contract.ts` (PR #94): la mera existencia del contrato no significa que el productor lo genere.
+
+### Cierre de incidencia
+
+```text
+ADMIN → closeIncident RPC → estado Cerrada + trigger grouped incident.closed
+  → frontend: genera informe completo con renderer oficial jsPDF
+  → Edge action upload-pdf → parking-private-reports/.../informe-oficial.pdf
+  → worker grouped (PR #96): congela copia byte-idéntica, si falta
+     .../closing-<dispatch>.pdf → adjunta a Resend tras gates
+```
+
+La ruta `informe-oficial.pdf` procede del flujo protegido existente y **su preparación actual depende de la UI**: no se debe describir como autónoma del servidor ni asumir que exista para cada cierre. El worker falla cerrado si falta. `upload-pdf` también actualiza referencias de outbox heredado, pero no sustituye el flujo grouped. Las copias de cierre no deben sobrescribirse.
+
+### Recuperaciones y otros eventos
+
+`recovery/held` no es elegible para enviar; la aprobación exige revisión explícita y **no** puede derivarse de un merge. `request.created`/`request.resolved` usan plantillas sin PDF, `weekly.report` usa XLSX existente. No reutilizar el generador de PDF antiguo `incident-event-pdf.ts` como adjunto operativo; el worker PR #96 lo excluye. Ver [seguridad de migración Resend](RESEND_MIGRATION_SAFETY.md), [checklist de activación](NOTIFICATIONS_ACTIVATION_CHECKLIST.md) y [operación](RESEND_OPERATIONS_RELEASE_PLAYBOOK_2026-12-08.md).
+
+## Propiedad de datos y seguridad
+
+- La base Supabase es la fuente de verdad de incidencias y miembros; las hojas antiguas **no** se presuponen sincronizadas.
+- Escaneo QR (`qr_controls`) y consulta de matrícula (`plate_controls`) son hechos distintos; ver [fuentes de controles](INCIDENT_LAST_CONTROL_SOURCES.md).
+- `parking-private` y `parking-private-reports` deben permanecer privados; usar autorizaciones server-side, lectura por Storage y vínculos firmados de vida corta.
+- `parking_notification_dispatch` es la cola agrupada vigente para el nuevo flujo; `parking_notification_outbox` permanece como legado/auditoría, sin reactivar sus triggers.
+- Las fotografías son datos sensibles: verificar pertenencia a comunidad, objeto, integridad, periodo histórico, tamaño y permiso; no persistir URLs firmadas en snapshots.
+- No declarar un correo `entregado` solamente porque Resend acepte la solicitud. Los errores ambiguos se retienen para reconciliación manual.
+
+## Comprobación antes de cerrar funcionalidad
+
+1. Crear incidencia con varias fotografías y sin seguimientos posteriores; corroborar PDF de apertura **completo, inmutable y privado**, visualmente idéntico al oficial.
+2. Cerrar incidencia con seguimientos y fotografías; corroborar PDF de cierre oficial, copia byte-idéntica, historial y cálculo de cumplimiento.
+3. Probar caminos sin foto, sin PDF, objeto ajeno, roles revocados, ejecución repetida y cierre durante preparación: **ningún correo** en casos bloqueados.
+4. Verificar las puertas efectivas en Supabase desplegado, sin cambios de cron ni aprobación de recovery; probar comunicaciones solo con autorización explícita.
+5. Contrastar GitHub, CI, despliegue Edge y artefacto almacenado; el merge por sí solo no prueba disponibilidad remota.
