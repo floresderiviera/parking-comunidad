@@ -1,6 +1,7 @@
 // 100% offline grouped worker & immutable PDF checks, no credentials/network/DB.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {createRequire} from 'node:module';
 const {buildSync}=createRequire(import.meta.url)('esbuild');
 async function load(path){
@@ -10,6 +11,14 @@ async function load(path){
 }
 const {generateIncidentEventPdf}=await load('../../supabase/functions/parking-notifications/incident-event-pdf.ts');
 const {processGroupedDispatch}=await load('../../supabase/functions/parking-notifications/grouped-dispatch-worker.ts');
+// Synthetic structurally valid PDF fixture for transport mechanics, not
+// proof of visual parity with the real jsPDF report.
+function reviewedPdfFixture(record){
+  const pdf=new TextDecoder().decode(generateIncidentEventPdf(record));
+  const marker='%Parking Comunidad';
+  return new TextEncoder().encode(pdf.replace(marker,'%'+ 'R'.repeat(marker.length-1)));
+}
+
 const UUID=n=>String(n).padStart(8,'0')+'-0000-4000-8000-000000000001';
 const row={
   id:UUID(10),entity_id:UUID(12),community_id:UUID(11),owner_user_id:UUID(1),
@@ -107,8 +116,14 @@ function fixture(record={...row},opts={}){
       }
     })}
   };
+  // Live opening fixture starts with a separately prepared immutable object.
+  if(queue.origin==='live'&&queue.event_type==='incident.created'&&
+     queue.event_snapshot&&opts.preloadOfficial!==false){
+    const path=queue.community_id+'/incidents/'+queue.entity_id+
+      '/opening-'+queue.id+'.pdf';
+    pdfs.set(path,reviewedPdfFixture(queue));
+  }
   const injected={
-    pdf:generateIncidentEventPdf,
     send:async(input,env)=>{
       sends.push({input,env});
       if(opts.sendError)throw Error('timeout after possible acceptance');
@@ -142,7 +157,7 @@ test('dry run is truly read only: no reservations, Storage writes or provider ca
   assert.ok(f.reads.every(x=>x==='parking_notification_dispatch'));
   assert.equal(f.sends.length,0);
 });
-test('one grouped provider call with snapshot PDF and owner To/three admins CC',async()=>{
+test('one grouped provider call with preloaded PDF and owner To/three admins CC',async()=>{
   const f=fixture();
   const res=await f.run();
   assert.equal(res.sent,1);
@@ -156,6 +171,62 @@ test('one grouped provider call with snapshot PDF and owner To/three admins CC',
   assert.equal(Buffer.from(f.sends[0].input.attachments[0].content,'base64').slice(0,5).toString(),'%PDF-');
   assert.equal((await f.run()).sent,0,'must never replay sent row');
   assert.equal(f.sends.length,1);
+});
+
+test('live incident opening without official PDF fails closed, no short fallback',async()=>{
+  const f=fixture(undefined,{preloadOfficial:false});
+  const result=await f.run();
+  assert.equal(result.sent,0);
+  assert.equal(result.failed,1);
+  assert.equal(f.sends.length,0);
+  assert.equal(f.queue.attachment_path,null);
+  assert.equal(f.reads.includes('storage:upload'),false);
+  assert.match(f.queue.last_error,/OFFICIAL_OPENING_PDF_REQUIRED/);
+});
+test('existing obsolete short opening PDF is forbidden',async()=>{
+  const f=fixture(undefined,{preloadOfficial:false});
+  const path=f.queue.community_id+'/incidents/'+f.queue.entity_id+
+    '/opening-'+f.queue.id+'.pdf';
+  f.pdfs.set(path,generateIncidentEventPdf(f.queue));
+  const result=await f.run();
+  assert.equal(result.sent,0);
+  assert.equal(result.failed,1);
+  assert.equal(f.sends.length,0);
+  assert.match(f.queue.last_error,/LEGACY_REDUCED_PDF_FORBIDDEN/);
+});
+test('live closing reuses canonical final PDF and freezes byte-identical event attachment',async()=>{
+  const final={...row,event_type:'incident.closed',state_label:'Cerrada'};
+  const f=fixture(final,{preloadOfficial:false,caseState:'Cerrada'});
+  const canonical=final.community_id+'/incidents/'+final.entity_id+'/informe-oficial.pdf';
+  const eventPath=final.community_id+'/incidents/'+final.entity_id+'/closing-'+final.id+'.pdf';
+  const bytes=reviewedPdfFixture(final);
+  f.pdfs.set(canonical,bytes);
+  const result=await f.run();
+  assert.equal(result.sent,1);
+  assert.equal(f.sends.length,1);
+  assert.equal(f.queue.attachment_path,eventPath);
+  assert.equal(f.reads.includes('storage:upload'),true);
+  assert.deepEqual(f.pdfs.get(eventPath),bytes);
+  assert.deepEqual(Buffer.from(f.sends[0].input.attachments[0].content,'base64'),Buffer.from(bytes));
+  assert.equal((await f.run()).sent,0,'must not send a second time');
+});
+test('closing without canonical final PDF never generates abbreviated replacement',async()=>{
+  const f=fixture({...row,event_type:'incident.closed',state_label:'Cerrada'},
+    {caseState:'Cerrada',preloadOfficial:false});
+  const result=await f.run();
+  assert.equal(result.sent,0);
+  assert.equal(result.failed,1);
+  assert.equal(f.sends.length,0);
+  assert.equal(f.reads.includes('storage:upload'),false);
+  assert.match(f.queue.last_error,/OFFICIAL_CLOSING_PDF_REQUIRED/);
+});
+test('worker no longer generates abbreviated incident PDF',()=>{
+  const code=fs.readFileSync(new URL('../../supabase/functions/parking-notifications/grouped-dispatch-worker.ts',import.meta.url),'utf8');
+  assert.doesNotMatch(code,/import \{generateIncidentEventPdf\}/);
+  assert.doesNotMatch(code,/pdf\(row\)|injected\.pdf/);
+  assert.match(code,/OFFICIAL_OPENING_PDF_REQUIRED/);
+  assert.match(code,/LEGACY_REDUCED_PDF_FORBIDDEN/);
+  assert.match(code,/informe-oficial\.pdf/);
 });
 test('ambiguous provider response remains held for manual review',async()=>{
   const f=fixture(undefined,{sendError:true});
@@ -229,7 +300,7 @@ test('approved open recovery sends exactly once using historical owner',async()=
   // The actual PDF creation/review workflow is deliberately a separate gate.
   const officialPath=f.queue.community_id+'/incidents/'+f.queue.entity_id+
     '/opening-'+f.queue.id+'.pdf';
-  f.pdfs.set(officialPath,generateIncidentEventPdf(f.queue));
+  f.pdfs.set(officialPath,reviewedPdfFixture(f.queue));
   const result=await f.run();
   assert.equal(result.sent,1);
   assert.equal(f.sends.length,1);
@@ -266,7 +337,7 @@ test('incident closes during PDF preparation: final guard prevents mail',async()
     event_at:'2026-12-07T10:00:00.000Z'});
   const officialPath=f.queue.community_id+'/incidents/'+f.queue.entity_id+
     '/opening-'+f.queue.id+'.pdf';
-  f.pdfs.set(officialPath,generateIncidentEventPdf(f.queue));
+  f.pdfs.set(officialPath,reviewedPdfFixture(f.queue));
   const original=f.service.storage.from;
   f.service.storage.from=(bucketName)=>{
     const storage=original(bucketName);
