@@ -380,6 +380,21 @@ export function createRouter({
           return {...response.data,url:signed.href};
         }
 
+        case 'uploadIncidentOpeningPdf': {
+          const boot=await appBootstrap();
+          if(!boot.user.IsRoot&&!boot.roles.some(role=>['ADMIN','CONTROL'].includes(role)))
+            throw new Error('ADMIN o CONTROL requerido para el PDF de apertura.');
+          const response=await sb.functions.invoke('parking-notifications',{
+            body:{action:'upload-opening-pdf',incident_id:payload.id,
+              photo_paths:payload.photoPaths,pdf_base64:payload.pdfBase64}
+          });
+          if(response.error)throw new Error(await edgeFunctionError(response.error,
+            'No se pudo preparar el PDF oficial de apertura.'));
+          if(response.data?.error)throw new Error(response.data.error);
+          if(!response.data?.ok)throw new Error('PDF oficial de apertura no confirmado.');
+          return response.data;
+        }
+
         case 'uploadIncidentPdf': {
           const boot=await appBootstrap();
           if(!boot.user.IsRoot&&!boot.roles.includes('ADMIN'))throw new Error('ADMIN requerido.');

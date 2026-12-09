@@ -708,6 +708,26 @@ async function authenticatedAdmin(req:Request, communityId:string) {
   if(membership.state!=='Activo'||!(membership.roles||[]).includes('ADMIN'))throw new Error('ADMIN required');
   return id;
 }
+// CONTROL may register an incident but must never receive broad ADMIN rights.
+// This is used only for the initial event document after its photos are linked.
+async function authenticatedOpeningPdfWriter(req:Request,communityId:string){
+  const token=(req.headers.get('authorization')||'').replace(/^Bearer\s+/i,'');
+  if(!token)throw new Error('Missing authorization');
+  const auth=await service.auth.getUser(token);
+  if(auth.error||!auth.data.user)throw new Error('Invalid session');
+  const actorId=auth.data.user.id;
+  const profile=assertData<RecordRow>(await service.from('profiles')
+    .select('is_root,state').eq('user_id',actorId).single(),'profile');
+  if(profile.state!=='Activo')throw new Error('Inactive profile');
+  if(profile.is_root)return actorId;
+  const membership=assertData<RecordRow>(await service.from('community_members')
+    .select('roles,state').eq('community_id',communityId)
+    .eq('user_id',actorId).single(),'membership');
+  if(membership.state!=='Activo'||!Array.isArray(membership.roles)||
+     !membership.roles.some((x:string)=>x==='ADMIN'||x==='CONTROL'))
+    throw new Error('ADMIN or CONTROL membership required');
+  return actorId;
+}
 // Official document authorization always evaluates the current session and property.
 async function authenticatedOfficialPdfReader(req:Request, incident:RecordRow) {
   const token=(req.headers.get('authorization')||'').replace(/^Bearer\s+/i,'');
@@ -834,6 +854,87 @@ Deno.serve(async (req:Request)=>{
       const signed=await service.storage.from(bucket).createSignedUrl(expected,60);
       if(signed.error||!signed.data?.signedUrl)throw signed.error||new Error('Official PDF missing from private storage');
       return jsonResponse(200,{ok:true,url:signed.data.signedUrl},origin);
+    }
+    if(action==='upload-opening-pdf') {
+      // This action never sends mail and never creates a dispatch row.
+      // No historical backfills: only a recent live event still pending.
+      const id=String(body.incident_id||'');
+      const declaredPaths=body.photo_paths;
+      if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(id)||
+         !Array.isArray(declaredPaths)||declaredPaths.length<1||
+         declaredPaths.length>5||!declaredPaths.every((x:unknown)=>typeof x==='string'))
+        throw new Error('Invalid opening PDF evidence manifest');
+      const incident=assertData<RecordRow>(await service.from('incidents')
+        .select('id,community_id,state,created_at,closed_at,occurred_at,photo_url')
+        .eq('id',id).single(),'incident');
+      await authenticatedOpeningPdfWriter(req,incident.community_id);
+      if(incident.state!=='Abierta'||incident.closed_at)
+        throw new Error('OPENING_PDF_NOT_CURRENT');
+      const age=Date.now()-Date.parse(String(incident.created_at||''));
+      if(!Number.isFinite(age)||age<0||age>20*60*1000)
+        throw new Error('OPENING_PDF_REVIEW_REQUIRED: outside creation window');
+      const dispatch=assertData<RecordRow|null>(
+        await service.from('parking_notification_dispatch')
+          .select('id,event_at,attachment_path,event_type,state,origin,release_state')
+          .eq('community_id',incident.community_id)
+          .eq('entity_id',id).eq('event_type','incident.created')
+          .eq('origin','live').maybeSingle(),'opening dispatch');
+      if(!dispatch||dispatch.state!=='pending'||dispatch.release_state!=='approved')
+        throw new Error('OPENING_PDF_EVENT_NOT_PENDING');
+      if(Math.abs(Date.parse(String(dispatch.event_at))-
+          Date.parse(String(incident.created_at)))>60*1000)
+        throw new Error('OPENING_PDF_EVENT_TIME_MISMATCH');
+      // Block generation from later mutable history.
+      const followups=await service.from('incident_followups')
+        .select('id',{head:true,count:'exact'})
+        .eq('community_id',incident.community_id).eq('incident_id',id);
+      if(followups.error||followups.count!==0)
+        throw new Error('OPENING_PDF_HAS_LATER_FOLLOWUPS');
+      const registered=assertData<RecordRow[]>(await service.from('file_objects')
+        .select('object_path,bucket_id').eq('community_id',incident.community_id)
+        .eq('incident_id',id).is('followup_id',null),'registered opening photos');
+      const paths=registered.filter(x=>x.bucket_id==='parking-private')
+        .map(x=>String(x.object_path||'')).sort();
+      const manifest=declaredPaths.map((x:string)=>x.replace(/^storage:/,'')).sort();
+      if(paths.length!==manifest.length||
+         new Set(manifest).size!==manifest.length||
+         paths.some((p,i)=>p!==manifest[i]||
+           !p.startsWith(incident.community_id+'/pending/')))
+        throw new Error('OPENING_PDF_EVIDENCE_INCOMPLETE');
+      if(incident.photo_url &&
+         !manifest.includes(String(incident.photo_url).replace(/^storage:/,'')))
+        throw new Error('OPENING_PDF_PRIMARY_PHOTO_MISMATCH');
+      const encoded=String(body.pdf_base64||'');
+      if(encoded.length<100||encoded.length>14000000||
+         !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded))
+        throw new Error('Invalid PDF encoding or size');
+      const raw=atob(encoded);
+      if(raw.length>10*1024*1024||!raw.startsWith('%PDF-')||
+         !raw.slice(-4096).includes('%%EOF')||
+         raw.slice(0,100).includes('%Parking Comunidad'))
+        throw new Error('OPENING_PDF_INVALID_OR_REDUCED');
+      const path=incident.community_id+'/incidents/'+id+
+        '/opening-'+dispatch.id+'.pdf';
+      if(dispatch.attachment_path&&dispatch.attachment_path!==path)
+        throw new Error('OPENING_PDF_EVENT_PATH_MISMATCH');
+      const storage=service.storage.from(bucket);
+      const existing=await storage.download(path);
+      if(existing.data) {
+        const previous=new Uint8Array(await existing.data.arrayBuffer());
+        const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
+        if(previous.length!==bytes.length||
+           !previous.every((value,i)=>value===bytes[i]))
+          throw new Error('OPENING_PDF_IMMUTABLE_CONFLICT');
+        return jsonResponse(200,{ok:true,alreadyStored:true},origin);
+      }
+      if(!/not found|404|object not found/i.test(String(existing.error?.message||'')))
+        throw new Error('OPENING_PDF_STORAGE_READ_FAILED');
+      const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
+      const saved=await storage.upload(path,bytes,{
+        upsert:false,contentType:'application/pdf'
+      });
+      if(saved.error)throw saved.error;
+      return jsonResponse(200,{ok:true,alreadyStored:false},origin);
     }
     if(action==='upload-pdf') {
       const incidentId=String(body.incident_id||'');
