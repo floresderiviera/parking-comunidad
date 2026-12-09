@@ -106,7 +106,13 @@ async function artifact(service:any,row:Row,pdf:(row:any)=>Uint8Array){
   let uploaded=await service.storage.from(bucket).download(path);
   if(uploaded.error||!uploaded.data){
     if(row.event_type==='weekly.report')throw new Error('Weekly report attachment missing');
-    // Only the incident dispatch worker may construct a frozen snapshot PDF.
+    // Historical recovery must use a reviewed official opening report with its
+    // opening evidence, preloaded by an authorized preparation flow. Never
+    // silently substitute the short text-only snapshot PDF.
+    if(row.origin==='recovery')throw new Error(
+      'OFFICIAL_OPENING_PDF_REQUIRED: reviewed PDF absent; no email may be sent'
+    );
+    // Only live incident events may construct the short frozen event PDF.
     if(!/not found|404|object not found/i.test(String(uploaded.error?.message||'')))
       throw new Error('Unable to verify private attachment before upload');
     const generated=pdf(row);
