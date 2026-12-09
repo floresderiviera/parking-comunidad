@@ -27,10 +27,11 @@ function madrid(value:unknown):string{
   if(!value)return '—';
   const date=value instanceof Date?value:new Date(String(value));
   if(!Number.isFinite(date.getTime()))return '—';
-  return new Intl.DateTimeFormat('es-ES',{
+  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{
     timeZone:'Europe/Madrid',day:'2-digit',month:'2-digit',year:'numeric',
-    hour:'2-digit',minute:'2-digit',hour12:false
-  }).format(date);
+    hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+  }).formatToParts(date).map(part=>[part.type,part.value]));
+  return parts.day+'/'+parts.month+'/'+parts.year+' '+parts.hour+':'+parts.minute;
 }
 function refs(row:Record<string,unknown>):string[]{
   const list=Array.isArray(row.Fotos)?row.Fotos:[];

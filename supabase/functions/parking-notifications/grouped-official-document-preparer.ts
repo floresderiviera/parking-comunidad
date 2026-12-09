@@ -49,13 +49,38 @@ export async function prepareGroupedOfficialPdfs(
       if(document.community_id!==row.community_id||
          document.entity_id!==row.entity_id||
          document.event_type!==row.event_type||
-         document.event_at!==row.event_at)
+         !Number.isFinite(Date.parse(document.event_at))||
+         Date.parse(document.event_at)!==Date.parse(row.event_at))
         throw new Error('OFFICIAL_PDF_EVENT_BOUNDARY_MISMATCH');
       // Opening snapshots need point calculation sealed at event time.
       if(row.event_type==='incident.created'&&
          !Number.isFinite(document.opening_estimated_points))
         throw new Error('OFFICIAL_PDF_OPENING_SCORE_UNFROZEN');
       const bytes=await renderOfficialEventDocument(document,service);
+      if(row.event_type==='incident.closed'){
+        // One official report for the owner and mail: make the canonical
+        // download path a byte-identical copy of the validated event PDF.
+        // Never overwrite an earlier browser-produced report with different
+        // bytes. Such a conflict requires explicit document review.
+        const canonical=row.community_id+'/incidents/'+row.entity_id+'/informe-oficial.pdf';
+        let final=await store.download(canonical);
+        if(final.error||!final.data){
+          if(!/not found|404|object not found/i.test(String(final.error?.message||'')))
+            throw new Error('OFFICIAL_PDF_CANONICAL_READ_FAILED');
+          const uploaded=await store.upload(canonical,bytes,{
+            upsert:false,contentType:'application/pdf'
+          });
+          if(uploaded.error&&!/already exists|duplicate|409/i.test(String(uploaded.error.message||'')))
+            throw new Error('OFFICIAL_PDF_CANONICAL_UPLOAD_FAILED');
+          final=await store.download(canonical);
+        }
+        if(final.error||!final.data)
+          throw new Error('OFFICIAL_PDF_CANONICAL_READBACK_FAILED');
+        const finalBytes=new Uint8Array(await final.data.arrayBuffer());
+        if(finalBytes.length!==bytes.length||
+           !finalBytes.every((value,i)=>value===bytes[i]))
+          throw new Error('OFFICIAL_PDF_CANONICAL_CONFLICT');
+      }
       const saved=await store.upload(path,bytes,{
         upsert:false,contentType:'application/pdf'
       });

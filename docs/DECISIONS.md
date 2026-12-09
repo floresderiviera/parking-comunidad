@@ -15,6 +15,10 @@
 
 | ADR-09 | 2026-12-09 | Preparar apertura automáticamente **después** de registrar todas las referencias de fotografía; no hacerlo en el trigger INSERT (todavía no tiene evidencias). Enviar solo si existe PDF privado inmutable. | PR de integración de apertura en revisión: UI → Edge protegida, no backfill histórico ni envío; pendiente servidor autónomo y pruebas reales. |
 
+| ADR-10 | 2026-12-09 | Guardar SHA-256 y cardinalidad esperada de fotografías; sellar apertura al terminar evidencias y cierre en la transición a Cerrada, usando únicamente la apertura histórica ya congelada. | Migración nueva solo versionada, sin aplicar. Vincular con PR #99 tras CI, sin activación operativa. |
+
+| ADR-11 | 2026-12-09 | Un **solo renderer oficial** para navegador y servidor. Supabase es responsable exclusivo de crear adjuntos automáticos; la web solo visualiza/descarga manualmente. Cierre canónico y PDF adjunto deben ser byte-idénticos; si hay conflicto, no enviar. Retirar `incident-event-pdf.ts`. | Implementación propuesta en PR #100 (dependiente de #99); pendiente validación integral y despliegue coordinado. |
+
 ## Opciones descartadas o no autorizadas
 
 - **PDF ASCII como sustituto del oficial:** insuficiente (sin fotografías y seguimientos).

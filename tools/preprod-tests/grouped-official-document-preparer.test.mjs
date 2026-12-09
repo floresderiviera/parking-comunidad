@@ -93,6 +93,30 @@ test('frozen event is stored once with immutable path and linked without sends',
  const name=c+'/incidents/'+id+'/opening-'+dispatch+'.pdf';
  assert.deepEqual(f.documents.get(name),fakePdf);
 });
+test('closing report is the same byte-identical object for owner download and mail',async()=>{
+ const closed=snap();
+ closed.event_type='incident.closed';
+ const record={...row(closed),event_type:'incident.closed'};
+ const f=fixture(record);
+ const result=await prepareGroupedOfficialPdfs(f.service,{enabled:true});
+ assert.equal(result.ready,1);
+ assert.equal(f.get().uploaded,2);
+ const canonical=c+'/incidents/'+id+'/informe-oficial.pdf';
+ const event=c+'/incidents/'+id+'/closing-'+dispatch+'.pdf';
+ assert.deepEqual(f.documents.get(canonical),fakePdf);
+ assert.deepEqual(f.documents.get(event),fakePdf);
+});
+test('existing different closing PDF blocks server preparation instead of overwriting',async()=>{
+ const closed=snap();
+ closed.event_type='incident.closed';
+ const f=fixture({...row(closed),event_type:'incident.closed'});
+ f.documents.set(c+'/incidents/'+id+'/informe-oficial.pdf',new TextEncoder().encode('%PDF-1.4\\nOLD\\n%%EOF'));
+ const result=await prepareGroupedOfficialPdfs(f.service,{enabled:true});
+ assert.equal(result.ready,0);
+ assert.equal(result.blocked,1);
+ assert.equal(f.get().uploaded,0);
+ assert.equal(f.get().writes,0);
+});
 test('event boundary mismatch blocks before storage or renderer',async()=>{
  const wrong=snap();wrong.entity_id='44444444-4444-4444-8444-444444444444';
  const f=fixture(row(wrong));
