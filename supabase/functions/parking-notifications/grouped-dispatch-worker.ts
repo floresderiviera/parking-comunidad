@@ -147,7 +147,7 @@ function recoveryStillEligible(row:Row,incident:Row|null):boolean{
   return Number.isFinite(when)&&when>=Date.parse(RECOVERY_START)&&when<Date.parse(RECOVERY_END);
 }
 async function legacyAlreadySent(service:any,row:Row):Promise<boolean>{
-  if(row.origin!=='recovery')return false;
+  if(row.event_type!=='incident.created')return false;
   const result=await service.from('parking_notification_outbox').select('id')
     .eq('community_id',row.community_id).eq('event_type','incident.created')
     .eq('entity_id',row.entity_id).eq('state','sent').limit(1);
@@ -236,11 +236,12 @@ export async function processGroupedDispatch(
     try{
       const caseRow=await verifyCase(service,row);
       if(!caseRow||!recoveryStillEligible(row,caseRow)||
-          await legacyAlreadySent(service,row)){
+          await legacyAlreadySent(service,row)||
+          (row.event_type==='incident.created'&&caseRow.state!=='Abierta')){
         if(row.event_type.endsWith('.created')){
           const result=await service.from('parking_notification_dispatch').update({
             state:'obsolete',locked_until:null,
-            last_error:'Case missing, recovered case closed, or historic notice already sent'
+            last_error:'Case missing, incident already closed, or historic notice already sent'
           }).eq('id',row.id).eq('state','sending');
           if(result.error)throw result.error;
           blocked++;continue;
@@ -264,11 +265,12 @@ export async function processGroupedDispatch(
         }
         envelope.attachments=[];
       }else envelope.attachments=row.event_type==='weekly.report'?await artifact(service,row):[];
-      // Re-read recovered incidents immediately before reserving the provider
-      // request, as closures may occur while the PDF is prepared.
-      if(row.origin==='recovery' &&
-          (!recoveryStillEligible(row,await verifyCase(service,row)) ||
-           await legacyAlreadySent(service,row))){
+      // Re-read creation eligibility before reserving the provider request:
+      // a closure may occur while the private photograph is loaded.
+      if(row.event_type==='incident.created' &&
+          ((await verifyCase(service,row))?.state!=='Abierta' ||
+           await legacyAlreadySent(service,row) ||
+           !recoveryStillEligible(row,await verifyCase(service,row)))){
         const retired=await service.from('parking_notification_dispatch').update({
           state:'obsolete',locked_until:null,
           last_error:'Recovered incident closed or previously emailed during preparation'

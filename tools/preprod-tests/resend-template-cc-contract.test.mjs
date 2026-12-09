@@ -19,8 +19,8 @@ const base={outboxId:'d4a2ed7b-4c12-4dab-a83a-2f716293f801',
     REFERENCE:'SYNTHETIC-001',INCIDENT_TYPE:'Prueba',CREATED_AT:'08/12/2026 20:00',
     CASE_URL:'https://floresderiviera.github.io/parking-comunidad/index.html?openIncident=00000000-0000-4000-8000-000000000001'
   }},
-  attachments:[{filename:'Informe_incidencia.pdf',content:Buffer.from('%PDF-1.4\n%%EOF').toString('base64')}]};
-test('one API request with owner in To and three admins in CC, template and PDF',async()=>{
+  attachments:[{filename:'Incidencia_Prueba.jpg',content:Buffer.from([255,216,255,1,2,3]).toString('base64'),content_id:'incident-photo',content_type:'image/jpeg'}]};
+test('one API request with owner in To and three admins in CC, template and CID photo',async()=>{
   let sends=0;
   const accepted=await sendViaResend(base,settings,async(_url,options)=>{
     sends++;
@@ -35,7 +35,7 @@ test('one API request with owner in To and three admins in CC, template and PDF'
   });
   assert.equal(sends,1);assert.match(accepted,/^resend-accepted:/);
 });
-test('template contract, URL whitelist, no duplicate address or missing incident PDF',()=>{
+test('template contract, URL whitelist, no duplicate address or missing incident photo',()=>{
   for(const candidate of [
     {...base,cc:['owner@example.org']},
     {...base,cc:['admin@example.org','ADMIN@example.org']},
