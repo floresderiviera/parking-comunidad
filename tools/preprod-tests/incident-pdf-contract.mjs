@@ -75,4 +75,14 @@ assert.doesNotMatch(generator,/options\.audience|NombreUsuario|UsuarioCierre/);
 assert.match(generator,/heading\('Hechos registrados'/);
 assert.match(generator,/heading\('Impacto en el índice de cumplimiento'/);
 assert.match(generator,/TRAZABILIDAD DEL EXPEDIENTE/);
+// Both build paths are published to Pages: their ordered source manifests
+// must match or the PRE deployment fails its byte-for-byte bundle comparison.
+const buildSources=fs.readFileSync(new URL('../frontend/build-bundle.mjs',import.meta.url),'utf8');
+const viteSources=fs.readFileSync(new URL('../../vite.config.mjs',import.meta.url),'utf8');
+const manifest=text=>text.split('\n').map(line=>line.trim())
+  .filter(line=>line.startsWith("'assets/js/"))
+  .map(line=>line.slice(1,line.indexOf("'",1)));
+assert.deepEqual(manifest(viteSources),manifest(buildSources),
+  'Vite and legacy frontend bundle must use the same ordered source manifest');
+
 console.log('Incident PDF contract: OK (filenames, downloads, failures, unified template)');
