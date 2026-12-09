@@ -1,0 +1,92 @@
+// Autonomous DOCUMENT preparation only. No sending, recovery release, cron
+// activation or legacy writes. A frozen v1 snapshot is mandatory: current
+// grouped event_snapshot has only summary fields and is intentionally skipped.
+import { renderOfficialEventDocument } from './official-event-pdf-server.ts';
+type Row=Record<string,any>;
+type StorageFile={arrayBuffer:()=>Promise<ArrayBuffer>};
+type Db={
+  from:(name:string)=>any;
+  storage:{from:(bucket:string)=>{download:(path:string)=>Promise<{data:StorageFile|null;error?:{message?:string}|null}>;
+    upload:(path:string,bytes:Uint8Array,opts:Record<string,unknown>)=>Promise<{error?:{message?:string}|null}>}};
+};
+const PATH=/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i;
+function expected(row:Row):string{
+  return row.community_id+'/incidents/'+row.entity_id+'/' +
+    (row.event_type==='incident.created'?'opening-':'closing-')+row.id+'.pdf';
+}
+export async function prepareGroupedOfficialPdfs(
+  service:Db,options:{enabled:boolean;limit?:number}={enabled:false}
+):Promise<{mode:string;ready:number;blocked:number;existing:number}>{
+  if(!options.enabled)return {mode:'DISABLED',ready:0,blocked:0,existing:0};
+  const query=await service.from('parking_notification_dispatch').select(
+    'id,community_id,entity_id,event_type,event_at,event_snapshot,attachment_path,state,origin,release_state')
+    .eq('origin','live').eq('release_state','approved').eq('state','pending')
+    .in('event_type',['incident.created','incident.closed'])
+    .order('created_at',{ascending:true}).limit(Math.min(30,Math.max(1,options.limit||10)));
+  if(query.error)throw new Error('OFFICIAL_PDF_PREPARE_QUEUE_READ_FAILED');
+  let ready=0,blocked=0,existing=0;
+  for(const row of query.data||[]){
+    if(!PATH.test(row.id)||!PATH.test(row.community_id)||!PATH.test(row.entity_id)||
+       !['incident.created','incident.closed'].includes(row.event_type)||
+       row.origin!=='live'||row.release_state!=='approved'||row.state!=='pending'){
+      blocked++;continue;
+    }
+    const document=row.event_snapshot?.official_document;
+    // Existing remote producers don't generate this contract yet: never
+    // reconstruct from mutable current incidents or manufacture missing facts.
+    if(!document||document.schema!=='parking-official-document-v1'){
+      blocked++;continue;
+    }
+    const path=expected(row);
+    if(row.attachment_path&&row.attachment_path!==path){blocked++;continue;}
+    const store=service.storage.from('parking-private-reports');
+    const seen=await store.download(path);
+    if(seen.data){existing++;continue;}
+    if(!/not found|404|object not found/i.test(String(seen.error?.message||''))){
+      blocked++;continue;
+    }
+    try{
+      if(document.community_id!==row.community_id||
+         document.entity_id!==row.entity_id||
+         document.event_type!==row.event_type||
+         document.event_at!==row.event_at)
+        throw new Error('OFFICIAL_PDF_EVENT_BOUNDARY_MISMATCH');
+      // Opening snapshots need point calculation sealed at event time.
+      if(row.event_type==='incident.created'&&
+         !Number.isFinite(document.opening_estimated_points))
+        throw new Error('OFFICIAL_PDF_OPENING_SCORE_UNFROZEN');
+      const bytes=await renderOfficialEventDocument(document,service);
+      const saved=await store.upload(path,bytes,{
+        upsert:false,contentType:'application/pdf'
+      });
+      if(saved.error){
+        if(!/already exists|duplicate|409/i.test(String(saved.error.message||'')))
+          throw new Error('OFFICIAL_PDF_IMMUTABLE_UPLOAD_FAILED');
+      }
+      const readback=await store.download(path);
+      if(readback.error||!readback.data)
+        throw new Error('OFFICIAL_PDF_IMMUTABLE_READBACK_FAILED');
+      const finalBytes=new Uint8Array(await readback.data.arrayBuffer());
+      // Concurrent writers may have frozen a distinct report. Never send it
+      // unless we can confirm it is byte-identical to our validated snapshot.
+      if(bytes.length!==finalBytes.length||
+         !bytes.every((byte,i)=>byte===finalBytes[i]))
+        throw new Error('OFFICIAL_PDF_IMMUTABLE_CONFLICT');
+      // This method never changes event state, attempts or release_state.
+      const linked=await service.from('parking_notification_dispatch')
+        .update({attachment_path:path})
+        .eq('id',row.id).eq('state','pending')
+        .eq('origin','live').eq('release_state','approved')
+        .is('attachment_path',null).select('id').maybeSingle();
+      if(linked.error||!linked.data)
+        throw new Error('OFFICIAL_PDF_BINDING_CONFLICT');
+      ready++;
+    }catch(error){
+      // Never promote an incomplete PDF or release a held recovery; keep
+      // incident attachment missing for the mail worker to fail closed.
+      console.warn('Official PDF preparation blocked',row.id,String(error));
+      blocked++;
+    }
+  }
+  return {mode:'PREPARE_ONLY',ready,blocked,existing};
+}

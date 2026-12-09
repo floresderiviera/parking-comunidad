@@ -5126,7 +5126,7 @@ async function renderOfficialIncidentPdf(row,housingLabel='',deps={}){
   y+=1.5;
 
   const total=doc.getNumberOfPages();
-  const generated=parkingMadridDateTime(new Date());
+  const generated=parkingMadridDateTime(deps.generatedAt||new Date());
   for(let p=1;p<=total;p++){
     doc.setPage(p);doc.setDrawColor(...line);doc.line(left,pageH-12,pageW-right,pageH-12);
     doc.setFont('helvetica','normal');doc.setFontSize(6.7);doc.setTextColor(...muted);
@@ -5136,6 +5136,9 @@ async function renderOfficialIncidentPdf(row,housingLabel='',deps={}){
 
   return doc;
 }
+
+// Same classic-renderer implementation is imported by Deno without cloning it.
+globalThis.ParkingOfficialRenderer=renderOfficialIncidentPdf;
 // Calculate previous week (Mon-Sun) in Europe/Madrid timezone - matches Edge Function's previousWeek()
 function currentWeekMadrid() {
   const now=new Date();
