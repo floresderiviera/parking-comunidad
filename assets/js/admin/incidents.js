@@ -150,7 +150,7 @@ async function prepareIncidentOpeningReports(ids,photoPaths){
   const to64=blob=>new Promise((resolve,reject)=>{
     const reader=new FileReader();
     reader.onload=()=>resolve(String(reader.result||'').split(',')[1]||'');
-    reader.onerror=()=>reject(reader.error||new Error('No se pudo leer el PDF de apertura'));
+    reader.onerror=()=>reject(reader.error||new Error(t('common.pdfOpeningRead')));
     reader.readAsDataURL(blob);
   });
   const errors=[];
@@ -159,16 +159,16 @@ async function prepareIncidentOpeningReports(ids,photoPaths){
       const row=records.find(r=>r.ID_Incidencia===id);
       if(!row||row.Estado!=='Abierta'||row.FechaCierre||
          (row.Seguimientos||[]).length)
-        throw new Error('El expediente cambió; se requiere revisión documental.');
+        throw new Error(t('common.pdfOpeningChanged'));
       // The submitted paths are immutable object identifiers, never signed URLs.
       const photoUrls=incidentPhotoUrls(row);
       if(photoUrls.length!==photoPaths.length)
-        throw new Error('No están disponibles todas las fotografías iniciales.');
+        throw new Error(t('common.pdfOpeningPhotos'));
       // Never use the renderer's normal missing-image placeholder for mailed PDFs.
       const pdf=await generateIncidentPdf(row,recordHousingLabel(row),
         {asBlob:true,requireAllPhotos:true});
       if(!pdf||pdf.size>10*1024*1024)
-        throw new Error('El PDF oficial de apertura supera los 10 MB.');
+        throw new Error(t('common.pdfOpeningOversize'));
       await call('uploadIncidentOpeningPdf',{
         id,photoPaths,pdfBase64:await to64(pdf)
       });
@@ -981,7 +981,7 @@ function incidentForm(prefill=state.scanResult){
         try{openingPdfErrors=await prepareIncidentOpeningReports(createdIds,data.Fotos)}
         catch(pdfError){openingPdfErrors=[{id:'alta',message:String(pdfError?.message||pdfError)}]}
         if(openingPdfErrors.length)
-          toast('Incidencia guardada, pero falta preparar el PDF oficial de apertura: '+
+          toast(t('common.pdfOpeningPending')+
             openingPdfErrors.map(item=>item.id+' · '+item.message).join(' / '),true);
       }
       const count=(out.IDs||[]).length;const linked=(out.created||[]).map(x=>x.Tipo+(x.Situacion?` · ${x.Situacion}`:'')).join(' / ');if(!openingPdfErrors.length)toast(count>1?`${count} incidencias vinculadas registradas${linked?`: ${linked}`:''}.`:`Incidencia ${out.ID_Incidencia} registrada.`);state.scanResult=null;state.view==='control'?control():incidents(out.ID_Incidencia)}catch(x){toast(x.message,true);busy(b,false)}};

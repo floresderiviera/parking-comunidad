@@ -27,7 +27,12 @@ const PARKING_I18N={
       csv:'CSV',
       filters:'Filtros',
       hideFilters:'Ocultar filtros',
-      noRecords:'No hay registros.'
+      noRecords:'No hay registros.',
+      pdfOpeningPending:'Incidencia guardada, pero falta preparar el PDF oficial de apertura: ',
+      pdfOpeningChanged:'El expediente cambió; se requiere revisión documental.',
+      pdfOpeningPhotos:'No están disponibles todas las fotografías iniciales.',
+      pdfOpeningOversize:'El PDF oficial de apertura supera los 10 MB.',
+      pdfOpeningRead:'No se pudo leer el PDF de apertura'
     },
     auth:{
       signIn:'Iniciar sesión',
@@ -120,7 +125,12 @@ const PARKING_I18N={
       csv:'CSV',
       filters:'Filters',
       hideFilters:'Hide filters',
-      noRecords:'No records found.'
+      noRecords:'No records found.',
+      pdfOpeningPending:'Incident saved, but its official opening PDF could not be prepared: ',
+      pdfOpeningChanged:'The case changed; document review is required.',
+      pdfOpeningPhotos:'Not all original photos are available.',
+      pdfOpeningOversize:'The official opening PDF exceeds 10 MB.',
+      pdfOpeningRead:'Could not read the opening PDF'
     },
     auth:{
       signIn:'Sign in',
