@@ -49,7 +49,8 @@ export async function prepareGroupedOfficialPdfs(
       if(document.community_id!==row.community_id||
          document.entity_id!==row.entity_id||
          document.event_type!==row.event_type||
-         document.event_at!==row.event_at)
+         !Number.isFinite(Date.parse(document.event_at))||
+         Date.parse(document.event_at)!==Date.parse(row.event_at))
         throw new Error('OFFICIAL_PDF_EVENT_BOUNDARY_MISMATCH');
       // Opening snapshots need point calculation sealed at event time.
       if(row.event_type==='incident.created'&&
