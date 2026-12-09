@@ -22,6 +22,10 @@ export async function prepareGroupedOfficialPdfs(
     'id,community_id,entity_id,event_type,event_at,event_snapshot,attachment_path,state,origin,release_state')
     .eq('origin','live').eq('release_state','approved').eq('state','pending')
     .in('event_type',['incident.created','incident.closed'])
+    // Exclude pre-cutover summaries and already linked rows BEFORE limiting
+    // the batch, otherwise old pending rows can starve new sealed events.
+    .contains('event_snapshot',{official_document:{schema:'parking-official-document-v1'}})
+    .is('attachment_path',null)
     .order('created_at',{ascending:true}).limit(Math.min(30,Math.max(1,options.limit||10)));
   if(query.error)throw new Error('OFFICIAL_PDF_PREPARE_QUEUE_READ_FAILED');
   let ready=0,blocked=0,existing=0;
@@ -41,8 +45,9 @@ export async function prepareGroupedOfficialPdfs(
     if(row.attachment_path&&row.attachment_path!==path){blocked++;continue;}
     const store=service.storage.from('parking-private-reports');
     const seen=await store.download(path);
-    if(seen.data){existing++;continue;}
-    if(!/not found|404|object not found/i.test(String(seen.error?.message||''))){
+    // A previous invocation may have uploaded bytes but failed to bind them.
+    // Validate that orphan object against the frozen snapshot and bind it.
+    if(!seen.data&&!/not found|404|object not found/i.test(String(seen.error?.message||''))){
       blocked++;continue;
     }
     try{
@@ -81,11 +86,17 @@ export async function prepareGroupedOfficialPdfs(
            !finalBytes.every((value,i)=>value===bytes[i]))
           throw new Error('OFFICIAL_PDF_CANONICAL_CONFLICT');
       }
-      const saved=await store.upload(path,bytes,{
-        upsert:false,contentType:'application/pdf'
-      });
-      if(saved.error){
-        if(!/already exists|duplicate|409/i.test(String(saved.error.message||'')))
+      if(seen.data){
+        const previousBytes=new Uint8Array(await seen.data.arrayBuffer());
+        if(previousBytes.length!==bytes.length||
+           !previousBytes.every((value,i)=>value===bytes[i]))
+          throw new Error('OFFICIAL_PDF_IMMUTABLE_CONFLICT');
+        existing++;
+      }else{
+        const saved=await store.upload(path,bytes,{
+          upsert:false,contentType:'application/pdf'
+        });
+        if(saved.error&&!/already exists|duplicate|409/i.test(String(saved.error.message||'')))
           throw new Error('OFFICIAL_PDF_IMMUTABLE_UPLOAD_FAILED');
       }
       const readback=await store.download(path);
