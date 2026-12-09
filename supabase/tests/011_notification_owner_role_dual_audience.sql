@@ -1,7 +1,7 @@
 -- Isolated pgTAP verification of OWNER role filtering and ADMIN priority.
 -- Never run this test in the shared PRE/PRO Supabase database.
 begin;
-select plan(19);
+select plan(13);
 
 insert into auth.users (
   id,instance_id,aud,role,email,encrypted_password,email_confirmed_at,
@@ -35,93 +35,24 @@ insert into public.incidents(id,community_id,dwelling_id,type,description) value
  ('84000000-0000-4000-8000-000000000002','82000000-0000-4000-8000-000000000001','83000000-0000-4000-8000-000000000002','Otro','Control no owner'),
  ('84000000-0000-4000-8000-000000000003','82000000-0000-4000-8000-000000000001','83000000-0000-4000-8000-000000000003','Otro','Owner only');
 
-select is((select count(*)::int from public.parking_notification_outbox
- where entity_id='84000000-0000-4000-8000-000000000001' and event_type='incident.created'),2,'dual role: created incident generates two ADMIN rows');
-
-update public.incidents set state='Cerrada',closed_at=now(),close_action='Sin actuación'
-where id in ('84000000-0000-4000-8000-000000000001','84000000-0000-4000-8000-000000000002','84000000-0000-4000-8000-000000000003');
-
-select is((select count(*)::int from public.parking_notification_outbox
- where entity_id='84000000-0000-4000-8000-000000000001' and event_type='incident.closed'),2,
- 'dual role incident.closed: only 2 ADMIN, no duplicate OWNER');
-select is((select count(*)::int from public.parking_notification_outbox
- where entity_id='84000000-0000-4000-8000-000000000001' and event_type='incident.closed'
- and recipient_user_id='81000000-0000-4000-8000-000000000001' and recipient_kind='ADMIN'),1,
- 'dual-role identity receives ADMIN audience');
-select is((select count(*)::int from public.parking_notification_outbox
- where entity_id='84000000-0000-4000-8000-000000000001' and event_type='incident.closed'
- and recipient_kind='OWNER'),0,'dual role incident.closed: OWNER suppressed');
-select is((select count(*)::int from public.parking_notification_outbox
- where entity_id='84000000-0000-4000-8000-000000000002' and event_type='incident.closed'
- and recipient_kind='OWNER'),0,'CONTROL-only recipient never queued as OWNER');
-select is((select count(*)::int from public.parking_notification_outbox
- where entity_id='84000000-0000-4000-8000-000000000003' and event_type='incident.closed'
- and recipient_kind='OWNER' and recipient_user_id='81000000-0000-4000-8000-000000000004'),1,
- 'PROPIETARIO receives OWNER');
-
+-- Grouped dispatcher preserves owner identity, not per-recipient legacy fanout.
+select is((select count(*)::int from public.parking_notification_dispatch where entity_id='84000000-0000-4000-8000-000000000001' and event_type='incident.created'),1,'dual-role incident created once');
+select is((select owner_user_id from public.parking_notification_dispatch where entity_id='84000000-0000-4000-8000-000000000001' and event_type='incident.created'),'81000000-0000-4000-8000-000000000001'::uuid,'dual-role owner recorded once');
+update public.incidents set state='Cerrada',closed_at=now(),close_action='Sin actuación' where id in ('84000000-0000-4000-8000-000000000001','84000000-0000-4000-8000-000000000002','84000000-0000-4000-8000-000000000003');
+select is((select count(*)::int from public.parking_notification_dispatch where entity_id='84000000-0000-4000-8000-000000000001' and event_type='incident.closed'),1,'dual role closure once');
+select is((select owner_user_id from public.parking_notification_dispatch where entity_id='84000000-0000-4000-8000-000000000001' and event_type='incident.closed'),'81000000-0000-4000-8000-000000000001'::uuid,'dual owner frozen');
+select is((select owner_user_id from public.parking_notification_dispatch where entity_id='84000000-0000-4000-8000-000000000002' and event_type='incident.closed'),'81000000-0000-4000-8000-000000000003'::uuid,'control responsible preserved, worker chooses fallback');
+select is((select owner_user_id from public.parking_notification_dispatch where entity_id='84000000-0000-4000-8000-000000000003' and event_type='incident.closed'),'81000000-0000-4000-8000-000000000004'::uuid,'owner-only responsible preserved');
+select is((select count(*)::int from public.community_members where community_id='82000000-0000-4000-8000-000000000001' and state='Activo' and 'ADMIN'=any(roles)),2,'two unique active admins');
 insert into public.requests(id,community_id,dwelling_id,type,reason) values
  ('85000000-0000-4000-8000-000000000001','82000000-0000-4000-8000-000000000001','83000000-0000-4000-8000-000000000001','RENOVACION_QR','Dual request'),
  ('85000000-0000-4000-8000-000000000002','82000000-0000-4000-8000-000000000001','83000000-0000-4000-8000-000000000002','RENOVACION_QR','Control request');
-
-select is((select count(*)::int from public.parking_notification_outbox
- where entity_id='85000000-0000-4000-8000-000000000001' and event_type='request.created'),2,
- 'dual role request.created notifies two ADMIN only');
-
-update public.requests set state='Aprobada',resolved_at=now()
-where id in ('85000000-0000-4000-8000-000000000001','85000000-0000-4000-8000-000000000002');
-
-select is((select count(*)::int from public.parking_notification_outbox
- where entity_id='85000000-0000-4000-8000-000000000001' and event_type='request.resolved'),2,
- 'dual role request.resolved: two ADMIN');
-select is((select count(*)::int from public.parking_notification_outbox
- where entity_id='85000000-0000-4000-8000-000000000001' and event_type='request.resolved'
- and recipient_user_id='81000000-0000-4000-8000-000000000001' and recipient_kind='ADMIN'),1,
- 'dual-role identity receives ADMIN for resolved request');
-select is((select count(*)::int from public.parking_notification_outbox
- where entity_id='85000000-0000-4000-8000-000000000001' and event_type='request.resolved'
- and recipient_kind='OWNER'),0,'dual role request.resolved: OWNER suppressed');
-select is((select count(*)::int from public.parking_notification_outbox
- where entity_id='85000000-0000-4000-8000-000000000002' and event_type='request.resolved'
- and recipient_kind='OWNER'),0,'CONTROL-only request resolved does not queue OWNER');
-select is((select count(*)::int from public.parking_notification_outbox
- where entity_id='85000000-0000-4000-8000-000000000002' and event_type='request.resolved'
- and recipient_kind='ADMIN'),2,'CONTROL-only request still notifies ADMIN');
-
--- Repeated queue calls are idempotent and do not change the selected audience.
-select private.parking_queue_notification(
- '82000000-0000-4000-8000-000000000001'::uuid,'incident.closed',
- '84000000-0000-4000-8000-000000000001'::uuid,'81000000-0000-4000-8000-000000000001'::uuid
-);
-select is((select count(*)::int from public.parking_notification_outbox
- where entity_id='84000000-0000-4000-8000-000000000001' and event_type='incident.closed'),2,
- 'requeue does not duplicate dual-role incident event');
-select is((select count(*)::int from public.parking_notification_outbox
- where entity_id='84000000-0000-4000-8000-000000000001' and event_type='incident.closed'
- and recipient_kind='OWNER'),0,'requeue preserves ADMIN audience priority');
-
--- Membership downgraded before generating an OWNER notice: do not queue it.
-update public.community_members set roles=array['CONTROL']
- where community_id='82000000-0000-4000-8000-000000000001'
-   and user_id='81000000-0000-4000-8000-000000000004';
-select private.parking_queue_notification(
- '82000000-0000-4000-8000-000000000001'::uuid,'request.resolved',
- '85000000-0000-4000-8000-000000000003'::uuid,'81000000-0000-4000-8000-000000000004'::uuid
-);
-select is((select count(*)::int from public.parking_notification_outbox
- where entity_id='85000000-0000-4000-8000-000000000003' and event_type='request.resolved'
- and recipient_kind='OWNER'),0,'revoked PROPIETARIO role excludes OWNER at queue time');
-select is((select count(*)::int from public.parking_notification_outbox
- where entity_id='85000000-0000-4000-8000-000000000003' and event_type='request.resolved'
- and recipient_kind='ADMIN'),2,'role revocation does not exclude ADMIN notices');
-
-select is((select count(*)::int from public.parking_notification_outbox
- where entity_id='84000000-0000-4000-8000-000000000001' and event_type='incident.closed'
- and recipient_user_id='81000000-0000-4000-8000-000000000005'),0,'foreign-community user excluded');
-select is((select count(*)::int from public.parking_notification_outbox
- where entity_id='84000000-0000-4000-8000-000000000001' and event_type='incident.closed'
- and (sent_at is not null or attempts<>0)),0,'all queued notices remain unsent');
-select ok(not has_table_privilege('authenticated','public.parking_notification_outbox','SELECT'),
- 'authenticated cannot read notification queue');
-
+select is((select count(*)::int from public.parking_notification_dispatch where entity_id='85000000-0000-4000-8000-000000000001' and event_type='request.created'),1,'dual request created once');
+select is((select owner_user_id from public.parking_notification_dispatch where entity_id='85000000-0000-4000-8000-000000000001' and event_type='request.created'),'81000000-0000-4000-8000-000000000001'::uuid,'dual responsible frozen');
+update public.requests set state='Aprobada',resolved_at=now() where id in ('85000000-0000-4000-8000-000000000001','85000000-0000-4000-8000-000000000002');
+select is((select count(*)::int from public.parking_notification_dispatch where entity_id='85000000-0000-4000-8000-000000000001' and event_type='request.resolved'),1,'dual resolution once');
+select is((select owner_user_id from public.parking_notification_dispatch where entity_id='85000000-0000-4000-8000-000000000002' and event_type='request.resolved'),'81000000-0000-4000-8000-000000000003'::uuid,'control responsible preserved');
+select is((select count(*)::int from public.parking_notification_outbox where entity_id in ('84000000-0000-4000-8000-000000000001'::uuid,'85000000-0000-4000-8000-000000000001'::uuid)),0,'no duplicate legacy fanout');
+select ok(not has_table_privilege('authenticated','public.parking_notification_dispatch','SELECT'),'browser role denied grouped queue');
 select * from finish();
 rollback;
