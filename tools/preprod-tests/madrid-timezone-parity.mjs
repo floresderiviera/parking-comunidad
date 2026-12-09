@@ -24,7 +24,9 @@ assert.equal(ctx.s('2026-12-01T14:30:00+00:00'),'01/12/2026 15:30');
 assert.equal(ctx.auditDay('2026-12-31T23:30:00Z'),'2027-01-01');
 assert.equal(ctx.match('2026-12-31T23:30:00Z','custom','2027-01-01','2027-01-01'),true);
 assert.equal(ctx.match('2026-12-31T23:30:00Z','custom','2026-12-31','2026-12-31'),false);
-assert.ok(renderer.includes('const generated=parkingMadridDateTime(new Date())'));
+// The browser uses its current clock; server-rendered frozen event documents
+// inject the event time to avoid changing historical report footers.
+assert.ok(renderer.includes('const generated=parkingMadridDateTime(deps.generatedAt||new Date())'));
 assert.ok(incidents.includes('renderOfficialIncidentPdf(row,housingLabel,'));
 assert.ok(incidents.includes('const incidentExportRows='));
 assert.ok(incidents.includes('parkingMadridDateTime(value)'));
