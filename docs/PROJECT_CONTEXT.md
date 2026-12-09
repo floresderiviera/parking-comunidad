@@ -1,0 +1,91 @@
+# QR Parking Comunidad — contexto técnico y continuidad
+
+> **Corte de evidencias: 2026-12-09 (Europe/Madrid).** Fuente de contexto para personas, Codex y ChatGPT. **No sustituye una comprobación remota actual.** Actualizar cuando cambien código, despliegues o decisiones operativas.
+>
+> **Seguridad:** este documento no incluye credenciales, correos personales, matrículas, URL firmadas ni tokens. Nunca copiar secretos o volcados con datos personales a documentación del repositorio.
+
+## 1. Propósito y reglas de lectura
+
+Repositorio: `floresderiviera/parking-comunidad`. Rama de integración/PRE de frontend: `supabase-poc`; rama de frontend PRO: `main`. El significado de PRE y PRO en Apps Script, Supabase y GitHub Pages **debe comprobarse por separado**; los nombres de las ramas no prueban el destino real de un despliegue. Proyecto Supabase inspeccionado: `tefnzjvylcvffnorgzls`.
+
+**Estados de evidencia:** `CÓDIGO` = existe en la rama; `REMOTO VERIFICADO` = consulta/captura del servicio real con fecha; `INFORMADO` = dato observado y comunicado en sesión, no repetible desde el repositorio; `PENDIENTE` = falta corroboración. `Disponible` no implica `activo`; `Completed` en Apps Script no implica que haya procesado trabajo.
+
+**Regla de trabajo:** inspeccionar lo que ya existe y sus consumidores antes de crear componentes alternativos. Un PR que modifique arquitectura, datos, integraciones o comportamiento operativo debe actualizar este contexto y enlazar las fuentes específicas afectadas, señalando estado de despliegue y límites de comprobación.
+
+## 2. Mapa funcional — fuentes versionadas
+
+| Área | Código principal | Responsabilidad / observación |
+|---|---|---|
+| Web y navegación | `index.html`, `assets/js/supabase/entry.js`, `router.js`, `runtime.js` | Frontend y adaptador Supabase |
+| Incidencias / PDF visible | `assets/js/admin/incidents.js` | `generateIncidentPdf()`: informe A4 jsPDF con fotos, seguimientos, datos y descarga; `uploadIncidentCloseReports()`: preparar PDF de cierre |
+| Incidencias / Storage | `assets/js/supabase/incidents.js`, `evidence.js`, `router.js` | RPC, lectura de evidencias, acciones `downloadIncidentPdf` / `uploadIncidentPdf` |
+| Operaciones Supabase | `supabase/migrations/`, `supabase/functions/` | Esquema, RLS, RPC, triggers y Edge Functions |
+| Notificaciones | `supabase/functions/parking-notifications/index.ts`, `grouped-dispatch-worker.ts`, `grouped-mail.ts`, `resend-mail.ts` | Preparación/consumo de cola, selección de destinatarios, envío |
+| PDF de evento simplificado | `supabase/functions/parking-notifications/incident-event-pdf.ts` | Generador alternativo de snapshot reducido, sin las fotografías del PDF oficial |
+| Excel semanal | `supabase/functions/parking-notifications/index.ts`: `buildWorkbook()`, `saveReport()` | Generación y persistencia de informe semanal; **no** confundir con importación de Sheets |
+| Scanner / controles | `scanner/`, `assets/js/supabase/control.js` | Escanear QR ≠ consultar matrícula; revisar `docs/INCIDENT_LAST_CONTROL_SOURCES.md` |
+| Apps Script legado | `legacy-apps-script/` y exportación independiente del proyecto de Apps Script | Bridge, MailApp y documentación en código; el proyecto remoto contiene además backend heredado y generador Google Docs |
+| Importación desde Sheets | `tools/sheet-import/` | Herramientas de migración/importación; no son el generador semanal vigente |
+
+Los documentos específicos existentes son la referencia detallada, no deben duplicarse aquí: [modelo de datos](SUPABASE_DATA_MODEL.md), [bridge](LEGACY_APPS_SCRIPT_BRIDGE.md), [funciones heredadas de Sheets](LEGACY_SHEET_FUNCTIONS.md), [seguridad de Resend](RESEND_MIGRATION_SAFETY.md), [activación de notificaciones](NOTIFICATIONS_ACTIVATION_CHECKLIST.md), [operación de correos](RESEND_OPERATIONS_RELEASE_PLAYBOOK_2026-12-08.md) y [política manual](EMAIL_POLICY_MANUAL_ONLY.md).
+
+## 3. Supabase: evidencia remota comunicada el 2026-12-09
+
+La persona operadora compartió resultados del **SQL Editor del proyecto identificado**, sin realizar cambios durante esta auditoría:
+
+- Las migraciones `20261208215000`, `20261208230500`, `20261209003000` y `20261209020500` **figuran registradas remotamente**. No volver a aplicarlas por inferir erróneamente que están pendientes de un informe antiguo.
+- Hay tres triggers agrupados habilitados: `parking_grouped_incident_events`, `parking_grouped_request_events` y `parking_grouped_weekly_events`. Los triggers productores legacy `parking_incident_event_outbox` y `parking_request_event_outbox` **no aparecen** en el inventario remoto; `parking_request_owner_snapshot` **permanece habilitado** para atribución histórica.
+- Existen `public.parking_notification_dispatch`, `public.parking_notification_outbox`, `public.parking_recovery_queue` y tres buckets: `parking-private` (privado, evidencias), `parking-private-reports` (privado, PDF/XLSX), `parking-public` (público).
+- **Cola observada:** `live / approved / pending = 9` (7 `incident.created`, 2 `incident.closed`), y `recovery / held / pending = 11`. Las 9 `live` tenían `attempts=0` y `attachment_path` sin vincular en esa consulta; **esto no demuestra que el objeto no exista en Storage**. Las 11 recuperaciones siguen retenidas: **no aprobarlas ni reprocesarlas**.
+- `cron.job` mostró `parking-notifications-every-15min`, `schedule='* * * * *'`, `active=false`: el nombre dice 15 min, pero la expresión corresponde a **cada minuto**. No habilitarlo. Un Cron desactivado no descarta otras invocaciones externas.
+- Se visualizaron cuatro Edge Functions desplegadas: `legacy-auth-migrate`, `parking-admin`, `parking-backup` y `parking-notifications`. **No asumir que el deploy incluye cada PR fusionado.**
+- Se aportó una exportación ZIP atribuida al código desplegado de `parking-notifications` cuyo worker **no incluía** la salvaguarda `OFFICIAL_OPENING_PDF_REQUIRED` del PR #91. **Diferencia entre rama y despliegue que debe revalidarse antes de activar envíos**. En GitHub, PR #91 está integrado en `supabase-poc`.
+
+**No se ha comprobado aquí** la configuración efectiva actual de secretos, toggles, versión exacta de cada Edge Function, otros disparadores externos ni PRO por separado. Mantener el bloqueo operativo de correos hasta la validación completa.
+
+## 4. Google Apps Script, Sheets y Drive: evidencia observada
+
+- Se identificó un proyecto Apps Script real y se descargó una exportación de código que incluye backend heredado de viviendas/vehículos/incidencias/solicitudes, `IncidentDocuments.js`, `LegacyBridge.js`, `OperationalMailAppBridge.js` y backup. **No equivale a los tres archivos `.gs` versionados en GitHub.**
+- Capturas del editor mostraron **tres activadores instalados**: `runSupabaseDailyBackup`, `processIncidentDocumentQueue`, `processParkingBridgeDocumentCommandsWorker`; los dos workers documentales mostraron ejecuciones `Completed`. Ello confirma ejecución programada, **no** creación reciente de documentos.
+- La hoja examinada `DDBB QR Comunidad` → `Incidencias` estaba vacía. Esto indica que **esa pestaña** no refleja las incidencias actuales vistas en Supabase; no demuestra que otras hojas, colas, tareas o backups carezcan de actividad.
+- Propiedades visibles: `PARKING_BRIDGE_DOC_COMMANDS=[]`, `PARKING_BRIDGE_MAIL_COMMANDS=[]`; `PARKING_MAILAPP_ENABLED=false`, `PARKING_MAILAPP_LIVE_ENABLED=false` en la captura. No asumir que todas las propiedades son visibles ni que las configuraciones de PRE y PRO coinciden.
+- Las propiedades `INCIDENT_DOC_QUEUE_V1` e `INCIDENT_DOC_FAILED_V1` **no se localizaron en la interfaz**: estado desconocido; no interpretarlo como prueba de inexistencia.
+- Se observaron implementaciones etiquetadas PRE/PRO en Apps Script. Su mera existencia no verifica consumidores efectivos. **No desactivar los activadores ni retirar el bridge** sin examinar trazas, consumidores y cobertura del backup.
+- **Seguridad:** unas capturas de propiedades incluyeron posibles valores de secretos de bridge. Evaluar rotación **coordinada y con aprobación**; no copiarlos a tickets, PR ni chats.
+
+## 5. PDF, cola y Resend: decisión y trabajo pendiente
+
+**Hecho en código:** `generateIncidentPdf()` del navegador compone un informe completo mediante jsPDF; `uploadIncidentCloseReports()` lo sube por `upload-pdf`; la Edge Function solo acepta el PDF final de incidencias **cerradas**, bajo `{community_id}/incidents/{id}/informe-oficial.pdf` en `parking-private-reports`. El worker agrupado utiliza su propia ruta de evento `opening-{dispatch_id}.pdf` / `closing-{dispatch_id}.pdf`, también en `parking-private-reports`, y puede adjuntarlo por Resend. **No confundir generar, subir, vincular a cola y enviar.**
+
+**Hecho en GitHub:** PR #91 bloquea que `origin=recovery` sustituya por silencio el PDF oficial de apertura ausente; **no implementa** una preparación automática de dicho PDF, y su presencia en el deploy fue cuestionada por la exportación.
+
+**Objetivo acordado, NO implementado:** automatizar la preparación y el adjunto del **mismo formato oficial completo** para apertura y cierre, reutilizando la composición existente. El PDF de apertura debe congelar datos/fotos contemporáneos al evento; el de cierre debe reflejar resolución y seguimientos pertinentes. No crear un tercer diseño ni utilizar por defecto el PDF ASCII reducido como sustituto del oficial. El worker debe **consumir el documento autorizado desde Storage**, no depender de que el administrador pulse el botón. Requiere diseñar y probar el contrato compartido navegador/servidor, captura histórica, carga privada de imágenes, nombres inmutables de archivo, permisos, límite de tamaño, idempotencia y regresión visual.
+
+**No aprobados:** cambios SQL, envío de correos, liberación de recovery, activación de Cron/Resend/MailApp o retirada de código heredado. Mantener `9 live approved pending` y `11 recovery held pending` como **último estado observado**, no como garantía futura.
+
+## 6. Decisiones y dudas abiertas
+
+| Asunto | Decisión / estado |
+|---|---|
+| Fuente de contexto | Este archivo resume; remitir a fuentes especializadas ya existentes |
+| Cola de envío | Conservar `parking_notification_dispatch`; outbox legacy para historial/auditoría, sin reactivar productores |
+| Documento adjunto | Objetivo: mismo formato oficial; automatización y paridad pendientes |
+| Apps Script documental | Mantener por ahora; hoja de incidencias vacía no prueba ausencia de otros consumidores |
+| Backup Apps Script | Conservar hasta verificar restaurabilidad y alternativa |
+| Notificaciones | No activar ni invocar envío; no aprobar las 11 `held` |
+| PR #91 | Fusionado en GitHub, despliegue remoto no demostrado equivalente |
+| PRE/PRO | Verificación por servicio y despliegue, no por nombre de rama |
+| Secretos expuestos | Revisar rotación coordinada y evitar reproducir sus valores |
+
+**Comprobaciones pendientes:** consumidores reales del bridge y documentos Drive; configuración de triggers y colas no visibles; versionado efectivo de Edge Functions; interruptores de envío efectivos; permisos y seguridad de vistas; revisión del destino real PRE/PRO de Supabase y Apps Script; coherencia del modelo PDF histórico; estado más reciente de la cola.
+
+## 7. Protocolo para nuevos PR y continuidad entre chats
+
+1. Leer este archivo **y los documentos específicos vinculados**; confirmar rama, SHA y entorno.
+2. Buscar funciones y consumidores existentes en **frontend, SQL, Edge Functions, Apps Script y Sheets** antes de diseñar algo nuevo.
+3. Distinguir `código en GitHub`, `desplegado` y `ejecutado`; citar la evidencia. No rellenar huecos con suposiciones.
+4. Si cambia un flujo, dibujar entrada → permisos → datos → ejecución → Storage → evento/cola → salida y posibles fallos.
+5. Presentar reutilización, impacto, tests, plan de rollback y riesgos de duplicación. No retirar legacy solo por su nombre.
+6. Actualizar esta documentación **en el mismo PR que cambia arquitectura o comportamiento**; enlazar migraciones y runbooks, no copiarlos.
+7. Nunca ejecutar acciones con efecto externo ni activar notificaciones sin autorización explícita y comprobación de bloqueos.
+8. En el siguiente chat, comenzar por: `docs/PROJECT_CONTEXT.md`, estado remoto reciente, PR abiertos y despliegues, sin repetir auditorías generales.
