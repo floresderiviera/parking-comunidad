@@ -89,5 +89,5 @@ export function assertOfficialEventDocumentSnapshot(input:unknown):OfficialEvent
     return fail('event precedes opening');
   if(event==='incident.closed'&&Date.parse(row.FechaCierre as string)>Date.parse(input.event_at as string))
     return fail('closure after event');
-  return input as OfficialEventDocumentSnapshot;
+  return input as unknown as OfficialEventDocumentSnapshot;
 }
