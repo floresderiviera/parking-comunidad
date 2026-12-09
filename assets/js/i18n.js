@@ -35,7 +35,15 @@ const PARKING_I18N={
       pdfOpeningRead:'No se pudo leer el PDF de apertura',
       pdfServerPreparing:'El PDF oficial se está preparando en Supabase. Reintenta más tarde.',
       pdfServerClosed:'Incidencia cerrada. Supabase preparará el PDF oficial automáticamente.',
-      pdfServerOpenFailed:'No se pudo abrir el PDF oficial.'
+      pdfServerOpenFailed:'No se pudo abrir el PDF oficial.',
+      currentPlateHouseHeading:'Coincidencia actual de matrícula y vivienda.',
+      currentPlateHouseNote:'La vivienda se muestra como referencia para revisar el expediente. No modifica la vivienda ni el propietario atribuidos en la fecha de la incidencia ni sus puntuaciones.',
+      singleHomeIndexHeading:'Propietario con una sola vivienda:',
+      singleHomeHousingHeading:'Propietario con vivienda única:',
+      singleHomeIndexInfo:'el índice coincide con el de la vivienda porque el ámbito es el mismo.',
+      singleHomeUnknownInfo:'Hay incidencias sin responsable histórico verificado; esta equivalencia del índice no atribuye responsabilidad por esos hechos.',
+      singleHomeHousingInfo:'el índice es el mismo que el de su vivienda.',
+      singleHomeHousingCaveat:'La equivalencia de índices no atribuye responsabilidad por las incidencias sin propietario histórico verificado.'
     },
     auth:{
       signIn:'Iniciar sesión',
@@ -136,7 +144,15 @@ const PARKING_I18N={
       pdfOpeningRead:'Could not read the opening PDF',
       pdfServerPreparing:'Supabase is preparing the official PDF. Please try again later.',
       pdfServerClosed:'Incident closed. Supabase will prepare the official PDF automatically.',
-      pdfServerOpenFailed:'Could not open the official PDF.'
+      pdfServerOpenFailed:'Could not open the official PDF.',
+      currentPlateHouseHeading:'Current plate and property match.',
+      currentPlateHouseNote:'The property is shown as a reference for reviewing this case. This does not change the property, owner at the time, or historical scores.',
+      singleHomeIndexHeading:'Owner with one property:',
+      singleHomeHousingHeading:'Owner with one property:',
+      singleHomeIndexInfo:'the score matches the property score because both cover the same cases.',
+      singleHomeUnknownInfo:'Some cases have no verified historical owner; equal scores do not attribute responsibility for those cases.',
+      singleHomeHousingInfo:'the score matches the property score.',
+      singleHomeHousingCaveat:'Equal scores do not assign responsibility for cases whose historical owner is unverified.'
     },
     auth:{
       signIn:'Sign in',
