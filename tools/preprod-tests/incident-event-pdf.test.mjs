@@ -40,7 +40,7 @@ test('canonical renderer is the only incident PDF generator in runtime',()=>{
   const adapter=fs.readFileSync(new URL('../../supabase/functions/parking-notifications/official-event-pdf-server.ts',import.meta.url),'utf8');
   const worker=fs.readFileSync(new URL('../../supabase/functions/parking-notifications/grouped-dispatch-worker.ts',import.meta.url),'utf8');
   assert.match(renderer,/async function renderOfficialIncidentPdf/);
-  assert.match(adapter,/incident-pdf-renderer\\.js/);
+  assert.match(adapter,/incident-pdf-renderer\.js/);
   assert.doesNotMatch(worker,/generateIncidentEventPdf/);
   assert.equal(fs.existsSync(new URL('../../supabase/functions/parking-notifications/incident-event-pdf.ts',import.meta.url)),false);
 });
