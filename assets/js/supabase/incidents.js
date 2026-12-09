@@ -208,6 +208,7 @@
       for (const item of refs.vehicles || []) {
         const id = item.ID_Vehiculo || item.id;
         if (id && (normalizePlate(item.MatriculaHabitual) === observed ||
+          normalizePlate(item.MatriculaTemporal) === observed ||
           (row.vehicle_id && id === row.vehicle_id))) matchesById.set(id, item);
       }
     }

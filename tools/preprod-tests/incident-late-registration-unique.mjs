@@ -44,6 +44,12 @@ assert.equal(other.AsociacionActualNoHistorica,true);
 assert.equal(other.ID_Vivienda,'','current plate match must not rewrite historical dwelling');
 assert.equal(other.ID_PropietarioAlHecho,'','current plate match cannot assign historical responsibility');
 assert.match(other.EstadoAsociacionPosterior,/no confirma responsabilidad histórica/);
+const temporaryRefs=refs([{...vehicle('v-1'),MatriculaTemporal:'5375LSK'}]);
+temporaryRefs.housingById.set('home-v-1',knownHousingRefs.housingById.get('home-v-1'));
+const temporary=factory.mapIncident({...incident,type:'Estacionamiento o ubicación indebida',
+  observed_plate:'5375LSK',infraction_plate:'5375LSK'},temporaryRefs,[]);
+assert.equal(temporary.ViviendaRegularizada,'home-v-1','active temporary plate can show current dwelling');
+assert.equal(temporary.ID_Vivienda,'','current temporary plate must not rewrite history');
 const verified=factory.mapIncident({...incident,dwelling_id:'home-v-1',responsible_at_event_user_id:'owner-1'},knownHousingRefs,[]);
 assert.equal(verified.AsociacionActualNoHistorica,false);
 assert.equal(verified.ID_PropietarioAlHecho,'owner-1');
