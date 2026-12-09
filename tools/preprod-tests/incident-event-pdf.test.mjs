@@ -211,9 +211,25 @@ test('unapproved historic recovery is held; worker cannot send it',async()=>{
   assert.equal(f.queue.state,'pending');
   assert.equal(f.sends.length,0);
 });
+test('approved historic recovery without reviewed official PDF fails closed',async()=>{
+  const f=fixture({...row,origin:'recovery',release_state:'approved',
+    event_at:'2026-12-07T10:00:00.000Z'});
+  const result=await f.run();
+  assert.equal(result.sent,0);
+  assert.equal(result.failed,1);
+  assert.equal(f.sends.length,0);
+  assert.equal(f.queue.attachment_path,null);
+  assert.equal(f.reads.includes('storage:upload'),false);
+  assert.match(f.queue.last_error,/OFFICIAL_OPENING_PDF_REQUIRED/);
+});
 test('approved open recovery sends exactly once using historical owner',async()=>{
   const f=fixture({...row,origin:'recovery',release_state:'approved',
     event_at:'2026-12-07T10:00:00.000Z'});
+  // Simulate an already reviewed immutable official opening document.
+  // The actual PDF creation/review workflow is deliberately a separate gate.
+  const officialPath=f.queue.community_id+'/incidents/'+f.queue.entity_id+
+    '/opening-'+f.queue.id+'.pdf';
+  f.pdfs.set(officialPath,generateIncidentEventPdf(f.queue));
   const result=await f.run();
   assert.equal(result.sent,1);
   assert.equal(f.sends.length,1);
@@ -248,12 +264,15 @@ test('old incident outside approved historic window is not released',async()=>{
 test('incident closes during PDF preparation: final guard prevents mail',async()=>{
   const f=fixture({...row,origin:'recovery',release_state:'approved',
     event_at:'2026-12-07T10:00:00.000Z'});
+  const officialPath=f.queue.community_id+'/incidents/'+f.queue.entity_id+
+    '/opening-'+f.queue.id+'.pdf';
+  f.pdfs.set(officialPath,generateIncidentEventPdf(f.queue));
   const original=f.service.storage.from;
   f.service.storage.from=(bucketName)=>{
     const storage=original(bucketName);
-    const upload=storage.upload;
-    storage.upload=async(...args)=>{
-      const result=await upload(...args);
+    const download=storage.download;
+    storage.download=async(...args)=>{
+      const result=await download(...args);
       f.incidentCase.state='Cerrada';
       return result;
     };
