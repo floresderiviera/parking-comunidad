@@ -133,3 +133,11 @@ Se introduce `official-event-pdf-server.ts`: el mismo `incident-pdf-renderer.js`
 ### Sellado de evidencias completo, PR dependiente (pendiente de revisión)
 
 Nueva migración SQL versionada `20261209183000_official_document_event_seal.sql` (NO aplicada remotamente): trigger después de registrar `file_objects` con SHA-256 y cardinalidad esperada; congela apertura en dispatch solo para casos posteriores al cutover. Al cerrar, compone documento desde esa apertura y sigue únicamente fotos y seguimientos completos, sin actualizar hechos históricos. No opera sobre las 11 recuperaciones anteriores. La UI adjunta digest SHA-256 tras subir archivos (sin nuevos generadores de PDF).
+
+### Decisión consolidada: un solo generador y preparación exclusivamente desde Supabase (PR #100, Draft)
+
+**Esta decisión sustituye la integración temporal del PR #98** para adjuntos de apertura. En el código propuesto se elimina la generación/carga automática de PDF de apertura desde la UI y su endpoint `upload-opening-pdf`; también se elimina el disparo automático del PDF de cierre desde la UI. La web sigue permitiendo visualizar/descargar manualmente con **el mismo** `incident-pdf-renderer.js`, pero el PDF de notificación debe ser preparado únicamente por el backend Deno sobre `official_document` histórico inmutable. El antiguo `incident-event-pdf.ts` ha sido eliminado del repositorio y las pruebas de envío usan bytes sintéticos.
+
+Para cierre, el preparador del servidor genera una única vez y almacena `closing-{dispatch}.pdf` junto a la copia canónica `informe-oficial.pdf`, verificando bytes idénticos. Si ya existe un informe diferente (por un flujo anterior), **bloquea** la preparación en vez de sobreescribirlo. Los correos siguen desactivados.
+
+**Despliegue obligatorio coordinado:** no fusionar/desplegar el PR #100 aisladamente como si fuera solo frontend. Hasta que la migración SQL y Edge versionada estén instaladas y el flag documental habilitado por autorización expresa, las nuevas acciones automáticas de apertura/cierre no producirán documentos desde el navegador. Los despliegues parciales dejarían informes pendientes; conservar el comportamiento actual de PRE/PRO hasta la validación del conjunto. Los apartados anteriores son histórico de implementación, no instrucciones vigentes para este cutover.
