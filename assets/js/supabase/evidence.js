@@ -25,10 +25,6 @@
 
       const objectPath = String(path).slice('storage:'.length);
 
-      const rawBytes=new Uint8Array(await blob.arrayBuffer());
-      const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',rawBytes));
-      const sha256=[...digest].map(x=>x.toString(16).padStart(2,'0')).join('');
-
       const result = await sb.storage
         .from('parking-private')
         .createSignedUrl(objectPath, 900);
@@ -88,6 +84,10 @@
       const objectPath =
         `${boot.communityId}/pending/` +
         `${crypto.randomUUID()}.${extension}`;
+
+      const rawBytes=new Uint8Array(await blob.arrayBuffer());
+      const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',rawBytes));
+      const sha256=[...digest].map(x=>x.toString(16).padStart(2,'0')).join('');
 
       const result = await sb.storage
         .from('parking-private')

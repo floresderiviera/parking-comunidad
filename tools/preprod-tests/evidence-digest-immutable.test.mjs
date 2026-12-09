@@ -76,6 +76,15 @@ test('missing digest, outside-community path and invalid count fail closed',asyn
     /Evidence digest or expected photo count missing/);
   assert.equal(f.rows.length,0);
 });
+test('reading signed evidence never calculates digest or accesses an undefined blob',async()=>{
+  const f=setup();
+  // evidenceUrl does not have any image bytes: hashing belongs to uploadPhoto.
+  const sourceSection=source.slice(source.indexOf('async function evidenceUrl('),
+    source.indexOf('async function evidenceUrls('));
+  assert.doesNotMatch(sourceSection,/rawBytes|sha256|crypto\.subtle/);
+  const loaded=await f.api.evidenceUrl('https://already-signed.invalid/image.jpg');
+  assert.equal(loaded,'https://already-signed.invalid/image.jpg');
+});
 test('incident and follow-up paths supply declared total for all photos',()=>{
   assert.match(code,/registerEvidence\(photo, row\.id, null, photos\.length\)/);
   assert.match(code,/registerEvidence\(photo, null, followupId, photos\.length\)/);
