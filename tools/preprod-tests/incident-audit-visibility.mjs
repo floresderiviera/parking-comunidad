@@ -3,6 +3,7 @@ import fs from 'node:fs';
 const read = p => fs.readFileSync(p,'utf8');
 const incidents = read('assets/js/supabase/incidents.js');
 const admin = read('assets/js/admin/incidents.js');
+const renderer = read('assets/js/admin/incident-pdf-renderer.js');
 
 const ok = (cond,msg) => {
   if(!cond){
@@ -31,7 +32,8 @@ const pdfStart=admin.indexOf("async function generateIncidentPdf");
 const pdfEnd=admin.indexOf("async function incidents(",pdfStart);
 ok(pdfStart>=0,'PDF generator found');
 ok(pdfEnd>pdfStart,'PDF generator boundary found');
-const pdf=admin.slice(pdfStart,pdfEnd);
+const pdf=admin.slice(pdfStart,pdfEnd)+'\n'+renderer;
+ok(admin.slice(pdfStart,pdfEnd).includes('renderOfficialIncidentPdf(row,housingLabel,'), 'PDF wrapper delegates to canonical renderer');
 
 ok(pdf.includes("heading('Hechos registrados'"),'PDF includes facts section');
 ok(pdf.includes("TRAZABILIDAD DEL EXPEDIENTE") && pdf.includes("traceRows"),'PDF includes traceability');

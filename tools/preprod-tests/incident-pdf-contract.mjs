@@ -67,7 +67,10 @@ responseType='text/html';
 await assert.rejects(downloadIncidentPdfFile('https://signed.example.invalid/report',{}),
   /no es un PDF/);
 
-const generator=source.slice(end,source.indexOf('async function uploadIncidentCloseReports(',end));
+const renderer=fs.readFileSync(new URL('../../assets/js/admin/incident-pdf-renderer.js',import.meta.url),'utf8');
+const generator=source.slice(end,source.indexOf('async function uploadIncidentCloseReports(',end))+renderer;
+assert.ok(source.includes('renderOfficialIncidentPdf(row,housingLabel,'),'Browser generator delegates to canonical renderer');
+assert.ok(!['document','window','FileReader','fetch','loadExternal'].some(name=>renderer.includes(name)),'Renderer has no browser-global dependencies');
 assert.doesNotMatch(generator,/options\.audience|NombreUsuario|UsuarioCierre/);
 assert.match(generator,/heading\('Hechos registrados'/);
 assert.match(generator,/heading\('Impacto en el índice de cumplimiento'/);
