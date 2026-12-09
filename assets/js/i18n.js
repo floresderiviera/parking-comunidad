@@ -32,7 +32,10 @@ const PARKING_I18N={
       pdfOpeningChanged:'El expediente cambió; se requiere revisión documental.',
       pdfOpeningPhotos:'No están disponibles todas las fotografías iniciales.',
       pdfOpeningOversize:'El PDF oficial de apertura supera los 10 MB.',
-      pdfOpeningRead:'No se pudo leer el PDF de apertura'
+      pdfOpeningRead:'No se pudo leer el PDF de apertura',
+      pdfServerPreparing:'El PDF oficial se está preparando en Supabase. Reintenta más tarde.',
+      pdfServerClosed:'Incidencia cerrada. Supabase preparará el PDF oficial automáticamente.',
+      pdfServerOpenFailed:'No se pudo abrir el PDF oficial.'
     },
     auth:{
       signIn:'Iniciar sesión',
@@ -130,7 +133,10 @@ const PARKING_I18N={
       pdfOpeningChanged:'The case changed; document review is required.',
       pdfOpeningPhotos:'Not all original photos are available.',
       pdfOpeningOversize:'The official opening PDF exceeds 10 MB.',
-      pdfOpeningRead:'Could not read the opening PDF'
+      pdfOpeningRead:'Could not read the opening PDF',
+      pdfServerPreparing:'Supabase is preparing the official PDF. Please try again later.',
+      pdfServerClosed:'Incident closed. Supabase will prepare the official PDF automatically.',
+      pdfServerOpenFailed:'Could not open the official PDF.'
     },
     auth:{
       signIn:'Sign in',
