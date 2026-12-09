@@ -65,3 +65,17 @@ Se propone la acción `upload-opening-pdf` (backend autorizado y sin envíos), i
 ## Actualización: servidor documental opt-in (PR en revisión)
 
 El adaptador del PDF oficial y preparador del worker son componentes reutilizables, pero **todavía NO completan** la generación autónoma en producción. El preparador `PARKING_DOCUMENT_PREPARATION_ENABLED` permanece apagado y solo procesa snapshots `official_document` completos. Los snapshots SQL actuales son resúmenes; se bloquean sin generar falsos documentos. No autorizar un despliegue ni correo hasta que haya contrato sellado, paridad visual y tests operativos con datos sintéticos.
+
+## Captura de documentos oficiales y evidencias (PR dependiente, en revisión)
+
+Se propone una migración **no aplicada** que sella `event_snapshot.official_document` después de que `file_objects` contenga el conjunto completo de fotografías iniciales, cada una con SHA-256, y en el cierre, usando el expediente abierto congelado más seguimientos y fotografías completos. No reconstruye incidencias anteriores a un corte temporal almacenado en el momento de aplicar la migración. No activa emails, Cron o liberación de `recovery/held`.
+
+La aplicación registra ahora SHA-256 de los bytes exactos subidos y el número total esperado de fotografías para incidencias y seguimientos. El preparador Deno del PR #99 verificará de nuevo esos hashes contra Storage antes de generar el documento. Una misma evidencia puede corresponder a varios expedientes vinculados.
+
+**Sigue pendiente**: validar el SQL en CI aislado, efectuar el despliegue controlado de SQL y Edge tras autorización, comprobar paridad de PDFs reales, compatibilidad de formatos y envío experimental. Mantener el generador de PDF **único** `assets/js/admin/incident-pdf-renderer.js`: el módulo Deno es adaptador, no una plantilla distinta.
+
+## Decisión actual de corte (PR #100, en revisión; sustituye el estado temporal del PR #98)
+
+Se propone eliminar **ambos disparadores automáticos de PDF en el navegador**. La UI conserva la descarga/visualización manual mediante el renderer oficial único. Solo Supabase prepara los PDF para notificaciones con snapshot congelado, fotografías verificadas y copia de cierre byte-idéntica para propietarios y correos. Se elimina el antiguo generador PDF reducido `incident-event-pdf.ts` y la carga automática de apertura `upload-opening-pdf`; quedan pruebas sintéticas para el mailer.
+
+**ATENCIÓN:** el PR #100 no puede desplegarse como frontend independiente. Su código requiere la nueva migración SQL, la Edge Function de #99 y que el preparador documental esté operativo; de lo contrario, se posponen automáticamente los PDF de cierre y apertura. No fusionar hasta tener **CI de la rama de integración**, pruebas visuales y plan de despliegue ordenado aprobado. No activar Resend ni liberar recovery.

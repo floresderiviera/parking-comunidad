@@ -85,3 +85,20 @@ parking_notification_dispatch (live / approved / pending)
 ```
 
 El preparador solo se ejecuta con el nuevo interruptor `PARKING_DOCUMENT_PREPARATION_ENABLED=true`, que continúa sin activar. **No existe productor SQL de `official_document` aún**: la capa de preparación falla cerrada. La creación histórica completa requiere una captura atómica y comprobación de evidencias antes de conectar esta ruta. No asumir que `tick` está en Cron activo.
+
+## Captura de evidencias al origen — futura migración
+
+`uploadPhoto` → hash SHA-256 del archivo privado; `registerEvidence` → `file_objects.sha256` y `metadata.expected_count`. Al completar todas las fotografías, un trigger SQL opt-in por fecha de instalación sella los datos de apertura, incluidos vivienda y puntuación, solo para eventos futuros. Al cerrar, congela información de cierre y seguimientos sin reconstruir datos históricos. El adaptador Deno del PR #99 lee ese snapshot e invoca exclusivamente `incident-pdf-renderer.js`. El mailer nunca genera PDF.
+
+## Propietario exclusivo del PDF de notificaciones (diseño consolidado para PR #100)
+
+```text
+Web (alta/cierre y fotos con SHA-256) -> Supabase (datos históricos sellados)
+                                     -> preparador Deno -> único incident-pdf-renderer.js
+                                     -> archivo privado de evento
+                                     -> copia canónica final con los mismos bytes (solo cierre)
+                                     -> Resend, exclusivamente tras controles y autorización
+Web (manual) -> mismo incident-pdf-renderer.js para vista/descarga local
+```
+
+La UI deja de generar o subir PDFs automáticos tras cerrar o abrir. El backend `upload-opening-pdf` desaparece. El servidor rechaza la existencia de un PDF canónico distinto, evitando divergencia documental. Los apartados históricos sobre el antiguo flujo UI→Edge corresponden a PR #98 y quedan sustituidos por este diseño en la rama #100. **NO desplegar la web por separado del backend/migración.**

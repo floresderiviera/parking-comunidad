@@ -47,8 +47,12 @@ ok(!pdf.includes('Registrado por'), 'PDF excludes identity labels for creation a
 ok(!pdf.includes('Cerrada por'), 'PDF excludes identity labels for resolution');
 ok(pdf.includes("auditLine(`Seguimiento · intento"), 'PDF retains dated follow-up chronology without actor names');
 ok(pdf.includes('resolutionBox();'), 'PDF retains resolution and closure comment');
-ok(pdf.includes('const pdf=await generateIncidentPdf(row,housingLabel,{asBlob:true});'), 'Official PDF is generated exactly once for both audiences');
-ok(pdf.includes("audience:'ADMIN'"), 'Shared official PDF upload retains canonical endpoint');
+ok(!pdf.includes('uploadIncidentCloseReports('), 'Browser does not prepare automatic closing attachments');
+ok(!admin.includes('prepareIncidentOpeningReports('), 'Browser does not prepare automatic opening attachments');
+ok(admin.includes('renderOfficialIncidentPdf(row,housingLabel,'), 'Browser previews still reuse the canonical renderer');
+const preparer=read('supabase/functions/parking-notifications/grouped-official-document-preparer.ts');
+ok(preparer.includes('renderOfficialEventDocument(document,service)'), 'Server prepares automatic documents through canonical renderer adapter');
+ok(preparer.includes('OFFICIAL_PDF_CANONICAL_CONFLICT'), 'Closing document conflicts are blocked');
 ok(!pdf.includes('Norma o criterio'), 'PDF excludes rule placeholder');
 ok(!pdf.includes('Penalización'), 'PDF excludes duplicated penalty block');
 ok(!pdf.includes('Observaciones'), 'PDF excludes redundant observations section');
