@@ -54,6 +54,23 @@ function parkingComplianceRecovery(raw,days,rules){
   return Math.min(raw,rules.recovery_cap_points,points);
 }
 
+// Current single-home display scope. Never writes owner-at-event or points.
+function parkingOwnerScoreScope(row,all,housing,ownerAtEvent=''){
+ const homeId=row?.ID_Vivienda||'';
+ const home=homeId?all.filter(x=>x.ID_Vivienda===homeId):[];
+ const dwelling=(housing||[]).find(h=>h.ID_Vivienda===homeId);
+ const currentOwner=dwelling?.ResponsableUserId||'';
+ const ownerId=ownerAtEvent||currentOwner;
+ const owned=ownerId?all.filter(x=>x.ID_PropietarioAlHecho===ownerId):[];
+ const soleDwelling=!!homeId&&!!ownerId&&currentOwner===ownerId&&
+   (housing||[]).filter(h=>h.ResponsableUserId===ownerId).length===1;
+ const conflictingOwner=home.some(x=>x.ID_PropietarioAlHecho&&x.ID_PropietarioAlHecho!==ownerId);
+ const anotherHistoricalDwelling=owned.some(x=>x.ID_Vivienda!==homeId);
+ const aligned=soleDwelling&&!conflictingOwner&&!anotherHistoricalDwelling;
+ return {home,ownerId,owned:aligned?home:owned,aligned,
+   hasUnknownHistory:aligned&&home.some(x=>!x.ID_PropietarioAlHecho)};
+}
+
 function parkingScore(rows,options={}){
   const rules=parkingComplianceRules(options.rules||parkingComplianceActiveRules());
   const now=Number(options.now||Date.now()),cut=now-rules.window_days*86400000;

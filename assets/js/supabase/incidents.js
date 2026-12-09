@@ -198,13 +198,18 @@
     // A current plate match is only a display hint, NOT proof of ownership at the event.
     // Require one distinct vehicle; ambiguous matches must never pick the first match.
     // Historical dwelling/vehicle/responsible_at_event and compliance remain unchanged.
-    const possibleLateMatch = !row.vehicle_id && row.type === 'Matrícula no registrada';
+    // Any historical case without a dwelling may have a unique CURRENT
+    // habitual-plate association, independently of incident type. It is
+    // advisory only: never replace historical IDs or responsibility.
+    const possibleLateMatch = !row.dwelling_id;
     const observed = normalizePlate(row.infraction_plate || row.observed_plate);
     const matchesById = new Map();
     if (possibleLateMatch && observed) {
       for (const item of refs.vehicles || []) {
         const id = item.ID_Vehiculo || item.id;
-        if (id && normalizePlate(item.MatriculaHabitual) === observed) matchesById.set(id, item);
+        if (id && (normalizePlate(item.MatriculaHabitual) === observed ||
+          normalizePlate(item.MatriculaTemporal) === observed ||
+          (row.vehicle_id && id === row.vehicle_id))) matchesById.set(id, item);
       }
     }
     const registeredLater = matchesById.size === 1 ? [...matchesById.values()][0] : null;
@@ -236,8 +241,9 @@
       EstadoAsociacionPosterior: lateMatchStatus,
       NumeroCoincidenciasPosteriores: matchesById.size,
       MatriculaRegularizada: registeredLater?.MatriculaHabitual || '',
-      ViviendaRegularizada: registeredLater?.ID_Vivienda || '',
+      ViviendaRegularizada: laterHousing ? (registeredLater?.ID_Vivienda || '') : '',
       EtiquetaViviendaRegularizada: laterHousingLabel,
+      AsociacionActualNoHistorica: !!laterHousing && !row.dwelling_id,
       EstadoVehiculoRegularizado: registeredLater?.Estado || '',
       FechaHora: row.occurred_at,
       Usuario: creator.email || '',

@@ -35,7 +35,15 @@ const PARKING_I18N={
       pdfOpeningRead:'No se pudo leer el PDF de apertura',
       pdfServerPreparing:'El PDF oficial se está preparando en Supabase. Reintenta más tarde.',
       pdfServerClosed:'Incidencia cerrada. Supabase preparará el PDF oficial automáticamente.',
-      pdfServerOpenFailed:'No se pudo abrir el PDF oficial.'
+      pdfServerOpenFailed:'No se pudo abrir el PDF oficial.',
+      currentPlateHouseHeading:'Coincidencia actual de matrícula y vivienda.',
+      currentPlateHouseNote:'La vivienda se muestra como referencia para revisar el expediente. No modifica la vivienda ni el propietario atribuidos en la fecha de la incidencia ni sus puntuaciones.',
+      singleHomeIndexHeading:'Propietario con una sola vivienda:',
+      singleHomeHousingHeading:'Propietario con vivienda única:',
+      singleHomeIndexInfo:'el índice coincide con el de la vivienda porque el ámbito es el mismo.',
+      singleHomeUnknownInfo:'Hay incidencias sin responsable histórico verificado; esta equivalencia del índice no atribuye responsabilidad por esos hechos.',
+      singleHomeHousingInfo:'el índice es el mismo que el de su vivienda.',
+      singleHomeHousingCaveat:'La equivalencia de índices no atribuye responsabilidad por las incidencias sin propietario histórico verificado.'
     },
     auth:{
       signIn:'Iniciar sesión',
@@ -136,7 +144,15 @@ const PARKING_I18N={
       pdfOpeningRead:'Could not read the opening PDF',
       pdfServerPreparing:'Supabase is preparing the official PDF. Please try again later.',
       pdfServerClosed:'Incident closed. Supabase will prepare the official PDF automatically.',
-      pdfServerOpenFailed:'Could not open the official PDF.'
+      pdfServerOpenFailed:'Could not open the official PDF.',
+      currentPlateHouseHeading:'Current plate and property match.',
+      currentPlateHouseNote:'The property is shown as a reference for reviewing this case. This does not change the property, owner at the time, or historical scores.',
+      singleHomeIndexHeading:'Owner with one property:',
+      singleHomeHousingHeading:'Owner with one property:',
+      singleHomeIndexInfo:'the score matches the property score because both cover the same cases.',
+      singleHomeUnknownInfo:'Some cases have no verified historical owner; equal scores do not attribute responsibility for those cases.',
+      singleHomeHousingInfo:'the score matches the property score.',
+      singleHomeHousingCaveat:'Equal scores do not assign responsibility for cases whose historical owner is unverified.'
     },
     auth:{
       signIn:'Sign in',
@@ -2403,6 +2419,23 @@ function parkingComplianceRecovery(raw,days,rules){
   return Math.min(raw,rules.recovery_cap_points,points);
 }
 
+// Current single-home display scope. Never writes owner-at-event or points.
+function parkingOwnerScoreScope(row,all,housing,ownerAtEvent=''){
+ const homeId=row?.ID_Vivienda||'';
+ const home=homeId?all.filter(x=>x.ID_Vivienda===homeId):[];
+ const dwelling=(housing||[]).find(h=>h.ID_Vivienda===homeId);
+ const currentOwner=dwelling?.ResponsableUserId||'';
+ const ownerId=ownerAtEvent||currentOwner;
+ const owned=ownerId?all.filter(x=>x.ID_PropietarioAlHecho===ownerId):[];
+ const soleDwelling=!!homeId&&!!ownerId&&currentOwner===ownerId&&
+   (housing||[]).filter(h=>h.ResponsableUserId===ownerId).length===1;
+ const conflictingOwner=home.some(x=>x.ID_PropietarioAlHecho&&x.ID_PropietarioAlHecho!==ownerId);
+ const anotherHistoricalDwelling=owned.some(x=>x.ID_Vivienda!==homeId);
+ const aligned=soleDwelling&&!conflictingOwner&&!anotherHistoricalDwelling;
+ return {home,ownerId,owned:aligned?home:owned,aligned,
+   hasUnknownHistory:aligned&&home.some(x=>!x.ID_PropietarioAlHecho)};
+}
+
 function parkingScore(rows,options={}){
   const rules=parkingComplianceRules(options.rules||parkingComplianceActiveRules());
   const now=Number(options.now||Date.now()),cut=now-rules.window_days*86400000;
@@ -3956,7 +3989,9 @@ async function housingDetailView(id){
     const openInc=incs.filter(x=>(x.Estado||'Abierta')!=='Cerrada');
     const pendingReq=reqs.filter(x=>x.Estado==='Abierta');
     const ownerIncs=d.ownerIncidents||[];
-    const homeScore=parkingScore(incs),ownerScore=h.ResponsableUserId?parkingScore(ownerIncs):null;
+    const scoreCases=[...new Map([...incs,...ownerIncs].map(x=>[x.ID_Incidencia,x])).values()];
+    const ownerScope=parkingOwnerScoreScope({ID_Vivienda:h.ID_Vivienda},scoreCases,d.ownerDwellings||[],h.ResponsableUserId||'');
+    const homeScore=parkingScore(incs),ownerScore=ownerScope.ownerId?parkingScore(ownerScope.owned):null;
     const now=Date.now(),withinDays=(x,n)=>{const t=Date.parse(x.FechaHora||'');return Number.isFinite(t)&&t<=now&&t>=now-n*86400000};
     const historic=(items,openTest)=>({
       total:items.length,
@@ -3996,6 +4031,7 @@ async function housingDetailView(id){
       <section class="summary-section"><div class="head"><h2>Índice de cumplimiento</h2></div><div class="summary-grid">
 ${card(homeScore.score+"/100","Puntuación vivienda",homeScore.open+" abiertas · "+homeScore.closed+" cerradas con actuación · "+homeScore.followups+" seguimientos")}
 ${card(ownerScore?ownerScore.score+"/100":"Sin datos","Puntuación propietario",ownerScore?ownerScore.open+" abiertas · "+ownerScore.closed+" cerradas con actuación · "+ownerScore.followups+" seguimientos":"Sin atribución verificada")}
+${ownerScope.aligned?'<p class="muted"><b>Propietario con vivienda única:</b> el índice es el mismo que el de su vivienda.'+(ownerScope.hasUnknownHistory?' La equivalencia de índices no atribuye responsabilidad por las incidencias sin propietario histórico verificado.':'')+'</p>':''}
 </div></section>
 <section class="summary-section"><div class="head"><h2>Historial y reincidencias</h2></div><div class="summary-grid">
         ${card(houseStats.total,'Incidencias históricas',`${houseStats.open} abiertas · ${houseStats.total-houseStats.open} cerradas`,'history-incidents')}
@@ -5388,11 +5424,12 @@ function saveIncidentBulkZip(blob){
   }finally{setTimeout(()=>URL.revokeObjectURL(objectUrl),30000)}
 }
 function parkingScorePanel(row,all,ownerId,options={}){
- const home=all.filter(x=>row.ID_Vivienda&&x.ID_Vivienda===row.ID_Vivienda),owned=ownerId?all.filter(x=>x.ID_PropietarioAlHecho===ownerId):[];
+ const scope=parkingOwnerScoreScope(row,all,state.cache.formOptions?.housing||[],ownerId);
+ const {home,owned}=scope;
  const rules=options.rules||parkingComplianceActiveRules();
- const current=parkingScore(home,{rules}),person=ownerId?parkingScore(owned,{rules}):null;
+ const current=parkingScore(home,{rules}),person=scope.ownerId?parkingScore(owned,{rules}):null;
  const prospective=options.action?parkingScore(home,{rules,closeId:row.ID_Incidencia,action:options.action}):null;
- const nextOwner=options.action&&ownerId?parkingScore(owned,{rules,closeId:row.ID_Incidencia,action:options.action}):null;
+ const nextOwner=options.action&&scope.ownerId?parkingScore(owned,{rules,closeId:row.ID_Incidencia,action:options.action}):null;
  const result=(name,score,after)=>`<div class="card incident-stat-card" style="flex:1;min-width:220px">
    <span>${name}</span><b>${score?score.score+'/100':'Sin atribución verificada'}</b>
    <small>${score?`${score.open} abiertas · ${score.closed} confirmadas · ${score.excluded} excluidas · ${score.followups} seguimientos`:'Sin historial atribuible'}</small>
@@ -5404,6 +5441,7 @@ function parkingScorePanel(row,all,ownerId,options={}){
    <div class="head"><h3>Antecedentes y puntuación de cumplimiento</h3><span class="system-pill ok">Reglas v${esc(rules.version||0)}</span></div>
    <p class="muted">Índice explicable de ${esc(rules.window_days)} días. Las solicitudes no descuentan puntos. Los cierres anulados, infundados, sin actuación o con datos corregidos se excluyen.</p>
    <div style="display:flex;flex-wrap:wrap;gap:.75rem">${result('Vivienda',current,prospective)}${result('Propietario',person,nextOwner)}</div>
+   ${scope.aligned?'<p class="muted"><b>Propietario con una sola vivienda:</b> el índice coincide con el de la vivienda porque el ámbito es el mismo.'+(scope.hasUnknownHistory?' Hay incidencias sin responsable histórico verificado; esta equivalencia del índice no atribuye responsabilidad por esos hechos.':'')+'</p>':''}
    <p class="muted">Origen: reglas activas de la comunidad y fundamentos congelados al cerrar. Eventos vinculados se computan una sola vez (${current.duplicates} duplicado${current.duplicates===1?'':'s'} excluido${current.duplicates===1?'':'s'}).</p>
    <details><summary>Ver antecedentes y desglose</summary>
    <ul>${entries.map(x=>`<li>${esc(shortDateTime(x.row.FechaHora))} · ${esc(x.row.Tipo)} · ${esc(x.row.Estado)} · ${x.attempts+1} intentos · ${x.loss?`−${x.loss}`:'0'} puntos · ${esc(x.origin)}${x.linked>1?` · ${x.linked} eventos vinculados`:''}</li>`).join('')||'<li>Sin antecedentes computables.</li>'}</ul>
@@ -5415,7 +5453,9 @@ function parkingCompliancePanel(row,allRows,options={}){return parkingScorePanel
 async function incidents(openId=''){
   try{
     const focusId=openId||state.cache.incidentFocus||'';delete state.cache.incidentFocus;const navPreset=state.cache.incidentPreset||null;delete state.cache.incidentPreset;
-    const response=await call('listIncidentsPayload');const rows=Array.isArray(response)?response:(Array.isArray(response?.rows)?response.rows:[]);if(!Array.isArray(rows))throw new Error('Respuesta inválida al cargar incidencias.');if(response?.complianceRules)parkingComplianceSetRules(response.complianceRules);state.cache.incidents=rows;const ui=viewUiState('incidents');let page=navPreset?.resetFilters?1:(ui.page||1),sortKey=navPreset?.resetFilters?'FechaHora':(ui.sortKey||'FechaHora'),sortDir=navPreset?.resetFilters?'desc':(ui.sortDir||'desc'),viewMode=navPreset?.resetFilters?'list':(ui.viewMode||'dossiers');
+    const [response,scoreHousing]=await Promise.all([call('listIncidentsPayload'),call('listHousing')]);
+    state.cache.formOptions={...(state.cache.formOptions||{}),housing:scoreHousing||[]};
+    const rows=Array.isArray(response)?response:(Array.isArray(response?.rows)?response.rows:[]);if(!Array.isArray(rows))throw new Error('Respuesta inválida al cargar incidencias.');if(response?.complianceRules)parkingComplianceSetRules(response.complianceRules);state.cache.incidents=rows;const ui=viewUiState('incidents');let page=navPreset?.resetFilters?1:(ui.page||1),sortKey=navPreset?.resetFilters?'FechaHora':(ui.sortKey||'FechaHora'),sortDir=navPreset?.resetFilters?'desc':(ui.sortDir||'desc'),viewMode=navPreset?.resetFilters?'list':(ui.viewMode||'dossiers');
     if(sortKey==='UltimoEscaneo')sortKey='UltimaBusquedaMatricula';
     const types=['Matrícula no registrada','Acceso no autorizado','QR no presentado','QR no corresponde con matrícula','Uso indebido','Vehículo inmovilizado / posible abandono','Estacionamiento o ubicación indebida','Fuga / pérdida de líquidos','Otro'];
     const priorities=[...new Set(rows.map(r=>r.Prioridad).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'es'));
@@ -5434,7 +5474,7 @@ async function incidents(openId=''){
       if(r.ID_Vivienda)return r.ViviendaAtribuidaPosteriormente
         ? recordHousingLabel(r,housingMap[r.ID_Vivienda])+' (atribuida posteriormente por matrícula)'
         : recordHousingLabel(r,housingMap[r.ID_Vivienda]);
-      if(r.Tipo==='Matrícula no registrada'&&r.ViviendaRegularizada){
+      if(!r.ID_Vivienda&&r.ViviendaRegularizada){
         const current=housingMap[r.ViviendaRegularizada];
         const label=r.EtiquetaViviendaRegularizada
           || (current ? recordHousingLabel(r,current) : '');
@@ -5477,7 +5517,9 @@ async function incidents(openId=''){
       const meaningful=v=>{const x=String(v??'').trim();return x&&!['—','-','No aplica'].includes(x)};
       const attributionNote=r.ViviendaAtribuidaPosteriormente
         ? '<div class="message"><b>Vivienda atribuida posteriormente por matrícula.</b> La incidencia cuenta en el índice de esta vivienda, pero no identifica al propietario responsable en la fecha del hecho.</div>'
-        : '';
+        : r.AsociacionActualNoHistorica
+          ? '<div class="message"><b>Coincidencia actual de matrícula y vivienda.</b> La vivienda se muestra como referencia para revisar el expediente. No modifica la vivienda ni el propietario atribuidos en la fecha de la incidencia ni sus puntuaciones.</div>'
+          : '';
       const identificationMethod=r.OrigenControl==='QR'?'QR':(r.Tipo==='QR no presentado'?'Matrícula · QR no presentado':'Matrícula');
       const observedIncidentPlate=r.MatriculaObservada||r.MatriculaInfraccion||r.MatriculaHabitualOrigen||r.MatriculaHabitualVehiculo||'';
       const qrAssociatedPlate=r.OrigenControl==='QR'?(r.MatriculaAutorizada||r.MatriculaRelacionada||''):'';

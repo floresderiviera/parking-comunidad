@@ -129,6 +129,9 @@ export function createReferenceData({
               incident.ID_Vivienda ===
               payload.id
           ),
+        ownerDwellings: housing && housing.ResponsableUserId
+          ? refs.housing.filter(h => h.ResponsableUserId === housing.ResponsableUserId)
+          : [],
         ownerIncidents: housing && housing.ResponsableUserId
           ? incidents.filter((incident) => incident.ID_PropietarioAlHecho === housing.ResponsableUserId)
           : []
