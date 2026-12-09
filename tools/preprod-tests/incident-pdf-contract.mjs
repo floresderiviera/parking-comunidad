@@ -68,7 +68,7 @@ await assert.rejects(downloadIncidentPdfFile('https://signed.example.invalid/rep
   /no es un PDF/);
 
 const renderer=fs.readFileSync(new URL('../../assets/js/admin/incident-pdf-renderer.js',import.meta.url),'utf8');
-const generator=source.slice(end,source.indexOf('async function uploadIncidentCloseReports(',end))+renderer;
+const generator=source.slice(end,source.indexOf('function unregisteredCollageItems(',end))+renderer;
 assert.ok(source.includes('renderOfficialIncidentPdf(row,housingLabel,'),'Browser generator delegates to canonical renderer');
 assert.ok(!['document','window','FileReader','fetch','loadExternal'].some(name=>renderer.includes(name)),'Renderer has no browser-global dependencies');
 assert.doesNotMatch(generator,/options\.audience|NombreUsuario|UsuarioCierre/);
