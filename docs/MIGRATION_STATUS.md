@@ -57,3 +57,7 @@ El workflow `Deploy Parking Comunidad` de `supabase-poc` tras #96 terminó **suc
 6. Verificar receipt de proveedor, reconciliar casos ambiguos y registrar resultado/rollback.
 
 Runbooks: [activación](NOTIFICATIONS_ACTIVATION_CHECKLIST.md), [operación Resend](RESEND_OPERATIONS_RELEASE_PLAYBOOK_2026-12-08.md), [deploy PRE](PREPRODUCTION_DEPLOY.md), [validación migración](FINAL_MIGRATION_VALIDATION.md).
+
+## Actualización incremental: preparación de apertura tras evidencias (PR en revisión)
+
+Se propone la acción `upload-opening-pdf` (backend autorizado y sin envíos), invocada automáticamente por el frontend tras `saveIncident` y registro de `file_objects`. El backend verifica evento `live/approved/pending`, ausencia de seguimientos, edad máxima de 20 min, rutas privadas exactas y almacenamiento inmutable. El renderer compartido rechaza fotos no disponibles en este flujo. **No se considera cerrado**: depende de que la sesión del navegador finalice; falta generación autónoma por servidor, verificación visual con fotos reales, despliegue Edge controlado, preflight y pruebas de envío autorizado. Ningún cambio sobre 11 `recovery/held`.
