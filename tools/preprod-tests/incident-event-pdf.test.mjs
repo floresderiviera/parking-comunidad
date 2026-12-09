@@ -46,7 +46,7 @@ function fixture(input={},options={}){
   const fileRows=options.fileRows===undefined?[file]:options.fileRows;
   class Query{
     constructor(table){this.table=table;this.pred=[];this.patch=null;this.n=Infinity;}
-    select(){return this;}
+    select(columns='*'){if(this.table==='requests'&&columns.includes('photo_url'))throw new Error('request has no photo_url');return this;}
     in(k,v){this.pred.push(x=>v.includes(x[k]));return this;}
     eq(k,v){this.pred.push(x=>x[k]===v);return this;}
     gte(k,v){this.pred.push(x=>String(x[k])>=String(v));return this;}

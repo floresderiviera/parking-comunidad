@@ -133,7 +133,9 @@ async function eventMembers(service:any,communityId:string){
 async function verifyCase(service:any,row:Row):Promise<Row|null>{
   if(row.event_type==='weekly.report')return {id:row.entity_id,community_id:row.community_id};
   const table=row.event_type.startsWith('incident.')?'incidents':'requests';
-  return read<Row|null>(await service.from(table).select('id,community_id,state,created_at,photo_url')
+  const columns=table==='incidents'?'id,community_id,state,created_at,photo_url':
+    'id,community_id,state,created_at';
+  return read<Row|null>(await service.from(table).select(columns)
     .eq('community_id',row.community_id).eq('id',row.entity_id).maybeSingle(),'case existence');
 }
 // Historical recovery is strictly bounded and open-only, regardless of the
