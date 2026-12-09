@@ -223,7 +223,7 @@ test('official report uses one canonical renderer and a separate protected downl
   const edge=fs.readFileSync(new URL('../../supabase/functions/parking-notifications/index.ts',import.meta.url),'utf8');
   assert.match(renderer,/async function renderOfficialIncidentPdf/);
   assert.match(server,/incident-pdf-renderer\.js/);
-  assert.match(worker,/PARKING/); // structural rather than permitting silent alternate PDF rendering
+  assert.match(worker,/INCIDENT_PRIMARY_PHOTO_NOT_REGISTERED/);
   assert.match(edge,/authenticatedOfficialPdfReader\(req,incident\)/);
   assert.match(edge,/prepareGroupedOfficialPdfs\(service,\{enabled:true,limit:1,incidentId:incident.id\}\)/);
 });
