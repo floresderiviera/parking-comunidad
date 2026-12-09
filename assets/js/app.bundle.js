@@ -32,7 +32,10 @@ const PARKING_I18N={
       pdfOpeningChanged:'El expediente cambió; se requiere revisión documental.',
       pdfOpeningPhotos:'No están disponibles todas las fotografías iniciales.',
       pdfOpeningOversize:'El PDF oficial de apertura supera los 10 MB.',
-      pdfOpeningRead:'No se pudo leer el PDF de apertura'
+      pdfOpeningRead:'No se pudo leer el PDF de apertura',
+      pdfServerPreparing:'El PDF oficial se está preparando en Supabase. Reintenta más tarde.',
+      pdfServerClosed:'Incidencia cerrada. Supabase preparará el PDF oficial automáticamente.',
+      pdfServerOpenFailed:'No se pudo abrir el PDF oficial.'
     },
     auth:{
       signIn:'Iniciar sesión',
@@ -130,7 +133,10 @@ const PARKING_I18N={
       pdfOpeningChanged:'The case changed; document review is required.',
       pdfOpeningPhotos:'Not all original photos are available.',
       pdfOpeningOversize:'The official opening PDF exceeds 10 MB.',
-      pdfOpeningRead:'Could not read the opening PDF'
+      pdfOpeningRead:'Could not read the opening PDF',
+      pdfServerPreparing:'Supabase is preparing the official PDF. Please try again later.',
+      pdfServerClosed:'Incident closed. Supabase will prepare the official PDF automatically.',
+      pdfServerOpenFailed:'Could not open the official PDF.'
     },
     auth:{
       signIn:'Sign in',
@@ -5622,12 +5628,12 @@ async function incidents(openId=''){
         try{
           const result=await call('downloadIncidentPdf',{id:r.ID_Incidencia});
           if(result?.missing){
-            toast('El PDF oficial se está preparando en Supabase. Reintenta más tarde.',true);
+            toast(t('common.pdfServerPreparing'),true);
             return;
           }
           if(!result?.url)throw new Error('No se encontró el PDF oficial del expediente.');
           await downloadIncidentPdfFile(result.url,r);
-        }catch(e){toast(e.message||'No se pudo abrir el PDF oficial.',true)}
+        }catch(e){toast(e.message||t('common.pdfServerOpenFailed'),true)}
         finally{busy(officialPdf,false)}
       };
       const close=$('#inc-detail-close-case');
@@ -5639,7 +5645,7 @@ async function incidents(openId=''){
         actionSel.onchange=()=>{refreshAction();updateCompliancePreview(actionSel.value)};refreshAction();
         $('#cancel-close-inc').onclick=()=>{$('#incident-close-editor').innerHTML='';updateCompliancePreview('')};
         $('#incident-close-form').onsubmit=async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target)),action=data.AccionCierre;if(!action){toast('Selecciona la acción realizada.',true);return}const mutating=['Revocar QR','Renovar QR','Suspender vehículo','Dar de baja'].includes(action),mismatch=r.Tipo==='QR no corresponde con matrícula',effects={'Revocar QR':mismatch?`Se revocará únicamente el QR presentado de ${qrOwnerPlate}.`:'El vehículo seguirá activo y su QR quedará revocado.','Renovar QR':'Se invalidará el QR anterior y se generará uno nuevo.','Suspender vehículo':mismatch?`Se suspenderá únicamente el vehículo observado ${observedPlate}.`:(isMoto?'La moto quedará suspendida.':'El vehículo quedará suspendido, liberará su slot y quedará sin QR asignado.'),'Dar de baja':isMoto?'La moto quedará de baja.':'El vehículo quedará de baja, liberará el slot y quedará sin QR asignado.'},target=action==='Revocar QR'&&mismatch?qrOwnerPlate:observedPlate;if(mutating&&!confirm(`${actionLabel(action)}.\n\n${effects[action]||''}\n\nObjetivo: ${target}.\n\n¿Confirmar y cerrar la incidencia?`))return;const b=e.submitter;busy(b);try{await call('closeIncident',Object.assign({id:r.ID_Incidencia},data));
-      toast('Incidencia cerrada. Supabase preparará el PDF oficial automáticamente.');
+      toast(t('common.pdfServerClosed'));
             invalidateClientParkingData();incidents()}catch(x){toast(x.message,true);busy(b,false)}};
       };
       host.scrollIntoView({behavior:'smooth',block:'start'});
