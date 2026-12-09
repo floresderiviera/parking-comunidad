@@ -19,6 +19,8 @@
 
 | ADR-11 | 2026-12-09 | Un **solo renderer oficial** para navegador y servidor. Supabase es responsable exclusivo de crear adjuntos automáticos; la web solo visualiza/descarga manualmente. Cierre canónico y PDF adjunto deben ser byte-idénticos; si hay conflicto, no enviar. Retirar `incident-event-pdf.ts`. | Implementación propuesta en PR #100 (dependiente de #99); pendiente validación integral y despliegue coordinado. |
 
+| ADR-12 | 2026-12-09 | Rediseñar los cinco correos manteniendo Resend: creación de incidencia con foto inicial privada incrustada mediante CID y enlace a expediente, sin PDF; cierre con enlaces independientes a expediente y PDF final autenticado; solicitudes sin cambios de contrato y semanal con XLSX. Primera liberación solo por IDs exactos de dispatch revisados, nunca por habilitación masiva. El PDF final no se reconstruye desde el estado mutable; se genera bajo demanda solo desde snapshot oficial completo. | Candidato en rama de integración, pendiente CI, revisión remota de plantillas, pruebas autenticadas y autorización de despliegue. Ningún correo activado. |
+
 ## Opciones descartadas o no autorizadas
 
 - **PDF ASCII como sustituto del oficial:** insuficiente (sin fotografías y seguimientos).

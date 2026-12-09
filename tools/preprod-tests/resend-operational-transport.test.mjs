@@ -59,22 +59,38 @@ test('all supported events render, case text is escaped and unsafe URLs omitted'
   assert.match(valid.html,/Abrir Parking Comunidad/);
   assert.throws(()=>renderResendMail({eventType:'request.resolved'}));
 });
-test('PDF and XLSX attachments preserved exactly; no cross-type attachment',async()=>{
-  for(const [eventType,filename,content] of [
-    ['incident.closed','Informe_incidencia.pdf',Buffer.from('%PDF-1.4\n%%EOF').toString('base64')],
-    ['weekly.report','Informe_semanal.xlsx',Buffer.from('PK\u0003\u0004 test').toString('base64')]
-  ]){
-    const attachment={filename,content};
-    let sent=0;
-    await sendViaResend({...base,event:{eventType},attachments:[attachment]},config,async(_url,req)=>{
-      sent++;
-      assert.deepEqual(JSON.parse(req.body).attachments,[attachment]);
-      return {ok:true,status:200,json:async()=>({id:'a1b2c3d4-e5f6-47a8-b9c0-a1b2c3d4e5f6'})};
-    });
-    assert.equal(sent,1);
-    assert.throws(()=>validateResendInput({...base,event:{eventType},attachments:[]},config));
-  }
-  assert.throws(()=>validateResendInput({...base,attachments:[{filename:'unexpected.pdf',content:'JVBERg=='}]},config));
+test('CID creation photo, PDF deep link and weekly Excel match exact contracts',async()=>{
+  const incidentUrl='https://floresderiviera.github.io/parking-comunidad/index.html?openIncident=00000000-0000-4000-8000-000000000001';
+  const photo={filename:'Incidencia_QR_no_presentado.jpg',
+    content:Buffer.from([255,216,255,1,2,3]).toString('base64'),
+    content_id:'incident-photo',content_type:'image/jpeg'};
+  const created={...base,template:{id:'incident-notification',variables:{
+    REFERENCE:'SYNTHETIC',INCIDENT_TYPE:'QR no presentado',
+    CREATED_AT:'09/12/2026, 14:01',CASE_URL:incidentUrl}},attachments:[photo]};
+  let deliveries=0;
+  await sendViaResend(created,config,async(_url,req)=>{
+    const payload=JSON.parse(req.body);
+    assert.deepEqual(payload.attachments,[photo]);
+    assert.deepEqual(payload.template,created.template);
+    deliveries++;
+    return {ok:true,status:200,json:async()=>({id:'c1887736-07aa-45b7-8fd6-72a01b063a4c'})};
+  });
+  assert.equal(deliveries,1);
+  assert.throws(()=>validateResendInput({...created,attachments:[]},config));
+  assert.throws(()=>validateResendInput({...created,attachments:[{...photo,content_id:'wrong'}]},config));
+  const closure={...base,event:{eventType:'incident.closed'},
+    template:{id:'incidencia-cerrada',variables:{
+      REFERENCE:'SYNTHETIC',INCIDENT_TYPE:'QR no presentado',
+      CLOSED_AT:'09/12/2026, 17:01',CASE_URL:incidentUrl,
+      PDF_URL:incidentUrl+'&viewPdf=1'}},attachments:[]};
+  assert.doesNotThrow(()=>validateResendInput(closure,config));
+  assert.throws(()=>validateResendInput({...closure,attachments:[photo]},config));
+  assert.throws(()=>validateResendInput({...closure,template:{...closure.template,variables:{
+    ...closure.template.variables,PDF_URL:'https://evil.example/steal'}}},config));
+  const workbook={filename:'Informe_semanal.xlsx',content:Buffer.from('PK\\u0003\\u0004 test').toString('base64')};
+  const weekly={...base,event:{eventType:'weekly.report'},attachments:[workbook]};
+  assert.doesNotThrow(()=>validateResendInput(weekly,config));
+  assert.throws(()=>validateResendInput({...weekly,attachments:[]},config));
 });
 test('bad destination, credentials, sender, ID and attachments fail before any fetch',async()=>{
   const invalid=[

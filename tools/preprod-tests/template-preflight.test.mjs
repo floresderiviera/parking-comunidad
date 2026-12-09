@@ -8,7 +8,7 @@ const {inspectResendTemplates}=await import('data:text/javascript;base64,'+Buffe
 const key='re_fake_key_123456789';
 const declarations={
   'incident-notification':['REFERENCE','INCIDENT_TYPE','CREATED_AT','CASE_URL'],
-  'incidencia-cerrada':['REFERENCE','INCIDENT_TYPE','CLOSED_AT','CASE_URL'],
+  'incidencia-cerrada':['REFERENCE','INCIDENT_TYPE','CLOSED_AT','CASE_URL','PDF_URL'],
   'parking-request-notice':['REFERENCE','REQUEST_TYPE','CREATED_AT','CASE_URL'],
   'solicitud-resuelta':['REFERENCE','REQUEST_TYPE','RESOLVED_AT','RESULT','CASE_URL'],
   'weekly-incident-report':['WEEK_START','WEEK_END','APP_URL']

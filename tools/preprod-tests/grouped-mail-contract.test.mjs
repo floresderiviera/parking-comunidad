@@ -66,7 +66,8 @@ test('incident.closed variable names exactly match HTML',()=>{
     period_start:'2026-12-07',period_end:'2026-12-14'};
   const mail=makeGroupedEmail(row,people,app);
   assert.deepEqual(Object.keys(mail.template.variables).sort(),
-    ['CLOSED_AT','INCIDENT_TYPE','REFERENCE','CASE_URL'].sort());
+    ['CLOSED_AT','INCIDENT_TYPE','REFERENCE','CASE_URL','PDF_URL'].sort());
+  assert.equal(mail.template.variables.PDF_URL,mail.template.variables.CASE_URL+'&viewPdf=1');
 });
 test('incident.closed alias is a valid published-template alias shape',()=>{
   const row={...base,event_type:'incident.closed',state_label:'Aprobada',
