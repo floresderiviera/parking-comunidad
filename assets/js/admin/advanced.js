@@ -111,6 +111,7 @@ async function housingDetailView(id){
       <section class="summary-section"><div class="head"><h2>Índice de cumplimiento</h2></div><div class="summary-grid">
 ${card(homeScore.score+"/100","Puntuación vivienda",homeScore.open+" abiertas · "+homeScore.closed+" cerradas con actuación · "+homeScore.followups+" seguimientos")}
 ${card(ownerScore?ownerScore.score+"/100":"Sin datos","Puntuación propietario",ownerScore?ownerScore.open+" abiertas · "+ownerScore.closed+" cerradas con actuación · "+ownerScore.followups+" seguimientos":"Sin atribución verificada")}
+${ownerScope.aligned?'<p class="muted"><b>Propietario con vivienda única:</b> el índice es el mismo que el de su vivienda.'+(ownerScope.hasUnknownHistory?' La equivalencia de índices no atribuye responsabilidad por las incidencias sin propietario histórico verificado.':'')+'</p>':''}
 </div></section>
 <section class="summary-section"><div class="head"><h2>Historial y reincidencias</h2></div><div class="summary-grid">
         ${card(houseStats.total,'Incidencias históricas',`${houseStats.open} abiertas · ${houseStats.total-houseStats.open} cerradas`,'history-incidents')}

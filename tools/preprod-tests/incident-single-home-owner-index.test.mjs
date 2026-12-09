@@ -6,12 +6,12 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const admin=fs.readFileSync(new URL('../../assets/js/admin/incidents.js',import.meta.url),'utf8');
 const engine=fs.readFileSync(new URL('../../assets/js/compliance.js',import.meta.url),'utf8');
-const start=admin.indexOf('function parkingOwnerScoreScope(');
-const end=admin.indexOf('function parkingScorePanel(',start);
-assert.ok(start>0&&end>start,'single-owner scope helper must be available');
+const start=engine.indexOf('function parkingOwnerScoreScope(');
+const end=engine.indexOf('function parkingScore(rows,options={})',start);
+assert.ok(start>0&&end>start,'single-owner scope is central in the compliance engine');
 const context={state:{cache:{}},Date,Math,Number,String,Object,Map,Set};
 vm.createContext(context);
-vm.runInContext(engine+'\n'+admin.slice(start,end)+'\nthis.scope=parkingOwnerScoreScope;this.score=parkingScore;',context);
+vm.runInContext(engine+'\nthis.scope=parkingOwnerScoreScope;this.score=parkingScore;',context);
 const h={ID_Vivienda:'home-1',ResponsableUserId:'owner-1'};
 const row=(id,owner,home='home-1',attempts=1)=>({
   ID_Incidencia:id,ID_Vivienda:home,ID_PropietarioAlHecho:owner,
