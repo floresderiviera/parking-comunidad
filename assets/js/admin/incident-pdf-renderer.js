@@ -1,6 +1,6 @@
 /* Canonical incident report layout, with injected dependencies. */
 async function renderOfficialIncidentPdf(row,housingLabel='',deps={}){
-  const {JsPDF,appDisplayName,incidentPdfImage,shortDateTime,parkingScore,
+  const {JsPDF,appDisplayName,incidentPdfImage,strictPhotos=false,shortDateTime,parkingScore,
     parkingComplianceActiveRules,parkingMadridDateTime,incidentPhotoUrls}=deps;
   if(typeof JsPDF!=='function')throw new Error('jsPDF constructor required');
   const doc=new JsPDF({unit:'mm',format:'a4',orientation:'portrait'});
@@ -109,6 +109,7 @@ async function renderOfficialIncidentPdf(row,housingLabel='',deps={}){
       need(rowH);
       const loaded=await Promise.all(pair.map(incidentPdfImage));
       loaded.forEach((data,j)=>{
+        if(strictPhotos&&!data)throw new Error('OFFICIAL_PDF_PHOTO_UNAVAILABLE');
         const x=left+j*(w+gap);
         doc.setFillColor(250,251,252);doc.setDrawColor(...line);
         doc.roundedRect(x,y,w,height,2,2,'FD');
@@ -120,7 +121,7 @@ async function renderOfficialIncidentPdf(row,housingLabel='',deps={}){
             const rw=prop.width*scale,rh=prop.height*scale;
             doc.addImage(data,prop.fileType||'JPEG',x+(w-rw)/2,y+(height-rh)/2,rw,rh,undefined,'FAST');
             rendered=true;
-          }catch(_){}
+          }catch(error){if(strictPhotos)throw error;}
         }
         if(!rendered){doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...muted);doc.text('Imagen no disponible',x+w/2,y+height/2,{align:'center'});}
         doc.setFont('helvetica','bold');doc.setFontSize(7);doc.setTextColor(...muted);

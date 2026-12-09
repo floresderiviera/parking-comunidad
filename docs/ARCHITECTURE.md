@@ -67,3 +67,7 @@ La ruta `informe-oficial.pdf` procede del flujo protegido existente y **su prepa
 3. Probar caminos sin foto, sin PDF, objeto ajeno, roles revocados, ejecución repetida y cierre durante preparación: **ningún correo** en casos bloqueados.
 4. Verificar las puertas efectivas en Supabase desplegado, sin cambios de cron ni aprobación de recovery; probar comunicaciones solo con autorización explícita.
 5. Contrastar GitHub, CI, despliegue Edge y artefacto almacenado; el merge por sí solo no prueba disponibilidad remota.
+
+## Preparación al alta (implementación incremental propuesta)
+
+Tras el registro de `file_objects`, la UI solicita la preparación del PDF de apertura sin interacción adicional. El backend **no acepta** un expediente con seguimientos, un evento histórico o no pendiente, un rol ajeno, un conjunto parcial de fotos o un objeto ya congelado con bytes diferentes. Un fallo conserva la incidencia pero no habilita su envío. Esta integración es segura para el camino normal de UI; para garantía de recuperación de pestañas interrumpidas se requiere aún un sellado y renderizado autónomo en el servidor (no implementado por esta fase).

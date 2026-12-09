@@ -13,6 +13,8 @@
 | ADR-07 | 2026-12-09 | No retirar Apps Script/Drive/Sheets ni activadores por intuición. Separar workers vacíos de tareas efectivamente procesadas; preservar backup hasta verificar sustituto y restauración. | Auditoría parcial; consumidores remotos y vigencia pendientes. |
 | ADR-08 | 2026-12-09 | Separar ramas frontend PRE/PRO, versiones Apps Script y despliegues Edge; no asumir que coinciden. | Regla de verificación operativa, no automatización garantizada. |
 
+| ADR-09 | 2026-12-09 | Preparar apertura automáticamente **después** de registrar todas las referencias de fotografía; no hacerlo en el trigger INSERT (todavía no tiene evidencias). Enviar solo si existe PDF privado inmutable. | PR de integración de apertura en revisión: UI → Edge protegida, no backfill histórico ni envío; pendiente servidor autónomo y pruebas reales. |
+
 ## Opciones descartadas o no autorizadas
 
 - **PDF ASCII como sustituto del oficial:** insuficiente (sin fotografías y seguimientos).
