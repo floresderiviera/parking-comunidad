@@ -69,7 +69,9 @@ async function housingDetailView(id){
     const openInc=incs.filter(x=>(x.Estado||'Abierta')!=='Cerrada');
     const pendingReq=reqs.filter(x=>x.Estado==='Abierta');
     const ownerIncs=d.ownerIncidents||[];
-    const homeScore=parkingScore(incs),ownerScore=h.ResponsableUserId?parkingScore(ownerIncs):null;
+    const scoreCases=[...new Map([...incs,...ownerIncs].map(x=>[x.ID_Incidencia,x])).values()];
+    const ownerScope=parkingOwnerScoreScope({ID_Vivienda:h.ID_Vivienda},scoreCases,d.ownerDwellings||[],h.ResponsableUserId||'');
+    const homeScore=parkingScore(incs),ownerScore=ownerScope.ownerId?parkingScore(ownerScope.owned):null;
     const now=Date.now(),withinDays=(x,n)=>{const t=Date.parse(x.FechaHora||'');return Number.isFinite(t)&&t<=now&&t>=now-n*86400000};
     const historic=(items,openTest)=>({
       total:items.length,

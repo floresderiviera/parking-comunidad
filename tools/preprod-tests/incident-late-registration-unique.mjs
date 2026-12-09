@@ -37,9 +37,16 @@ assert.equal(duplicate.NumeroCoincidenciasPosteriores,1);
 const absent=factory.mapIncident(incident,refs([]),[]);
 assert.equal(absent.ID_VehiculoRegularizado,'');
 assert.equal(absent.EstadoAsociacionPosterior,'Sin coincidencia actual');
-const other=factory.mapIncident({...incident,type:'QR no presentado'},refs([vehicle('v-1')]),[]);
-assert.equal(other.ID_VehiculoRegularizado,'');
-assert.equal(other.EstadoAsociacionPosterior,'No aplica');
+const other=factory.mapIncident({...incident,type:'Estacionamiento o ubicación indebida'},knownHousingRefs,[]);
+assert.equal(other.ID_VehiculoRegularizado,'v-1');
+assert.equal(other.ViviendaRegularizada,'home-v-1');
+assert.equal(other.AsociacionActualNoHistorica,true);
+assert.equal(other.ID_Vivienda,'','current plate match must not rewrite historical dwelling');
+assert.equal(other.ID_PropietarioAlHecho,'','current plate match cannot assign historical responsibility');
+assert.match(other.EstadoAsociacionPosterior,/no confirma responsabilidad histórica/);
+const verified=factory.mapIncident({...incident,dwelling_id:'home-v-1',responsible_at_event_user_id:'owner-1'},knownHousingRefs,[]);
+assert.equal(verified.AsociacionActualNoHistorica,false);
+assert.equal(verified.ID_PropietarioAlHecho,'owner-1');
 assert.equal(incident.vehicle_id,null);
 const attributed=factory.mapIncident({
   ...incident,dwelling_id:'home-v-1',dwelling_attributed_late:true,
@@ -63,4 +70,6 @@ assert.match(uiSource,/r\.EtiquetaViviendaRegularizada/);
 assert.match(uiSource,/\(sin atribución histórica\)/);
 assert.match(uiSource,/esc\(incidentHouse\(r\)\)/);
 assert.match(uiSource,/Vivienda atribuida posteriormente por matrícula/);
+assert.match(uiSource,/r\.AsociacionActualNoHistorica/);
+assert.match(uiSource,/!r\.ID_Vivienda&&r\.ViviendaRegularizada/);
 console.log('Late registration: unique vs ambiguous, historical attribution unchanged, UI warnings OK');
