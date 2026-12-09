@@ -50,4 +50,22 @@ assert.ok(closed.texts.some(t=>t.includes('RESOLUCIÓN')));
 assert.ok(closed.texts.some(t=>t.includes('3 puntos')));
 assert.equal(closed.images.length,2);
 assert.ok(!closed.texts.some(t=>t.includes('INFORME PROVISIONAL')));
+
+// Official mailed documents cannot silently replace a missing/corrupt photo
+// with the interactive PDF's optional placeholder.
+await assert.rejects(
+  ctx.render(base,'Bloque 1, puerta A',{
+    ...deps,strictPhotos:true,incidentPdfImage:async()=> ''
+  }),
+  /OFFICIAL_PDF_PHOTO_UNAVAILABLE/
+);
+await assert.rejects(
+  ctx.render(base,'Bloque 1, puerta A',{
+    ...deps,strictPhotos:true,JsPDF:class BrokenImagePdf extends FakePdf {
+      getImageProperties(){throw new Error('Corrupt image');}
+    }
+  }),
+  /Corrupt image/
+);
+
 console.log('Official incident PDF renderer smoke: OK (open, closed, photos, followups, pagination)');

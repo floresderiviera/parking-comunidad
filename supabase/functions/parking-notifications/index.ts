@@ -881,8 +881,9 @@ Deno.serve(async (req:Request)=>{
           .eq('origin','live').maybeSingle(),'opening dispatch');
       if(!dispatch||dispatch.state!=='pending'||dispatch.release_state!=='approved')
         throw new Error('OPENING_PDF_EVENT_NOT_PENDING');
-      if(Math.abs(Date.parse(String(dispatch.event_at))-
-          Date.parse(String(incident.created_at)))>60*1000)
+      const eventOffset=Date.parse(String(dispatch.event_at))-
+        Date.parse(String(incident.created_at));
+      if(!Number.isFinite(eventOffset)||Math.abs(eventOffset)>60*1000)
         throw new Error('OPENING_PDF_EVENT_TIME_MISMATCH');
       // Block generation from later mutable history.
       const followups=await service.from('incident_followups')
