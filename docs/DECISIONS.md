@@ -1,0 +1,26 @@
+# Registro de decisiones — QR Parking Comunidad
+
+> Registro cronológico y fuente de razones, no un duplicado de la documentación funcional. Fecha de corte: 2026-12-09. **Decisión** no equivale a **implementación**, **despliegue** o **activación**. Para estado actual ver [MIGRATION_STATUS.md](MIGRATION_STATUS.md).
+
+| ID | Fecha | Decisión / motivo | Estado de aplicación y referencias |
+|---|---|---|---|
+| ADR-01 | 2026-12-09 | `docs/PROJECT_CONTEXT.md` es el punto de entrada para nuevos agentes; los documentos existentes conservan detalle. Evitar auditorías y duplicados. | PR #92 fusionado; regla de actualización en cada PR arquitectónico. |
+| ADR-02 | 2026-12-09 | Reutilizar el **único diseño oficial** del PDF (jsPDF) para usuarios y comunicaciones, no inventar un segundo diseño. | PR #93 extrae `incident-pdf-renderer.js`; **adaptación automática del servidor pendiente**. |
+| ADR-03 | 2026-12-09 | Los documentos de apertura y cierre deben corresponder al momento del evento; no incorporar fotos, seguimientos ni propietarios actuales a una apertura histórica. Fallar cerrado ante evidencia insuficiente. | PR #94 introduce contrato de validación; productor de snapshot completo pendiente. |
+| ADR-04 | 2026-12-09 | Mantener igualdad exacta del manifest de módulos entre bundle legado y Vite para evitar que un CI de PR verde oculte fallo Pages. | PR #95 fusionado y workflow de despliegue PRE posterior en verde. |
+| ADR-05 | 2026-12-09 | El worker grouped **no** debe generar ni enviar el PDF ASCII reducido. Para cierres reutiliza el oficial; para aperturas exige documento preexistente. | PR #96 fusionado en GitHub. No implica deployment de Edge ni correo activado. |
+| ADR-06 | 2026-12-09 | Mantener las 11 recuperaciones históricas en `recovery/held` hasta revisar cada documento, destinatarios y decisión de liberación. | Operación prohibida sin autorización; no cambiar por merge o test. |
+| ADR-07 | 2026-12-09 | No retirar Apps Script/Drive/Sheets ni activadores por intuición. Separar workers vacíos de tareas efectivamente procesadas; preservar backup hasta verificar sustituto y restauración. | Auditoría parcial; consumidores remotos y vigencia pendientes. |
+| ADR-08 | 2026-12-09 | Separar ramas frontend PRE/PRO, versiones Apps Script y despliegues Edge; no asumir que coinciden. | Regla de verificación operativa, no automatización garantizada. |
+
+## Opciones descartadas o no autorizadas
+
+- **PDF ASCII como sustituto del oficial:** insuficiente (sin fotografías y seguimientos).
+- **Generar aperturas desde el estado actual al enviar:** incorrecto históricamente; las evidencias se registran después del INSERT y los seguimientos pueden cambiar.
+- **Envío automático por activar Cron directamente o fusionar PR:** no autorizado; faltan controles de despliegue, destinatarios, versiones, documentos y pruebas completas.
+- **Reactivar outbox por destinatario o MailApp de respaldo para grouped:** no forma parte del flujo aprobado y puede crear mensajes duplicados, perder CC o el contrato de plantillas.
+- **Eliminar legados por no aparecer registros en una pestaña de Sheets:** evidencia insuficiente.
+
+## Cómo registrar decisiones futuras
+
+Añadir una fila con ID, fecha, motivación, alternativas descartadas, consecuencias y enlaces a PR/migración. Registrar aparte evidencias de **despliegue real**, resultado de pruebas y aprobaciones explícitas. Revisar esta tabla cuando cambien contratos, RLS, buckets, envío, PDF, bridge o las ramas PRE/PRO.

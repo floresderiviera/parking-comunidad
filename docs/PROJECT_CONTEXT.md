@@ -94,16 +94,24 @@ La persona operadora compartió resultados del **SQL Editor del proyecto identif
 
 El PR #93 extrajo la composición actual a `assets/js/admin/incident-pdf-renderer.js`, inyectando jsPDF, carga de imágenes, puntuación y formateadores. El frontend conserva su wrapper y sus métodos de descarga/Blob. Esto **todavía no implementa** generación automática en Deno, captura histórica ni el adjunto con Resend: requiere adaptador server, permisos de fotos, paridad visual y tests operativos. No activar envíos a raíz de este PR.
 
-### Validación documental previa a generación automática (PR pendiente)
+### Validación documental previa a generación automática (PR #94 fusionado en GitHub)
 
 El renderer oficial del PR #93 ya fue fusionado en `supabase-poc`, pero el trigger de `20261209003000` solo congela `observed_plate`, `infraction_plate`, `description` y `close_action`: **no es un expediente completo**. No inferir seguimientos, fotos o vivienda histórica desde el estado actual al preparar una apertura. El PR de preflight introduce un contrato `parking-official-document-v1` con manifiestos de evidencia privada (ruta y hash), cronología, datos históricos y resolución. **No modifica todavía el trigger ni acepta ese contrato desde él**: los eventos existentes fallarán cerrados; el cambio es intencionado y sin efectos operativos. Queda pendiente diseñar la captura atómica/inmutable de esas referencias, probar el adaptador de jsPDF en Deno, resolver permisos de Storage, validar paridad visual y únicamente entonces considerar la integración con el worker. No activar correos.
 
-### Corrección de despliegue (PR posterior al #94)
+### Corrección de despliegue (PR #95 fusionado)
 
 El flujo GitHub Pages `deploy-pages.yml` compara el bundle generado por `tools/frontend/build-bundle.mjs` con el emitido por `vite.config.mjs`. Después del PR #93, el manifest Vite omitía `assets/js/admin/incident-pdf-renderer.js`: el CI del PR pasó, pero los despliegues PRE posteriores fallaron en `cmp -s` durante `Validate and build preproduction`. Se corrige el manifest y se añade una prueba de igualdad de orden; no cambia el renderizado PDF, las notificaciones ni la base de datos. Diferenciar CI del PR de workflow de despliegue después del merge.
 
-### Integración segura de adjuntos oficiales en worker agrupado (PR en revisión)
+### Integración segura de adjuntos oficiales en worker agrupado (PR #96 fusionado en GitHub)
 
 El worker de envío de `parking-notifications` deja de **generar** el PDF abreviado de `incident-event-pdf.ts` para eventos live. **Apertura:** solo acepta un PDF de evento ya preparado en `parking-private-reports/{community}/incidents/{incident}/opening-{dispatch}.pdf`; si no existe, falla cerrado sin enviar, registrar `OFFICIAL_OPENING_PDF_REQUIRED`. **Cierre:** si falta `closing-{dispatch}.pdf`, reutiliza exactamente los bytes del PDF de cierre oficial existente `{community}/incidents/{incident}/informe-oficial.pdf`, subiéndolos de forma inmutable y releyéndolos; si falta el informe oficial, falla cerrado. Rechaza los PDFs cortos heredados identificables por la marca `%Parking Comunidad`. El worker conserva los controles de opt-in, cutoff, dry-run, destinatarios y deduplicación, sin modificar base de datos ni activar cron o correos. El generador abreviado puede permanecer como módulo de compatibilidad/pruebas, pero ya no es consumidor del worker.
  
 **Limitación aún abierta:** actualmente las fotos iniciales se registran en `file_objects` **después** del RPC de creación, y el trigger solo congela un resumen. Por tanto **todavía NO existe generación automática integral de apertura**. Hay que sellar manifiesto y datos completos tras registrar evidencias, generar el PDF compartido en un proceso seguro sin depender de un click, y verificar la paridad visual antes de activar envíos. No liberar recoveries históricos por este PR.
+
+## Documentos de referencia y estado de cierre (actualizado 2026-12-09)
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): mapa entre servicios, responsabilidades, flujos de apertura/cierre y límites de seguridad.
+- [DECISIONS.md](DECISIONS.md): decisiones técnicas numeradas y motivos; separar decisiones de implementación.
+- [MIGRATION_STATUS.md](MIGRATION_STATUS.md): estado GitHub/PRE, evidencia remota, bloqueos y criterios verificables de cierre de correos con PDF.
+
+**PR #92–#96 fusionados en `supabase-poc`**. El último despliegue de GitHub Pages PRE posterior al #96 pasó, pero no certifica el estado de Edge Functions. El PDF de apertura automático y el PDF de cierre autónomo siguen pendientes; **no activar correos** ni liberar recovery por la fusión. Para seguimiento usar el estado y criterios de `MIGRATION_STATUS.md`, no una frase antigua de este histórico.
