@@ -38,18 +38,35 @@ const snap=()=>({
  event_type:'incident.created',event_at:when,opening_estimated_points:3
 });
 function fixture(record){
+ const records=Array.isArray(record)?record:[record];
  let reads=0,writes=0,uploaded=0,links=0;
  const documents=new Map();
  const service={
    from(table){
      assert.equal(table,'parking_notification_dispatch');
+     const predicates=[];
+     let batchSize=30;
      return {
        select(){reads++;return this;},
-       eq(key,val){assert.ok(['origin','release_state','state','id'].includes(key));return this;},
-       in(){return this;},order(){return this;},limit(){return this;},
+       eq(key,val){
+         assert.ok(['origin','release_state','state','id'].includes(key));
+         predicates.push(item=>item[key]===val);return this;
+       },
+       in(key,values){predicates.push(item=>values.includes(item[key]));return this;},
+       contains(key,value){
+         assert.equal(key,'event_snapshot');
+         assert.deepEqual(value,{official_document:{schema:'parking-official-document-v1'}});
+         predicates.push(item=>item.event_snapshot?.official_document?.schema===value.official_document.schema);
+         return this;
+       },
+       order(){return this;},limit(value){batchSize=value;return this;},
        update(patch){writes++;assert.deepEqual(Object.keys(patch),['attachment_path']);return this;},
-       is(){return this;},maybeSingle:async()=>{links++;return {data:{id:dispatch},error:null};},
-       then(resolve){resolve({data:[record],error:null});}
+       is(key,value){
+         assert.equal(key,'attachment_path');assert.equal(value,null);
+         predicates.push(item=>item[key]===value);return this;
+       },
+       maybeSingle:async()=>{links++;return {data:{id:dispatch},error:null};},
+       then(resolve){resolve({data:records.filter(item=>predicates.every(test=>test(item))).slice(0,batchSize),error:null});}
      };
    },
    storage:{from(bucket){
@@ -77,10 +94,10 @@ test('disabled by default: not even a database read',async()=>{
  assert.equal(result.mode,'DISABLED');
  assert.deepEqual(f.get(),{reads:0,writes:0,uploaded:0,links:0});
 });
-test('old short snapshots are blocked without storage write or send',async()=>{
+test('old short snapshots are excluded from the preparation batch',async()=>{
  const f=fixture(row());
  const result=await prepareGroupedOfficialPdfs(f.service,{enabled:true});
- assert.equal(result.blocked,1);
+ assert.equal(result.blocked,0);
  assert.equal(f.get().writes,0);
  assert.equal(f.get().uploaded,0);
 });
@@ -92,6 +109,35 @@ test('frozen event is stored once with immutable path and linked without sends',
  assert.equal(f.get().links,1);
  const name=c+'/incidents/'+id+'/opening-'+dispatch+'.pdf';
  assert.deepEqual(f.documents.get(name),fakePdf);
+});
+test('old pending summaries cannot starve the first fully sealed new event',async()=>{
+ const older=Array.from({length:15},()=>({...row(),created_at:'2026-12-08T10:00:00Z'}));
+ const eligible={...row(snap()),created_at:'2026-12-09T10:00:00Z'};
+ const f=fixture([...older,eligible]);
+ const result=await prepareGroupedOfficialPdfs(f.service,{enabled:true,limit:1});
+ assert.equal(result.ready,1);
+ assert.equal(f.get().uploaded,1);
+ assert.equal(f.get().links,1);
+});
+test('existing orphan event PDF is verified and linked without overwriting',async()=>{
+ const f=fixture(row(snap()));
+ const path=c+'/incidents/'+id+'/opening-'+dispatch+'.pdf';
+ f.documents.set(path,fakePdf.slice());
+ const result=await prepareGroupedOfficialPdfs(f.service,{enabled:true});
+ assert.equal(result.ready,1);
+ assert.equal(result.existing,1);
+ assert.equal(f.get().uploaded,0);
+ assert.equal(f.get().links,1);
+});
+test('existing orphan PDF with conflicting bytes stays unlinked',async()=>{
+ const f=fixture(row(snap()));
+ f.documents.set(c+'/incidents/'+id+'/opening-'+dispatch+'.pdf',
+   new TextEncoder().encode('%PDF-1.4\nDIFFERENT\n%%EOF'));
+ const result=await prepareGroupedOfficialPdfs(f.service,{enabled:true});
+ assert.equal(result.ready,0);
+ assert.equal(result.blocked,1);
+ assert.equal(f.get().uploaded,0);
+ assert.equal(f.get().links,0);
 });
 test('closing report is the same byte-identical object for owner download and mail',async()=>{
  const closed=snap();
