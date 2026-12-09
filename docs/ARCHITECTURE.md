@@ -85,3 +85,7 @@ parking_notification_dispatch (live / approved / pending)
 ```
 
 El preparador solo se ejecuta con el nuevo interruptor `PARKING_DOCUMENT_PREPARATION_ENABLED=true`, que continúa sin activar. **No existe productor SQL de `official_document` aún**: la capa de preparación falla cerrada. La creación histórica completa requiere una captura atómica y comprobación de evidencias antes de conectar esta ruta. No asumir que `tick` está en Cron activo.
+
+## Captura de evidencias al origen — futura migración
+
+`uploadPhoto` → hash SHA-256 del archivo privado; `registerEvidence` → `file_objects.sha256` y `metadata.expected_count`. Al completar todas las fotografías, un trigger SQL opt-in por fecha de instalación sella los datos de apertura, incluidos vivienda y puntuación, solo para eventos futuros. Al cerrar, congela información de cierre y seguimientos sin reconstruir datos históricos. El adaptador Deno del PR #99 lee ese snapshot e invoca exclusivamente `incident-pdf-renderer.js`. El mailer nunca genera PDF.
