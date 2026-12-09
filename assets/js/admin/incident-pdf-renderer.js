@@ -302,3 +302,7 @@ async function renderOfficialIncidentPdf(row,housingLabel='',deps={}){
 
   return doc;
 }
+
+// Single canonical layout: the classic browser bundle calls this function by
+// name; Deno imports this file as a module and reads the same implementation.
+globalThis.ParkingOfficialRenderer=renderOfficialIncidentPdf;
