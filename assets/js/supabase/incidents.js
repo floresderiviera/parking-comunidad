@@ -822,7 +822,7 @@
 
     for (const row of createdRows) {
       for (const photo of photos) {
-        await registerEvidence(photo, row.id, null);
+        await registerEvidence(photo, row.id, null, photos.length);
       }
     }
 
@@ -915,13 +915,13 @@
 
     for (const followupId of (out.followupIds || [])) {
       for (const photo of photos) {
-        await registerEvidence(photo, null, followupId);
+        await registerEvidence(photo, null, followupId, photos.length);
       }
     }
 
     for (const row of (out.created || [])) {
       for (const photo of photos) {
-        await registerEvidence(photo, row.id, null);
+        await registerEvidence(photo, row.id, null, photos.length);
       }
     }
 
