@@ -71,3 +71,17 @@ La ruta `informe-oficial.pdf` procede del flujo protegido existente y **su prepa
 ## Preparación al alta (implementación incremental propuesta)
 
 Tras el registro de `file_objects`, la UI solicita la preparación del PDF de apertura sin interacción adicional. El backend **no acepta** un expediente con seguimientos, un evento histórico o no pendiente, un rol ajeno, un conjunto parcial de fotos o un objeto ya congelado con bytes diferentes. Un fallo conserva la incidencia pero no habilita su envío. Esta integración es segura para el camino normal de UI; para garantía de recuperación de pestañas interrumpidas se requiere aún un sellado y renderizado autónomo en el servidor (no implementado por esta fase).
+
+## Adaptador Deno y preparación independiente de los correos (PR en revisión)
+
+```text
+parking_notification_dispatch (live / approved / pending)
+  -> event_snapshot.official_document (contrato histórico congelado)
+  -> carga privada de imágenes + verificación hash SHA-256
+  -> renderer oficial compartido + jsPDF (servidor)
+  -> parking-private-reports/{community}/incidents/{id}/{opening|closing}-{dispatch}.pdf
+  -> vinculación inmutable a dispatch
+  -> worker grouped con puertas de mail preexistentes (SIN cambio de activación)
+```
+
+El preparador solo se ejecuta con el nuevo interruptor `PARKING_DOCUMENT_PREPARATION_ENABLED=true`, que continúa sin activar. **No existe productor SQL de `official_document` aún**: la capa de preparación falla cerrada. La creación histórica completa requiere una captura atómica y comprobación de evidencias antes de conectar esta ruta. No asumir que `tick` está en Cron activo.

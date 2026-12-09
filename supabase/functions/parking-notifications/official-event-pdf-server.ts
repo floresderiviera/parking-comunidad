@@ -86,7 +86,8 @@ export async function renderOfficialEventDocument(
   const Pdf=dependencies.Pdf||jsPDF as unknown as PdfConstructor;
   const sourceTime=dependencies.generatedAt||new Date(snapshot.event_at);
   const pdf=await renderer(caseRow,snapshot.housing_label,{
-    JsPDF:Pdf,appDisplayName:()=> 'Parking Comunidad',
+    JsPDF:Pdf,strictPhotos:true,generatedAt:sourceTime,
+    appDisplayName:()=>String((snapshot as unknown as {community_name?:string}).community_name||'Parking Comunidad'),
     shortDateTime:madrid,parkingMadridDateTime:madrid,
     incidentPhotoUrls:refs,
     incidentPdfImage:async(path:string)=>{

@@ -292,7 +292,7 @@ async function renderOfficialIncidentPdf(row,housingLabel='',deps={}){
   y+=1.5;
 
   const total=doc.getNumberOfPages();
-  const generated=parkingMadridDateTime(new Date());
+  const generated=parkingMadridDateTime(deps.generatedAt||new Date());
   for(let p=1;p<=total;p++){
     doc.setPage(p);doc.setDrawColor(...line);doc.line(left,pageH-12,pageW-right,pageH-12);
     doc.setFont('helvetica','normal');doc.setFontSize(6.7);doc.setTextColor(...muted);
@@ -303,6 +303,5 @@ async function renderOfficialIncidentPdf(row,housingLabel='',deps={}){
   return doc;
 }
 
-// Single canonical layout: the classic browser bundle calls this function by
-// name; Deno imports this file as a module and reads the same implementation.
+// Same classic-renderer implementation is imported by Deno without cloning it.
 globalThis.ParkingOfficialRenderer=renderOfficialIncidentPdf;

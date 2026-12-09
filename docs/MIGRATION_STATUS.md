@@ -61,3 +61,7 @@ Runbooks: [activación](NOTIFICATIONS_ACTIVATION_CHECKLIST.md), [operación Rese
 ## Actualización incremental: preparación de apertura tras evidencias (PR en revisión)
 
 Se propone la acción `upload-opening-pdf` (backend autorizado y sin envíos), invocada automáticamente por el frontend tras `saveIncident` y registro de `file_objects`. El backend verifica evento `live/approved/pending`, ausencia de seguimientos, edad máxima de 20 min, rutas privadas exactas y almacenamiento inmutable. El renderer compartido rechaza fotos no disponibles en este flujo. **No se considera cerrado**: depende de que la sesión del navegador finalice; falta generación autónoma por servidor, verificación visual con fotos reales, despliegue Edge controlado, preflight y pruebas de envío autorizado. Ningún cambio sobre 11 `recovery/held`.
+
+## Actualización: servidor documental opt-in (PR en revisión)
+
+El adaptador del PDF oficial y preparador del worker son componentes reutilizables, pero **todavía NO completan** la generación autónoma en producción. El preparador `PARKING_DOCUMENT_PREPARATION_ENABLED` permanece apagado y solo procesa snapshots `official_document` completos. Los snapshots SQL actuales son resúmenes; se bloquean sin generar falsos documentos. No autorizar un despliegue ni correo hasta que haya contrato sellado, paridad visual y tests operativos con datos sintéticos.

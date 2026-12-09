@@ -2,6 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import ExcelJS from 'npm:exceljs@4.4.0';
 import { sendWithPrimaryFailover } from './primary-failover-mail.ts';
 import { processGroupedDispatch } from './grouped-dispatch-worker.ts';
+import { prepareGroupedOfficialPdfs } from './grouped-official-document-preparer.ts';
 import { inspectResendTemplates } from './template-preflight.ts';
 import { diagnoseMailAppConnection } from './apps-script-diagnostic.ts';
 import { isAllowedOrigin, jsonResponse, optionsResponse, corsHeaders } from '../_shared/http.ts';
@@ -784,6 +785,11 @@ Deno.serve(async (req:Request)=>{
         const communities=assertData<RecordRow[]>(await service.from('communities').select('id,name,slug').eq('state','Activo'),'communities');
         for(const c of communities)try{reports.push(await saveReport(c,period,appUrl))}catch(e){reports.push({community:c.slug,error:String(e)})}
       }
+      // Server preparation is independent from email and disabled by default.
+      const documents=await prepareGroupedOfficialPdfs(service,{
+        enabled:Deno.env.get('PARKING_DOCUMENT_PREPARATION_ENABLED')==='true',
+        limit:10
+      });
       // Legacy per-recipient outbox is NEVER processed by the scheduler.
       // Only the grouped worker may send operational email, behind 3 gates.
       const outbox=await processGroupedDispatch(service,appUrl,{
@@ -796,7 +802,7 @@ Deno.serve(async (req:Request)=>{
           from:Deno.env.get('RESEND_FROM_EMAIL')||''
         }
       });
-      return jsonResponse(200,{ok:true,local,reports,outbox,dryRun:OPERATIONAL_EMAILS_DISABLED||Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false'},origin);
+      return jsonResponse(200,{ok:true,local,reports,documents,outbox,dryRun:OPERATIONAL_EMAILS_DISABLED||Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false'},origin);
     }
     // The official PDF is authorized by the incident and stored privately.
     // Historic incidents may legitimately have no notification recipients.
