@@ -779,6 +779,8 @@ Deno.serve(async (req:Request)=>{
         enabled:Deno.env.get('PARKING_GROUPED_EMAIL_ENABLED')==='true',
         dryRun:Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false',
         cutoff:outboxSendNotBefore(),
+        approvedDispatchIds:Deno.env.get('PARKING_GROUPED_ALLOWED_DISPATCH_IDS'),
+        documentEnabled:Deno.env.get('PARKING_DOCUMENT_PREPARATION_ENABLED')==='true',
         resend:{
           apiKey:Deno.env.get('RESEND_API_KEY')||'',
           from:Deno.env.get('RESEND_FROM_EMAIL')||''
@@ -831,6 +833,12 @@ Deno.serve(async (req:Request)=>{
       await authenticatedOfficialPdfReader(req,incident);
       if(incident.state!=='Cerrada')throw new Error('Official PDF requires a closed case');
       const expected=incident.community_id+'/incidents/'+incident.id+'/informe-oficial.pdf';
+      if(!await privateObjectExists(expected) &&
+         Deno.env.get('PARKING_DOCUMENT_PREPARATION_ENABLED')==='true'){
+        // A click can only render from a sealed closing snapshot, never the
+        // mutable current case. Historical reports are never overwritten.
+        await prepareGroupedOfficialPdfs(service,{enabled:true,limit:1,incidentId:incident.id});
+      }
       if(!await privateObjectExists(expected)){
         return jsonResponse(200,{
           ok:false,

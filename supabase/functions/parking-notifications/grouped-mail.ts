@@ -123,6 +123,11 @@ export function makeGroupedEmail(
     vars.REFERENCE=reference;
     vars.CASE_URL=url;
     if(eventType.startsWith('incident.'))vars.INCIDENT_TYPE=type;
+    if(eventType==='incident.closed'){
+      const pdf=new URL(url);
+      pdf.searchParams.set('viewPdf','1');
+      vars.PDF_URL=pdf.toString();
+    }
     else vars.REQUEST_TYPE=type;
     if(eventType==='incident.created'||eventType==='request.created')
       vars.CREATED_AT=dateTime(row.event_at);

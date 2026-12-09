@@ -9,6 +9,8 @@ type Row=Record<string,any>;
 export type GroupedWorkerSettings={
   disabled:boolean; enabled:boolean; dryRun:boolean;
   cutoff:string|null;resend:ResendConfig;
+  approvedDispatchIds?:string|null;
+  documentEnabled?:boolean;
 };
 export type GroupedWorkerDependencies={
   send:(mail:ResendMail,env:ResendConfig)=>Promise<string>;
@@ -24,6 +26,57 @@ export function validGroupedCutoff(cutoff:string|null):cutoff is string{
   if(!cutoff||!RE.test(cutoff))return false;
   const n=Date.parse(cutoff);
   return Number.isFinite(n)&&new Date(n).toISOString()===cutoff;
+}
+// Fail closed unless the exact previously reviewed dispatch IDs are supplied.
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function releaseIds(raw:string|null|undefined):string[]{
+  const parts=String(raw||'').split(',').map(x=>x.trim()).filter(Boolean);
+  if(!parts.length||parts.length>100||parts.some(x=>!UUID.test(x))||
+     new Set(parts.map(x=>x.toLowerCase())).size!==parts.length)return [];
+  return parts;
+}
+function mime(bytes:Uint8Array):'image/jpeg'|'image/png'{
+  if(bytes.length>10&&bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff)
+    return 'image/jpeg';
+  if(bytes.length>10&&[137,80,78,71,13,10,26,10].every((x,i)=>bytes[i]===x))
+    return 'image/png';
+  throw new Error('INCIDENT_PHOTO_EMAIL_FORMAT_UNSUPPORTED: use original JPEG/PNG only');
+}
+function photoFilename(reason:unknown,contentType:string):string{
+  const title=String(reason||'Incidencia').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/[^a-zA-Z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,80)||'Incidencia';
+  return 'Incidencia_'+title+(contentType==='image/png'?'.png':'.jpg');
+}
+async function incidentPhoto(service:any,row:Row,incident:Row):Promise<ResendMail['attachments']>{
+  const original=String(incident.photo_url||'');
+  if(!original.startsWith('storage:'))throw new Error('INCIDENT_PRIMARY_PHOTO_MISSING');
+  const path=original.slice('storage:'.length);
+  if(!path.startsWith(row.community_id+'/pending/')||path.includes('..'))
+    throw new Error('INCIDENT_PRIMARY_PHOTO_OUT_OF_SCOPE');
+  const files=read<Row[]>(await service.from('file_objects')
+    .select('object_path,created_at,sha256')
+    .eq('community_id',row.community_id).eq('incident_id',row.entity_id)
+    .is('followup_id',null).eq('bucket_id','parking-private')
+    .eq('object_path',path).limit(2),'historical primary photo')||[];
+  if(files.length!==1)throw new Error('INCIDENT_PRIMARY_PHOTO_NOT_REGISTERED');
+  const when=Date.parse(String(files[0].created_at||''));
+  const event=Date.parse(String(row.event_at||''));
+  if(!Number.isFinite(when)||!Number.isFinite(event)||when<event-60000||when>event+1200000)
+    throw new Error('INCIDENT_PRIMARY_PHOTO_OUTSIDE_EVENT');
+  const image=await service.storage.from('parking-private').download(path);
+  if(image.error||!image.data)throw new Error('INCIDENT_PRIMARY_PHOTO_UNAVAILABLE');
+  const bytes=new Uint8Array(await image.data.arrayBuffer());
+  if(bytes.length<16||bytes.length>5*1024*1024)throw new Error('INCIDENT_PRIMARY_PHOTO_SIZE_INVALID');
+  const contentType=mime(bytes);
+  const digest=String(files[0].sha256||'').toLowerCase();
+  if(digest){
+    if(!/^[a-f0-9]{64}$/.test(digest))throw new Error('INCIDENT_PRIMARY_PHOTO_DIGEST_INVALID');
+    const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)))
+      .map(x=>x.toString(16).padStart(2,'0')).join('');
+    if(actual!==digest)throw new Error('INCIDENT_PRIMARY_PHOTO_DIGEST_MISMATCH');
+  }
+  return [{filename:photoFilename(row.type_label,contentType),
+    content:b64(bytes),content_id:'incident-photo',content_type:contentType}];
 }
 function expectedPath(row:Row):string{
   if(row.event_type==='incident.created'||row.event_type==='incident.closed')
@@ -80,7 +133,7 @@ async function eventMembers(service:any,communityId:string){
 async function verifyCase(service:any,row:Row):Promise<Row|null>{
   if(row.event_type==='weekly.report')return {id:row.entity_id,community_id:row.community_id};
   const table=row.event_type.startsWith('incident.')?'incidents':'requests';
-  return read<Row|null>(await service.from(table).select('id,community_id,state,created_at')
+  return read<Row|null>(await service.from(table).select('id,community_id,state,created_at,photo_url')
     .eq('community_id',row.community_id).eq('id',row.entity_id).maybeSingle(),'case existence');
 }
 // Historical recovery is strictly bounded and open-only, regardless of the
@@ -156,9 +209,11 @@ export async function processGroupedDispatch(
   if(!validGroupedCutoff(settings.cutoff))
     return {mode:'HISTORICAL_ISOLATION_NOT_CONFIGURED',sent:0,failed:0,blocked:0};
   const cutoff=settings.cutoff;
+  const ids=releaseIds(settings.approvedDispatchIds);
+  if(!ids.length)return {mode:'GROUPED_BATCH_NOT_CONFIGURED',sent:0,failed:0,blocked:0};
   const rows=read<Row[]>(await service.from('parking_notification_dispatch').select('*')
-    .in('state',['pending','failed','sending'])
-    .eq('release_state','approved')
+    .in('id',ids).in('state',['pending','failed','sending'])
+    .eq('origin','live').eq('release_state','approved')
     .gte('created_at',cutoff).order('created_at',{ascending:true}).limit(100),'grouped queue')||[];
   if(settings.dryRun)return {mode:'DRY_RUN',sent:0,failed:0,blocked:rows.length};
   let sent=0,failed=0,blocked=0;
@@ -194,8 +249,21 @@ export async function processGroupedDispatch(
       }
       const members=await eventMembers(service,row.community_id);
       const envelope=makeGroupedEmail(row as any,members,appUrl);
-      // A PDF is mandatory for BOTH incident events and an XLSX for weekly.
-      envelope.attachments=await artifact(service,row);
+      if(row.event_type==='incident.created')
+        envelope.attachments=await incidentPhoto(service,row,caseRow);
+      else if(row.event_type==='incident.closed'){
+        // Keep the PDF link honest: require either canonical bytes or a frozen
+        // snapshot that supports authorized on-demand preparation.
+        const canonical=row.community_id+'/incidents/'+row.entity_id+'/informe-oficial.pdf';
+        const found=await service.storage.from(bucket).download(canonical);
+        if(found.error||!found.data){
+          if(!settings.documentEnabled||row.event_snapshot?.official_document?.schema!=='parking-official-document-v1')
+            throw new Error('OFFICIAL_CLOSING_PDF_NOT_READY_FOR_LINK');
+          if(!/not found|404|object not found/i.test(String(found.error?.message||'')))
+            throw new Error('OFFICIAL_CLOSING_PDF_READ_FAILED');
+        }
+        envelope.attachments=[];
+      }else envelope.attachments=row.event_type==='weekly.report'?await artifact(service,row):[];
       // Re-read recovered incidents immediately before reserving the provider
       // request, as closures may occur while the PDF is prepared.
       if(row.origin==='recovery' &&

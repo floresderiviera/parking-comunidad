@@ -3,7 +3,7 @@ const CONTRACT=[
   {event:'incident.created',alias:'incident-notification',
     variables:['REFERENCE','INCIDENT_TYPE','CREATED_AT','CASE_URL']},
   {event:'incident.closed',alias:'incidencia-cerrada',
-    variables:['REFERENCE','INCIDENT_TYPE','CLOSED_AT','CASE_URL']},
+    variables:['REFERENCE','INCIDENT_TYPE','CLOSED_AT','CASE_URL','PDF_URL']},
   {event:'request.created',alias:'parking-request-notice',
     variables:['REFERENCE','REQUEST_TYPE','CREATED_AT','CASE_URL']},
   {event:'request.resolved',alias:'solicitud-resuelta',

@@ -15,13 +15,18 @@ function expected(row:Row):string{
     (row.event_type==='incident.created'?'opening-':'closing-')+row.id+'.pdf';
 }
 export async function prepareGroupedOfficialPdfs(
-  service:Db,options:{enabled:boolean;limit?:number}={enabled:false}
+  service:Db,options:{enabled:boolean;limit?:number;incidentId?:string}={enabled:false}
 ):Promise<{mode:string;ready:number;blocked:number;existing:number}>{
   if(!options.enabled)return {mode:'DISABLED',ready:0,blocked:0,existing:0};
-  const query=await service.from('parking_notification_dispatch').select(
+  const target=options.incidentId||'';
+  if(target&&!PATH.test(target))throw new Error('OFFICIAL_PDF_INVALID_INCIDENT_ID');
+  let builder=service.from('parking_notification_dispatch').select(
     'id,community_id,entity_id,event_type,event_at,event_snapshot,attachment_path,state,origin,release_state')
-    .eq('origin','live').eq('release_state','approved').eq('state','pending')
-    .in('event_type',['incident.created','incident.closed'])
+    .eq('origin','live').eq('release_state','approved');
+  builder=target?builder.eq('entity_id',target).eq('event_type','incident.closed')
+    .in('state',['pending','sent','failed'])
+    :builder.eq('state','pending').in('event_type',['incident.created','incident.closed']);
+  const query=await builder
     // Exclude pre-cutover summaries and already linked rows BEFORE limiting
     // the batch, otherwise old pending rows can starve new sealed events.
     .contains('event_snapshot',{official_document:{schema:'parking-official-document-v1'}})
@@ -32,7 +37,8 @@ export async function prepareGroupedOfficialPdfs(
   for(const row of query.data||[]){
     if(!PATH.test(row.id)||!PATH.test(row.community_id)||!PATH.test(row.entity_id)||
        !['incident.created','incident.closed'].includes(row.event_type)||
-       row.origin!=='live'||row.release_state!=='approved'||row.state!=='pending'){
+       row.origin!=='live'||row.release_state!=='approved'||
+       (target?!['pending','sent','failed'].includes(row.state):row.state!=='pending')){
       blocked++;continue;
     }
     const document=row.event_snapshot?.official_document;
@@ -111,7 +117,7 @@ export async function prepareGroupedOfficialPdfs(
       // This method never changes event state, attempts or release_state.
       const linked=await service.from('parking_notification_dispatch')
         .update({attachment_path:path})
-        .eq('id',row.id).eq('state','pending')
+        .eq('id',row.id).eq('state',row.state)
         .eq('origin','live').eq('release_state','approved')
         .is('attachment_path',null).select('id').maybeSingle();
       if(linked.error||!linked.data)

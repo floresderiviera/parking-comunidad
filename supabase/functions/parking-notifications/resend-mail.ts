@@ -4,7 +4,7 @@ export type NotificationEvent = {
   eventType:'incident.created'|'incident.closed'|'request.created'|'request.resolved'|'weekly.report';
   reference?:string;type?:string;status?:string;caseUrl?:string;resolution?:'approved'|'rejected';
 };
-export type NotificationAttachment={filename:string;content:string};
+export type NotificationAttachment={filename:string;content:string;content_id?:string;content_type?:string};
 export type ResendTemplate={id:string;variables:Record<string,string|number>};
 export type ResendMail={outboxId:string;recipient:string;cc?:string[];template?:ResendTemplate;event:NotificationEvent;attachments:NotificationAttachment[]};
 export type ResendConfig={apiKey:string;from:string};
@@ -17,7 +17,7 @@ const DISPLAY='Parking Comunidad · No responder';
 // must come from the trusted worker, never from browser-submitted email fields.
 const REQUIRED_TEMPLATE_VARIABLES:Record<NotificationEvent['eventType'],string[]>={
   'incident.created':['REFERENCE','INCIDENT_TYPE','CREATED_AT','CASE_URL'],
-  'incident.closed':['REFERENCE','INCIDENT_TYPE','CLOSED_AT','CASE_URL'],
+  'incident.closed':['REFERENCE','INCIDENT_TYPE','CLOSED_AT','CASE_URL','PDF_URL'],
   'request.created':['REFERENCE','REQUEST_TYPE','CREATED_AT','CASE_URL'],
   'request.resolved':['REFERENCE','REQUEST_TYPE','RESOLVED_AT','RESULT','CASE_URL'],
   'weekly.report':['WEEK_START','WEEK_END','APP_URL']
@@ -36,7 +36,8 @@ function safeLink(input:string|undefined):string|null{
       (u.pathname.startsWith('/parking-comunidad/'))) ||
       (u.hostname==='alanmulloa.github.io'&&u.pathname.startsWith('/parking-scanner/'));
     if(u.protocol!=='https:'||u.username||u.password||!approvedPage)return null;
-    if([...u.searchParams.keys()].some(k=>!['openIncident','openRequest'].includes(k)))return null;
+    if([...u.searchParams.keys()].some(k=>!['openIncident','openRequest','viewPdf'].includes(k)))return null;
+    if(u.searchParams.has('viewPdf') && (u.searchParams.get('viewPdf')!=='1'||!u.searchParams.get('openIncident')||u.searchParams.has('openRequest')))return null;
     return u.toString();
   }catch{return null;}
 }
@@ -115,19 +116,33 @@ export function validateResendInput(mail:ResendMail,config:ResendConfig){
     for(const [key,value] of Object.entries(t.variables)){
       if(typeof value!=='string'||!value.trim()||value.length>2000||/[<>\r\n]/.test(value))
         throw new Error('Unsafe or missing template variable: '+key);
-      if((key==='CASE_URL'||key==='APP_URL')&&safeLink(value)!==value)
+      if((key==='CASE_URL'||key==='APP_URL'||key==='PDF_URL')&&safeLink(value)!==value)
         throw new Error('Unapproved email template URL');
+    }
+    if(mail.event.eventType==='incident.closed'){
+      const base=new URL(String(t.variables.CASE_URL));
+      if(base.searchParams.has('viewPdf'))throw new Error('Invalid case link');
+      base.searchParams.set('viewPdf','1');
+      if(String(t.variables.PDF_URL)!==base.toString())
+        throw new Error('PDF_URL must match the authenticated incident link');
     }
   }
   if(!Array.isArray(mail.attachments)||mail.attachments.length>1)throw new Error('Invalid attachments');
-  const required=mail.event.eventType==='incident.closed'||mail.event.eventType==='weekly.report'||
-    (mail.event.eventType==='incident.created'&&mail.template!==undefined);
+  const photo=mail.event.eventType==='incident.created'&&mail.template!==undefined;
+  const required=photo||mail.event.eventType==='weekly.report';
   if(required!== (mail.attachments.length===1))throw new Error('Invalid attachment count for event');
   for(const a of mail.attachments){
-    const expected=mail.event.eventType==='weekly.report'?'Informe_semanal.xlsx':'Informe_incidencia.pdf';
-    if(a.filename!==expected || a.content.length>17*1024*1024 ||
-       a.content.length%4!==0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(a.content))
-      throw new Error('Invalid attachment');
+    if(a.content.length>10*1024*1024||a.content.length%4!==0||
+       !/^[A-Za-z0-9+/]*={0,2}$/.test(a.content))throw new Error('Invalid attachment content');
+    if(photo){
+      if(a.content_id!=='incident-photo'||
+         !/^Incidencia_[A-Za-z0-9_-]{1,90}\.(jpg|png)$/.test(a.filename)||
+         !(['image/jpeg','image/png'].includes(String(a.content_type)))||
+         (a.filename.endsWith('.jpg')&&a.content_type!=='image/jpeg')||
+         (a.filename.endsWith('.png')&&a.content_type!=='image/png'))
+        throw new Error('Invalid incident photo CID or type');
+    }else if(a.filename!=='Informe_semanal.xlsx'||a.content_id||a.content_type)
+      throw new Error('Invalid weekly XLSX attachment');
   }
   return renderResendMail(mail.event);
 }
@@ -146,7 +161,7 @@ export async function sendViaResend(
     to:[mail.recipient.trim().toLowerCase()],
     ...(mail.cc?.length?{cc:mail.cc.map(x=>x.trim().toLowerCase())}:{}),
     ...(mail.template?{template:mail.template}:{subject:body.subject,html:body.html,text:body.text}),
-    attachments:mail.attachments.map(x=>({filename:x.filename,content:x.content}))
+    attachments:mail.attachments.map(x=>({filename:x.filename,content:x.content,...(x.content_id?{content_id:x.content_id}:{}),...(x.content_type?{content_type:x.content_type}:{})}))
   };
   // Stable per outbox row. A new random key would defeat provider deduplication.
   const response=await fetchImpl('https://api.resend.com/emails',{

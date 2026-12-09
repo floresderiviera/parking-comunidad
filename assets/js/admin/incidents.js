@@ -128,6 +128,23 @@ async function generateIncidentPdf(row,housingLabel='',options={}){
   doc.save(incidentPdfFilename(row));
 }
 
+// Authenticated email deep-link; URL ownership never bypasses RLS.
+async function openIncidentPdfForRow(row,housingLabel=''){
+  if(row.Estado!=='Cerrada')
+    return generateIncidentPdf(row,housingLabel,{requireAllPhotos:true});
+  const result=await call('downloadIncidentPdf',{id:row.ID_Incidencia});
+  if(result?.missing||!result?.url)throw new Error('El PDF final todavía no está disponible.');
+  return downloadIncidentPdfFile(result.url,row);
+}
+function consumeIncidentPdfDeepLink(incidentId){
+  const u=new URL(location.href);
+  if(u.searchParams.get('viewPdf')!=='1'||u.searchParams.get('openIncident')!==incidentId)
+    return false;
+  u.searchParams.delete('viewPdf');
+  history.replaceState(history.state,'',u.pathname+u.search+u.hash);
+  return true;
+}
+
 function unregisteredCollageItems(rows){
   const items=[],seenIncidents=new Set();
   for(const row of rows||[]){
@@ -821,7 +838,13 @@ async function incidents(openId=''){
       };
     }
 
-    render();if(focusId){const target=rows.find(r=>r.ID_Incidencia===focusId);if(target){showDossier(dossierKey(target));detail(target)}}
+    render();if(focusId){const target=rows.find(r=>r.ID_Incidencia===focusId);if(target){
+      showDossier(dossierKey(target));detail(target);
+      if(consumeIncidentPdfDeepLink(target.ID_Incidencia)){
+        try{await openIncidentPdfForRow(target,recordHousingLabel(target,housingMap[target.ID_Vivienda]));}
+        catch(error){toast(error.message||'No se pudo consultar el PDF.',true)}
+      }
+    }}
   }catch(e){err(e)}
 }
 
