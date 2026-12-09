@@ -89,3 +89,7 @@ La persona operadora compartió resultados del **SQL Editor del proyecto identif
 6. Actualizar esta documentación **en el mismo PR que cambia arquitectura o comportamiento**; enlazar migraciones y runbooks, no copiarlos.
 7. Nunca ejecutar acciones con efecto externo ni activar notificaciones sin autorización explícita y comprobación de bloqueos.
 8. En el siguiente chat, comenzar por: `docs/PROJECT_CONTEXT.md`, estado remoto reciente, PR abiertos y despliegues, sin repetir auditorías generales.
+
+### Fase de extracción del renderizado (PR pendiente)
+
+Un PR separado propone extraer la composición actual a `assets/js/admin/incident-pdf-renderer.js`, inyectando jsPDF, carga de imágenes, puntuación y formateadores. El frontend conserva su wrapper y sus métodos de descarga/Blob. Esto **todavía no implementa** generación automática en Deno, captura histórica ni el adjunto con Resend: requiere adaptador server, permisos de fotos, paridad visual y tests operativos. No activar envíos a raíz de este PR.
