@@ -1,6 +1,6 @@
 -- ROOT incident maintenance: isolated local pgTAP only.
 begin;
-select plan(22);
+select plan(25);
 
 select has_column('public','incidents','merged_into_incident_id','merge target column exists');
 select has_column('public','incidents','merged_followup_id','synthetic follow-up provenance exists');
@@ -224,6 +224,42 @@ select is((select count(*)::int from public.audit_log
     'd3000000-0000-4000-8000-000000000001'::uuid,
     'd3000000-0000-4000-8000-000000000002'::uuid
    )),3,'correction and merge are fully audited');
+
+
+-- Once absorbed, the historical secondary cannot become active again through
+-- normal incident RPCs or a direct follow-up insert.
+set local role authenticated;
+select set_config('request.jwt.claims',
+ '{"sub":"d1000000-0000-4000-8000-000000000002","role":"authenticated"}',true);
+
+select throws_ok(
+  $select public.preview_parking_incident_followup(
+    'd3000000-0000-4000-8000-000000000002','[]'::jsonb)$,
+  'La incidencia fue absorbida por otro expediente.',
+  'absorbed incident cannot be a follow-up anchor'
+);
+
+select throws_ok(
+  $select public.close_parking_incident(
+    'd3000000-0000-4000-8000-000000000002','Sin actuación','No debe cerrarse de nuevo')$,
+  'La incidencia fue absorbida por otro expediente.',
+  'absorbed incident cannot be closed again'
+);
+
+select throws_ok(
+  $insert into public.incident_followups(
+      community_id,incident_id,occurred_at,created_by,attempt_number,observed_plate,observation,relation_key
+    ) values (
+      'd2000000-0000-4000-8000-000000000001',
+      'd3000000-0000-4000-8000-000000000002',
+      now(),'d1000000-0000-4000-8000-000000000002',2,'HM269WD',
+      'Intento directo inválido','DIRECT-AFTER-MERGE'
+    )$,
+  'No se pueden registrar seguimientos sobre una incidencia absorbida.',
+  'direct insert cannot attach a follow-up to absorbed incident'
+);
+
+reset role;
 
 select * from finish();
 rollback;

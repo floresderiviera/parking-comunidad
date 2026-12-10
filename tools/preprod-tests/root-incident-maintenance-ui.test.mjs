@@ -40,6 +40,8 @@ test('merge is non-destructive and preserves sent/sealed history',()=>{
   assert.match(migration,/root_merge_evidence_kind/);
   assert.match(migration,/ROOT_INCIDENT_MERGE/);
   assert.match(migration,/ROOT_INCIDENT_ABSORBED/);
+  assert.match(migration,/merged_into_incident_id is null/);
+  assert.match(migration,/reject_followup_on_absorbed_incident/);
 });
 
 test('absorbed cases leave user reports and mail test lanes',()=>{
