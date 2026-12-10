@@ -4,6 +4,8 @@ import { sendWithPrimaryFailover } from './primary-failover-mail.ts';
 import { processGroupedDispatch } from './grouped-dispatch-worker.ts';
 import { prepareGroupedOfficialPdfs } from './grouped-official-document-preparer.ts';
 import { inspectResendTemplates } from './template-preflight.ts';
+import {listAdminMailCandidates,previewAdminMailTest,sendAdminMailTest}
+  from './admin-mail-test.ts';
 import { diagnoseMailAppConnection } from './apps-script-diagnostic.ts';
 import { isAllowedOrigin, jsonResponse, optionsResponse, corsHeaders } from '../_shared/http.ts';
 
@@ -824,6 +826,70 @@ Deno.serve(async (req:Request)=>{
         // Not an instruction to enable operational sending.
         preflightSendsNoMail:true
       },origin);
+    }
+    if(action==='admin-email-test') {
+      // ADMIN-only; never claims, approves or mutates a real dispatch.
+      const communityId=String(body.community_id||'');
+      if(!/^[a-f0-9]{8}-[a-f0-9-]{27,}$/i.test(communityId))
+        throw new Error('Invalid community id');
+      const caller=await authenticatedAdmin(req,communityId);
+      const access=(req.headers.get('authorization')||'').replace(/^Bearer\s+/i,'');
+      const auth=await service.auth.getUser(access);
+      if(auth.error||!auth.data.user||auth.data.user.id!==caller)
+        throw new Error('Invalid ADMIN session');
+      const member=assertData<RecordRow>(await service.from('community_members')
+        .select('roles,state').eq('community_id',communityId)
+        .eq('user_id',caller).single(),'test ADMIN membership');
+      if(member.state!=='Activo'||!Array.isArray(member.roles)||
+         !member.roles.includes('ADMIN'))throw new Error('Active ADMIN membership required');
+      const profile=assertData<RecordRow>(await service.from('profiles')
+        .select('email,state').eq('user_id',caller).single(),'test ADMIN profile');
+      const email=String(profile.email||'').trim().toLowerCase();
+      if(profile.state!=='Activo'||!email||
+         email!==String(auth.data.user.email||'').trim().toLowerCase())
+        throw new Error('Verified active ADMIN email required');
+      const command=String(body.command||'');
+      if(command==='list'){
+        const candidates=await listAdminMailCandidates(service,communityId);
+        return jsonResponse(200,{ok:true,readOnly:true,candidates},origin);
+      }
+      const dispatchId=String(body.dispatch_id||'');
+      const common={communityId,dispatchId,adminEmail:email,appUrl};
+      if(command==='preview'){
+        const preview=await previewAdminMailTest(service,common);
+        const permitted=Deno.env.get('PARKING_TEST_MAIL_ENABLED')==='true'&&
+          Deno.env.get('OPERATIONAL_EMAILS_DISABLED')==='true'&&
+          Deno.env.get('PARKING_EMAIL_DRY_RUN')==='true'&&
+          Deno.env.get('PARKING_GROUPED_EMAIL_ENABLED')!=='true'&&
+          Deno.env.get('PARKING_TEST_MAIL_LINKS_VERIFIED')==='true'&&
+          Deno.env.get('PARKING_TEST_MAIL_ALLOWED_ADMIN_ID')===caller&&
+          Deno.env.get('PARKING_TEST_MAIL_ALLOWED_EMAIL')?.toLowerCase()===email&&
+          (Deno.env.get('PARKING_TEST_MAIL_ALLOWED_DISPATCH_IDS')||'')
+            .split(',').map(x=>x.trim().toLowerCase()).includes(dispatchId.toLowerCase());
+        return jsonResponse(200,{ok:true,...preview,sendEnabled:!!permitted},origin);
+      }
+      if(command==='send'){
+        const result=await sendAdminMailTest(service,{
+          ...common,adminId:caller,
+          reviewedFingerprint:String(body.reviewed_fingerprint||''),
+          confirmedRecipient:String(body.confirmed_recipient||''),
+          confirmation:String(body.confirmation||''),
+          env:{
+            PARKING_TEST_MAIL_ENABLED:Deno.env.get('PARKING_TEST_MAIL_ENABLED'),
+            OPERATIONAL_EMAILS_DISABLED:Deno.env.get('OPERATIONAL_EMAILS_DISABLED'),
+            PARKING_EMAIL_DRY_RUN:Deno.env.get('PARKING_EMAIL_DRY_RUN'),
+            PARKING_GROUPED_EMAIL_ENABLED:Deno.env.get('PARKING_GROUPED_EMAIL_ENABLED'),
+            PARKING_TEST_MAIL_LINKS_VERIFIED:Deno.env.get('PARKING_TEST_MAIL_LINKS_VERIFIED'),
+            PARKING_TEST_MAIL_ALLOWED_ADMIN_ID:Deno.env.get('PARKING_TEST_MAIL_ALLOWED_ADMIN_ID'),
+            PARKING_TEST_MAIL_ALLOWED_EMAIL:Deno.env.get('PARKING_TEST_MAIL_ALLOWED_EMAIL'),
+            PARKING_TEST_MAIL_ALLOWED_DISPATCH_IDS:Deno.env.get('PARKING_TEST_MAIL_ALLOWED_DISPATCH_IDS')
+          },
+          resend:{apiKey:Deno.env.get('RESEND_API_KEY')||'',
+            from:Deno.env.get('RESEND_FROM_EMAIL')||''}
+        });
+        return jsonResponse(200,result,origin);
+      }
+      throw new Error('Invalid ADMIN mail test action');
     }
     if(action==='download-official-pdf') {
       const incidentId=String(body.incident_id||'');

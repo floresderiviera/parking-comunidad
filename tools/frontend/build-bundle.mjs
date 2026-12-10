@@ -19,6 +19,7 @@ const sources = [
   'assets/js/admin/incidents.js',
   'assets/js/admin/audit.js',
   'assets/js/owner/owner.js',
+  'assets/js/admin/mail-test.js',
 ];
 
 const output = 'assets/js/app.bundle.js';

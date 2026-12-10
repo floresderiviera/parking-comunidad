@@ -47,7 +47,7 @@ function photoFilename(reason:unknown,contentType:string):string{
     .replace(/[^a-zA-Z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,80)||'Incidencia';
   return 'Incidencia_'+title+(contentType==='image/png'?'.png':'.jpg');
 }
-async function incidentPhoto(service:any,row:Row,incident:Row):Promise<ResendMail['attachments']>{
+export async function incidentPhoto(service:any,row:Row,incident:Row):Promise<ResendMail['attachments']>{
   const original=String(incident.photo_url||'');
   if(!original.startsWith('storage:'))throw new Error('INCIDENT_PRIMARY_PHOTO_MISSING');
   const path=original.slice('storage:'.length);
@@ -115,7 +115,7 @@ function b64(bytes:Uint8Array):string{
     result+=String.fromCharCode(...bytes.slice(i,i+8192));
   return btoa(result);
 }
-async function eventMembers(service:any,communityId:string){
+export async function eventMembers(service:any,communityId:string){
   const members=read<Row[]>(await service.from('community_members')
     .select('user_id,community_id,state,roles').eq('community_id',communityId),'members')||[];
   const ids=[...new Set(members.map(x=>x.user_id))];
