@@ -261,7 +261,7 @@ function parkingScorePanel(row,all,ownerId,options={}){
  const scope=parkingOwnerScoreScope(row,all,state.cache.formOptions?.housing||[],ownerId);
  const {home,owned}=scope;
  const rules=options.rules||parkingComplianceActiveRules();
- const current=parkingScore(home,{rules}),person=scope.ownerId?parkingScore(owned,{rules}):null;
+ const current=parkingScore(home,{rules}),person=scope.ownerId&&owned.length?parkingScore(owned,{rules}):null;
  const prospective=options.action?parkingScore(home,{rules,closeId:row.ID_Incidencia,action:options.action}):null;
  const nextOwner=options.action&&scope.ownerId?parkingScore(owned,{rules,closeId:row.ID_Incidencia,action:options.action}):null;
  const result=(name,score,after)=>`<div class="card incident-stat-card" style="flex:1;min-width:220px">
@@ -275,7 +275,7 @@ function parkingScorePanel(row,all,ownerId,options={}){
    <div class="head"><h3>Antecedentes y puntuación de cumplimiento</h3><span class="system-pill ok">Reglas v${esc(rules.version||0)}</span></div>
    <p class="muted">Índice explicable de ${esc(rules.window_days)} días. Las solicitudes no descuentan puntos. Los cierres anulados, infundados, sin actuación o con datos corregidos se excluyen.</p>
    <div style="display:flex;flex-wrap:wrap;gap:.75rem">${result('Vivienda',current,prospective)}${result('Propietario',person,nextOwner)}</div>
-   ${scope.aligned?'<p class="muted"><b>Propietario con una sola vivienda:</b> el índice coincide con el de la vivienda porque el ámbito es el mismo.'+(scope.hasUnknownHistory?' Hay incidencias sin responsable histórico verificado; esta equivalencia del índice no atribuye responsabilidad por esos hechos.':'')+'</p>':''}
+   ${scope.aligned?'<p class="muted"><b>Historial coincidente:</b> vivienda y propietario incluyen exactamente las mismas incidencias atribuibles.</p>':scope.hasUnknownHistory?'<p class="muted"><b>Índices independientes:</b> la vivienda incluye incidencias sin responsable histórico verificado. El propietario solo incluye hechos atribuidos a esa persona.</p>':scope.soleDwelling?'<p class="muted"><b>Índices independientes:</b> tener una única vivienda no garantiza historiales atribuibles idénticos.</p>':''}
    <p class="muted">Origen: reglas activas de la comunidad y fundamentos congelados al cerrar. Eventos vinculados se computan una sola vez (${current.duplicates} duplicado${current.duplicates===1?'':'s'} excluido${current.duplicates===1?'':'s'}).</p>
    <details><summary>Ver antecedentes y desglose</summary>
    <ul>${entries.map(x=>`<li>${esc(shortDateTime(x.row.FechaHora))} · ${esc(x.row.Tipo)} · ${esc(x.row.Estado)} · ${x.attempts+1} intentos · ${x.loss?`−${x.loss}`:'0'} puntos · ${esc(x.origin)}${x.linked>1?` · ${x.linked} eventos vinculados`:''}</li>`).join('')||'<li>Sin antecedentes computables.</li>'}</ul>

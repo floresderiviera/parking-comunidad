@@ -64,11 +64,17 @@ function parkingOwnerScoreScope(row,all,housing,ownerAtEvent=''){
  const owned=ownerId?all.filter(x=>x.ID_PropietarioAlHecho===ownerId):[];
  const soleDwelling=!!homeId&&!!ownerId&&currentOwner===ownerId&&
    (housing||[]).filter(h=>h.ResponsableUserId===ownerId).length===1;
+ const hasUnknownHistory=home.some(x=>!x.ID_PropietarioAlHecho);
  const conflictingOwner=home.some(x=>x.ID_PropietarioAlHecho&&x.ID_PropietarioAlHecho!==ownerId);
  const anotherHistoricalDwelling=owned.some(x=>x.ID_Vivienda!==homeId);
- const aligned=soleDwelling&&!conflictingOwner&&!anotherHistoricalDwelling;
- return {home,ownerId,owned:aligned?home:owned,aligned,
-   hasUnknownHistory:aligned&&home.some(x=>!x.ID_PropietarioAlHecho)};
+ // The owner index is always restricted to historically attributed cases.
+ // Never replace an owner's incidents with the full dwelling history.
+ const ownerIncidentIds=new Set(owned.map(x=>String(x.ID_Incidencia||'')));
+ const identicalHistory=home.length===owned.length&&
+   home.every(x=>ownerIncidentIds.has(String(x.ID_Incidencia||'')));
+ const aligned=soleDwelling&&!hasUnknownHistory&&!conflictingOwner&&
+   !anotherHistoricalDwelling&&identicalHistory;
+ return {home,ownerId,owned,aligned,soleDwelling,hasUnknownHistory};
 }
 
 function parkingScore(rows,options={}){

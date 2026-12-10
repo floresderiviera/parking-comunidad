@@ -38,12 +38,12 @@ const PARKING_I18N={
       pdfServerOpenFailed:'No se pudo abrir el PDF oficial.',
       currentPlateHouseHeading:'Coincidencia actual de matrícula y vivienda.',
       currentPlateHouseNote:'La vivienda se muestra como referencia para revisar el expediente. No modifica la vivienda ni el propietario atribuidos en la fecha de la incidencia ni sus puntuaciones.',
-      singleHomeIndexHeading:'Propietario con una sola vivienda:',
-      singleHomeHousingHeading:'Propietario con vivienda única:',
-      singleHomeIndexInfo:'el índice coincide con el de la vivienda porque el ámbito es el mismo.',
-      singleHomeUnknownInfo:'Hay incidencias sin responsable histórico verificado; esta equivalencia del índice no atribuye responsabilidad por esos hechos.',
-      singleHomeHousingInfo:'el índice es el mismo que el de su vivienda.',
-      singleHomeHousingCaveat:'La equivalencia de índices no atribuye responsabilidad por las incidencias sin propietario histórico verificado.'
+      singleHomeIndexHeading:'Historial coincidente:',
+      singleHomeHousingHeading:'Historial coincidente:',
+      singleHomeIndexInfo:'la vivienda y el propietario incluyen los mismos hechos históricamente atribuibles.',
+      singleHomeUnknownInfo:'Los hechos sin propietario histórico verificado se incluyen en la vivienda, pero no en el índice personal.',
+      singleHomeHousingInfo:'los índices coinciden cuando se calculan sobre idénticos antecedentes atribuibles.',
+      singleHomeHousingCaveat:'Una única vivienda no convierte hechos sin propietario histórico en hechos atribuibles.'
     },
     auth:{
       signIn:'Iniciar sesión',
@@ -147,12 +147,12 @@ const PARKING_I18N={
       pdfServerOpenFailed:'Could not open the official PDF.',
       currentPlateHouseHeading:'Current plate and property match.',
       currentPlateHouseNote:'The property is shown as a reference for reviewing this case. This does not change the property, owner at the time, or historical scores.',
-      singleHomeIndexHeading:'Owner with one property:',
-      singleHomeHousingHeading:'Owner with one property:',
-      singleHomeIndexInfo:'the score matches the property score because both cover the same cases.',
-      singleHomeUnknownInfo:'Some cases have no verified historical owner; equal scores do not attribute responsibility for those cases.',
-      singleHomeHousingInfo:'the score matches the property score.',
-      singleHomeHousingCaveat:'Equal scores do not assign responsibility for cases whose historical owner is unverified.'
+      singleHomeIndexHeading:'Matching history:',
+      singleHomeHousingHeading:'Matching history:',
+      singleHomeIndexInfo:'property and owner include exactly the same historically attributable cases.',
+      singleHomeUnknownInfo:'Cases without verified historical ownership count for the property but not the individual owner.',
+      singleHomeHousingInfo:'scores match when they cover exactly the same attributable cases.',
+      singleHomeHousingCaveat:'Having one property does not assign unverified cases to the owner.'
     },
     auth:{
       signIn:'Sign in',
@@ -425,6 +425,14 @@ const PARKING_UI_EN_EXACT={
   "Las solicitudes no descuentan puntos.": "Requests do not reduce the score.",
   "Reglas iniciales": "Initial rules",
   "Índice de cumplimiento": "Compliance index",
+  "Historial coincidente:": "Matching history:",
+  "Índices independientes:": "Independent scores:",
+  "vivienda y propietario incluyen exactamente las mismas incidencias atribuibles.": "property and owner include exactly the same attributable incidents.",
+  "vivienda y propietario incluyen las mismas incidencias atribuibles.": "property and owner include the same attributable incidents.",
+  "la vivienda incluye incidencias sin responsable histórico verificado. El propietario solo incluye hechos atribuidos a esa persona.": "the property includes incidents without verified historical ownership. The owner score only includes cases attributed to that person.",
+  "la vivienda incluye hechos sin responsable histórico verificado. Esos hechos no se atribuyen al propietario.": "the property includes cases without verified historical ownership. Those cases are not attributed to the owner.",
+  "tener una única vivienda no garantiza historiales atribuibles idénticos.": "owning one property does not guarantee identical attributable histories.",
+  "una sola vivienda no garantiza antecedentes atribuibles idénticos.": "owning one property does not guarantee identical attributable histories.",
   "Puntuación vivienda": "Property score",
   "Puntuación propietario": "Owner score",
   "Sin historial atribuible": "No attributable history",
@@ -2483,11 +2491,17 @@ function parkingOwnerScoreScope(row,all,housing,ownerAtEvent=''){
  const owned=ownerId?all.filter(x=>x.ID_PropietarioAlHecho===ownerId):[];
  const soleDwelling=!!homeId&&!!ownerId&&currentOwner===ownerId&&
    (housing||[]).filter(h=>h.ResponsableUserId===ownerId).length===1;
+ const hasUnknownHistory=home.some(x=>!x.ID_PropietarioAlHecho);
  const conflictingOwner=home.some(x=>x.ID_PropietarioAlHecho&&x.ID_PropietarioAlHecho!==ownerId);
  const anotherHistoricalDwelling=owned.some(x=>x.ID_Vivienda!==homeId);
- const aligned=soleDwelling&&!conflictingOwner&&!anotherHistoricalDwelling;
- return {home,ownerId,owned:aligned?home:owned,aligned,
-   hasUnknownHistory:aligned&&home.some(x=>!x.ID_PropietarioAlHecho)};
+ // The owner index is always restricted to historically attributed cases.
+ // Never replace an owner's incidents with the full dwelling history.
+ const ownerIncidentIds=new Set(owned.map(x=>String(x.ID_Incidencia||'')));
+ const identicalHistory=home.length===owned.length&&
+   home.every(x=>ownerIncidentIds.has(String(x.ID_Incidencia||'')));
+ const aligned=soleDwelling&&!hasUnknownHistory&&!conflictingOwner&&
+   !anotherHistoricalDwelling&&identicalHistory;
+ return {home,ownerId,owned,aligned,soleDwelling,hasUnknownHistory};
 }
 
 function parkingScore(rows,options={}){
@@ -4045,7 +4059,7 @@ async function housingDetailView(id){
     const ownerIncs=d.ownerIncidents||[];
     const scoreCases=[...new Map([...incs,...ownerIncs].map(x=>[x.ID_Incidencia,x])).values()];
     const ownerScope=parkingOwnerScoreScope({ID_Vivienda:h.ID_Vivienda},scoreCases,d.ownerDwellings||[],h.ResponsableUserId||'');
-    const homeScore=parkingScore(incs),ownerScore=ownerScope.ownerId?parkingScore(ownerScope.owned):null;
+    const homeScore=parkingScore(incs),ownerScore=ownerScope.ownerId&&ownerScope.owned.length?parkingScore(ownerScope.owned):null;
     const now=Date.now(),withinDays=(x,n)=>{const t=Date.parse(x.FechaHora||'');return Number.isFinite(t)&&t<=now&&t>=now-n*86400000};
     const historic=(items,openTest)=>({
       total:items.length,
@@ -4085,7 +4099,7 @@ async function housingDetailView(id){
       <section class="summary-section"><div class="head"><h2>Índice de cumplimiento</h2></div><div class="summary-grid">
 ${card(homeScore.score+"/100","Puntuación vivienda",homeScore.open+" abiertas · "+homeScore.closed+" cerradas con actuación · "+homeScore.followups+" seguimientos")}
 ${card(ownerScore?ownerScore.score+"/100":"Sin datos","Puntuación propietario",ownerScore?ownerScore.open+" abiertas · "+ownerScore.closed+" cerradas con actuación · "+ownerScore.followups+" seguimientos":"Sin atribución verificada")}
-${ownerScope.aligned?'<p class="muted"><b>Propietario con vivienda única:</b> el índice es el mismo que el de su vivienda.'+(ownerScope.hasUnknownHistory?' La equivalencia de índices no atribuye responsabilidad por las incidencias sin propietario histórico verificado.':'')+'</p>':''}
+${ownerScope.aligned?'<p class="muted"><b>Historial coincidente:</b> vivienda y propietario incluyen las mismas incidencias atribuibles.</p>':ownerScope.hasUnknownHistory?'<p class="muted"><b>Índices independientes:</b> la vivienda incluye hechos sin responsable histórico verificado. Esos hechos no se atribuyen al propietario.</p>':ownerScope.soleDwelling?'<p class="muted"><b>Índices independientes:</b> una sola vivienda no garantiza antecedentes atribuibles idénticos.</p>':''}
 </div></section>
 <section class="summary-section"><div class="head"><h2>Historial y reincidencias</h2></div><div class="summary-grid">
         ${card(houseStats.total,'Incidencias históricas',`${houseStats.open} abiertas · ${houseStats.total-houseStats.open} cerradas`,'history-incidents')}
@@ -5506,7 +5520,7 @@ function parkingScorePanel(row,all,ownerId,options={}){
  const scope=parkingOwnerScoreScope(row,all,state.cache.formOptions?.housing||[],ownerId);
  const {home,owned}=scope;
  const rules=options.rules||parkingComplianceActiveRules();
- const current=parkingScore(home,{rules}),person=scope.ownerId?parkingScore(owned,{rules}):null;
+ const current=parkingScore(home,{rules}),person=scope.ownerId&&owned.length?parkingScore(owned,{rules}):null;
  const prospective=options.action?parkingScore(home,{rules,closeId:row.ID_Incidencia,action:options.action}):null;
  const nextOwner=options.action&&scope.ownerId?parkingScore(owned,{rules,closeId:row.ID_Incidencia,action:options.action}):null;
  const result=(name,score,after)=>`<div class="card incident-stat-card" style="flex:1;min-width:220px">
@@ -5520,7 +5534,7 @@ function parkingScorePanel(row,all,ownerId,options={}){
    <div class="head"><h3>Antecedentes y puntuación de cumplimiento</h3><span class="system-pill ok">Reglas v${esc(rules.version||0)}</span></div>
    <p class="muted">Índice explicable de ${esc(rules.window_days)} días. Las solicitudes no descuentan puntos. Los cierres anulados, infundados, sin actuación o con datos corregidos se excluyen.</p>
    <div style="display:flex;flex-wrap:wrap;gap:.75rem">${result('Vivienda',current,prospective)}${result('Propietario',person,nextOwner)}</div>
-   ${scope.aligned?'<p class="muted"><b>Propietario con una sola vivienda:</b> el índice coincide con el de la vivienda porque el ámbito es el mismo.'+(scope.hasUnknownHistory?' Hay incidencias sin responsable histórico verificado; esta equivalencia del índice no atribuye responsabilidad por esos hechos.':'')+'</p>':''}
+   ${scope.aligned?'<p class="muted"><b>Historial coincidente:</b> vivienda y propietario incluyen exactamente las mismas incidencias atribuibles.</p>':scope.hasUnknownHistory?'<p class="muted"><b>Índices independientes:</b> la vivienda incluye incidencias sin responsable histórico verificado. El propietario solo incluye hechos atribuidos a esa persona.</p>':scope.soleDwelling?'<p class="muted"><b>Índices independientes:</b> tener una única vivienda no garantiza historiales atribuibles idénticos.</p>':''}
    <p class="muted">Origen: reglas activas de la comunidad y fundamentos congelados al cerrar. Eventos vinculados se computan una sola vez (${current.duplicates} duplicado${current.duplicates===1?'':'s'} excluido${current.duplicates===1?'':'s'}).</p>
    <details><summary>Ver antecedentes y desglose</summary>
    <ul>${entries.map(x=>`<li>${esc(shortDateTime(x.row.FechaHora))} · ${esc(x.row.Tipo)} · ${esc(x.row.Estado)} · ${x.attempts+1} intentos · ${x.loss?`−${x.loss}`:'0'} puntos · ${esc(x.origin)}${x.linked>1?` · ${x.linked} eventos vinculados`:''}</li>`).join('')||'<li>Sin antecedentes computables.</li>'}</ul>

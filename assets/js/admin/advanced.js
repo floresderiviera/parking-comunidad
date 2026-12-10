@@ -71,7 +71,7 @@ async function housingDetailView(id){
     const ownerIncs=d.ownerIncidents||[];
     const scoreCases=[...new Map([...incs,...ownerIncs].map(x=>[x.ID_Incidencia,x])).values()];
     const ownerScope=parkingOwnerScoreScope({ID_Vivienda:h.ID_Vivienda},scoreCases,d.ownerDwellings||[],h.ResponsableUserId||'');
-    const homeScore=parkingScore(incs),ownerScore=ownerScope.ownerId?parkingScore(ownerScope.owned):null;
+    const homeScore=parkingScore(incs),ownerScore=ownerScope.ownerId&&ownerScope.owned.length?parkingScore(ownerScope.owned):null;
     const now=Date.now(),withinDays=(x,n)=>{const t=Date.parse(x.FechaHora||'');return Number.isFinite(t)&&t<=now&&t>=now-n*86400000};
     const historic=(items,openTest)=>({
       total:items.length,
@@ -111,7 +111,7 @@ async function housingDetailView(id){
       <section class="summary-section"><div class="head"><h2>Índice de cumplimiento</h2></div><div class="summary-grid">
 ${card(homeScore.score+"/100","Puntuación vivienda",homeScore.open+" abiertas · "+homeScore.closed+" cerradas con actuación · "+homeScore.followups+" seguimientos")}
 ${card(ownerScore?ownerScore.score+"/100":"Sin datos","Puntuación propietario",ownerScore?ownerScore.open+" abiertas · "+ownerScore.closed+" cerradas con actuación · "+ownerScore.followups+" seguimientos":"Sin atribución verificada")}
-${ownerScope.aligned?'<p class="muted"><b>Propietario con vivienda única:</b> el índice es el mismo que el de su vivienda.'+(ownerScope.hasUnknownHistory?' La equivalencia de índices no atribuye responsabilidad por las incidencias sin propietario histórico verificado.':'')+'</p>':''}
+${ownerScope.aligned?'<p class="muted"><b>Historial coincidente:</b> vivienda y propietario incluyen las mismas incidencias atribuibles.</p>':ownerScope.hasUnknownHistory?'<p class="muted"><b>Índices independientes:</b> la vivienda incluye hechos sin responsable histórico verificado. Esos hechos no se atribuyen al propietario.</p>':ownerScope.soleDwelling?'<p class="muted"><b>Índices independientes:</b> una sola vivienda no garantiza antecedentes atribuibles idénticos.</p>':''}
 </div></section>
 <section class="summary-section"><div class="head"><h2>Historial y reincidencias</h2></div><div class="summary-grid">
         ${card(houseStats.total,'Incidencias históricas',`${houseStats.open} abiertas · ${houseStats.total-houseStats.open} cerradas`,'history-incidents')}
