@@ -139,7 +139,9 @@ export async function previewAdminMailTest(service:any,args:{
     ?await resolveCurrentIncidentDwellingPreview(service,x.row,x.caseRow)
     :{label:null,source:null};
   return {
-    readOnly:true,dispatchId:x.id,eventType:x.row.event_type,
+    readOnly:true,contractVersion:'mail-release-e1-v1',
+    edgeCapabilities:{compactDwelling:true,requestPreview:true},
+    dispatchId:x.id,eventType:x.row.event_type,
     reason:x.row.type_label||'',eventAt:x.row.event_at,
     plate:x.fields.plate,observedPlate:x.fields.observedPlate,
     dwellingLabel:x.fields.dwelling,dwellingVerified:x.fields.dwellingVerified,

@@ -84,3 +84,20 @@ test('closed formerly unregistered plate preserves original reason and blocks cr
    '../../supabase/functions/parking-notifications/admin-mail-test.ts',import.meta.url),'utf8');
  assert.match(adminBackend,/incident\.state==='Abierta'/);
 });
+
+test('preview contract rejects a legacy Edge even if variables look valid',()=>{
+ const base={
+  readOnly:true,contractVersion:'mail-release-e1-v1',
+  edgeCapabilities:{compactDwelling:true,requestPreview:true},
+  eventType:'request.created',plate:'1234ABC',dwellingLabel:'Bloque 3, 2 A',
+  dwellingVerified:true,registrationAt:'2026-12-10T10:00:00Z',
+  template:{id:'parking-request-notice',variables:{
+   REFERENCE:'ref',REQUEST_TYPE:'Reemplazo',PLATE:'1234ABC',
+   DWELLING:'Bloque 3, 2 A',CREATED_AT:'10/12/2026, 11:00',
+   CASE_URL:'https://floresderiviera.github.io/parking-comunidad/?openRequest=ref'
+  }}
+ };
+ assert.equal(context.verifyAdminEmailPreviewContract(base),true);
+ assert.equal(context.verifyAdminEmailPreviewContract({...base,contractVersion:'legacy'}),false);
+ assert.equal(context.verifyAdminEmailPreviewContract({...base,edgeCapabilities:{compactDwelling:true,requestPreview:false}}),false);
+});

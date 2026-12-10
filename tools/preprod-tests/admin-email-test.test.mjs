@@ -138,6 +138,9 @@ test('candidate list and preview are read-only and preserve real To/CC',async()=
   assert.equal(candidates[0].dispatchId,did);
   const p=await previewAdminMailTest(f.service,f.common);
   assert.equal(p.readOnly,true);
+  assert.equal(p.contractVersion,'mail-release-e1-v1');
+  assert.equal(p.edgeCapabilities.compactDwelling,true);
+  assert.equal(p.edgeCapabilities.requestPreview,true);
   assert.equal(p.testTo,'admin@example.invalid');
   assert.deepEqual(p.testCc,[]);
   assert.equal(p.originalTo,'owner@example.invalid');

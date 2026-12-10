@@ -13,3 +13,5 @@ Fuera de alcance: SQL/migraciones, Cron, secretos, publicación Resend, recovery
 - `request.created` y `request.resolved` se previsualizan con contrato real, sin habilitar SEND.
 - La resolución de solicitud expone CREATED_AT, RESOLVED_AT y RESULT.
 - Los textos de solicitud no presentan la advertencia histórica específica de incidencias.
+
+- Cada preview exige también `mail-release-e1-v1`; una Edge v70/#112 queda bloqueada aunque devuelva variables con forma válida.

@@ -58,7 +58,10 @@ function verifyAdminEmailPreviewContract(result){
     'request.resolved':{id:'solicitud-resuelta',keys:['REFERENCE','REQUEST_TYPE','PLATE','DWELLING','CREATED_AT','RESOLVED_AT','RESULT','CASE_URL']}
   };
   const c=contracts[result?.eventType],vars=result?.template?.variables;
-  if(!c||result?.readOnly!==true||!vars)return false;
+  if(!c||result?.readOnly!==true||
+     result?.contractVersion!=='mail-release-e1-v1'||
+     result?.edgeCapabilities?.compactDwelling!==true||
+     result?.edgeCapabilities?.requestPreview!==true||!vars)return false;
   const text=v=>typeof v==='string'&&v.trim().length>0;
   const clock=v=>text(v)&&/^\d{2}\/\d{2}\/\d{4},\s\d{2}:\d{2}$/.test(v);
   return result.template.id===c.id&&Object.keys(vars).length===c.keys.length&&c.keys.every(k=>text(vars[k]))&&
