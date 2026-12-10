@@ -437,7 +437,9 @@ test('closure requires final official PDF; never reconstruct from mutable incide
   assert.equal(p.closedPdfReady,true);
   assert.equal(p.template.variables.CREATED_AT,'07/12/2026, 09:30');
   assert.equal(p.template.variables.CLOSED_AT,'09/12/2026, 13:00');
-  assert.equal(p.template.variables.DWELLING,'No identificada');
+  assert.equal(p.template.variables.DWELLING,currentHome);
+  assert.equal(p.dwellingSource,'current');
+  assert.equal(p.dwellingVerified,false);
   assert.equal(p.eligible,true);
   assert.equal(p.photoDataUrl,null);
   assert.equal(p.template.variables.PDF_URL,p.template.variables.CASE_URL+'&viewPdf=1');
