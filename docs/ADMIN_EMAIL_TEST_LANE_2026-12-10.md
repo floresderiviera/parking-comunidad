@@ -7,7 +7,7 @@ Base: PR #104 fusionado en supabase-poc, frontend PRE y Edge v64. La base Supaba
 
 Verificar los correos reales de **creación** y **cierre** desde la aplicación sin enviar a propietarios ni ADMIN CC, sin consumir ni modificar filas reales de parking_notification_dispatch y sin crear incidencias sintéticas en la base compartida.
 
-La pestaña **Configuración → Pruebas de correo** está limitada a usuarios con acceso a Sistema. El backend exige además una sesión Supabase válida, perfil Activo y pertenencia activa **ADMIN** en la comunidad (ROOT sin ADMIN activo no basta). No se aceptan direcciones de destino desde el navegador.
+La pestaña **Configuración → Pruebas de correo** está limitada a usuarios con acceso a Sistema (ROOT). El backend exige una sesión Supabase válida y perfil Activo. Para `list`/`preview`, permite a ROOT **solo lectura** aunque no tenga fila propia en `community_members`; también permite a un ADMIN activo de la comunidad. Para `send`, exige **adicionalmente** una pertenencia activa ADMIN, también cuando el usuario es ROOT. No se aceptan direcciones de destino desde el navegador. Un usuario ROOT sin membresía ADMIN jamás puede enviar.
 
 ### Camino 1: lista y vista previa (solo lectura)
 
@@ -53,7 +53,9 @@ Antes de llamar al proveedor crea **una única reserva duradera** (Storage priva
 
 - Tests offline contra servicios, Storage y remitente ficticios; no llaman al proveedor real.
 - CI frontend, i18n, Deno y Supabase aislado en verde.
-- Vista previa ADMIN autorizada; PROPIETARIO/CONTROL/ROOT sin membresía ADMIN rechazados por la Edge.
+- Lista y vista previa: ROOT activo sin membresía ADMIN puede consultar; ADMIN activo puede consultar; PROPIETARIO/CONTROL y perfiles inactivos son rechazados por la Edge.
+- Envío: ROOT sin membresía ADMIN también es rechazado; solo ADMIN activo puede pasar al control de secretos, lista de eventos y confirmación; todas estas puertas permanecen cerradas por defecto.
+- Ausencia de membresía tratada como dato nulo opcional en ROOT (sin `.single()`); los errores reales de consulta o duplicidad no se ocultan.
 - Coincidencia exacta del fichero JPEG, variables y dos links en cierre.
 - Denegación de cualquier intento de destinatario externo, CC, pérdida de evidencia o cambio de foto entre previsualización y envío.
 - Idempotencia de la reserva de Storage: un solo intento; fallo incierto bloqueado.
