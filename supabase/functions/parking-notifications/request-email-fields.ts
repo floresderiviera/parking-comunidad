@@ -28,7 +28,9 @@ export async function resolveRequestEmailFields(service:any,row:Row,members:Memb
   // Every request is created from a registered vehicle and a required dwelling.
   // Never substitute missing source data with a benign-looking label: block
   // only this event for manual review instead.
-  const raw=String(req.origin_plate||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+  const plateSource=String(req.origin_plate||'').trim().toUpperCase();
+  if(/[<>\r\n]/.test(plateSource))throw new Error('REQUEST_EMAIL_HISTORIC_PLATE_MISSING');
+  const raw=plateSource.replace(/[^A-Z0-9]/g,'');
   if(!/^[A-Z0-9]{2,12}$/.test(raw))
     throw new Error('REQUEST_EMAIL_HISTORIC_PLATE_MISSING');
   if(!req.dwelling_id)
