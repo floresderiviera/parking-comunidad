@@ -23,13 +23,19 @@ insert into auth.users (
 insert into public.communities(id,slug,name)
 values ('d2000000-0000-4000-8000-000000000001','root-maint-test','ROOT Maintenance Test');
 
+-- ROOT is provisioned only from a backend-safe service-role context and deliberately
+-- has no community_members row. Reproduce that invariant in the isolated fixture.
+select set_config('request.jwt.claim.role','service_role',true);
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
 update public.profiles set name='ROOT Test',state='Activo',is_root=true
  where user_id='d1000000-0000-4000-8000-000000000001';
+select set_config('request.jwt.claim.role','',true);
+select set_config('request.jwt.claims','{}',true);
+
 update public.profiles set name='ADMIN Test',state='Activo',is_root=false
  where user_id='d1000000-0000-4000-8000-000000000002';
 
 insert into public.community_members(community_id,user_id,roles,state) values
- ('d2000000-0000-4000-8000-000000000001','d1000000-0000-4000-8000-000000000001',array['ADMIN'],'Activo'),
  ('d2000000-0000-4000-8000-000000000001','d1000000-0000-4000-8000-000000000002',array['ADMIN'],'Activo');
 
 insert into public.incidents(
