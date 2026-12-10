@@ -1066,6 +1066,7 @@ Object.assign(PARKING_UI_EN_EXACT,{
 });
 
 Object.assign(PARKING_UI_EN_EXACT,{
+  "Backend de correo desactualizado o contrato incompleto. La previsualización y el envío permanecen bloqueados.": "Email backend is outdated or its contract is incomplete. Preview and sending remain blocked.",
   "Pruebas de correo": "Email tests",
   "Previsualización de correos de incidencia": "Incident email preview",
   "Consulta una incidencia real sin crear registros nuevos ni alterar su cola. La fotografía es privada y solo se muestra a ADMIN.": "Review a real incident without creating records or changing its queue. The private photograph is only shown to ADMIN.",

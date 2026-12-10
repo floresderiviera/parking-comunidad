@@ -68,3 +68,9 @@ Antes de llamar al proveedor crea **una única reserva duradera** (Storage priva
 3. Aprobar **separadamente** el despliegue Edge compartido, manteniendo las puertas de pruebas apagadas.
 4. Aprobar **separadamente** un único email de prueba a ADMIN tras revisar su contenido, destinatario y enlaces.
 5. Comprobar recepción efectiva. Mantener fuera de alcance los seis envíos reales hasta aprobación posterior.
+
+## Rectificación del estado — 10/12/2026, posterior al PR #107
+La cabecera «candidato en PR, Edge v64» es histórica. PR #105, #106 y #107 están fusionados. Pages PRE desplegó el merge #107 (SHA `1718a008`); última Edge activa comunicada: **v66**, anterior a ese merge, sin lectura remota posterior. No asumir contrato #107 desplegado en Edge.
+La captura PRE muestra `incident-notification` con solo REFERENCE, CASE_URL, INCIDENT_TYPE y CREATED_AT; frontend nuevo muestra «No consta/No identificada» sin que Edge lo confirme. La guardia propuesta exige `PLATE`, `DWELLING`, valores consistentes, `registrationAt`, fecha/hora y alias correcto. Incompatibilidad = error visible, `reviewed=null` y ningún botón de prueba.
+Vivienda histórica desde `event_snapshot.official_document` v1 del evento; si falta sello válido «No identificada», no utilizar responsable actual. Matrícula sigue congelada en el evento. Lista/preview solo lectura, send requiere ADMIN activo, flags, fingerprint, allowlist y reserva one-shot. No se ha enviado ninguna prueba.
+

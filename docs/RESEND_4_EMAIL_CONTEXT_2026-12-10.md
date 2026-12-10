@@ -23,3 +23,8 @@ Fecha/hora: dd/mm/yyyy, HH:mm en Europe/Madrid. Cierre y resolución incluyen ta
 2. Comparar el HTML del ZIP con la versión publicada en Resend: los originales del ZIP provienen de una copia local anterior. Conservar alias, asuntos, remitente y posibles correcciones estilísticas posteriores. Registrar variables string exactas y publicar solo de forma coordinada con el backend compatible.
 3. Mantener el worker bloqueado, Cron inactivo, sin cambios de secretos, SQL, colas, seis aperturas, 17 cierres históricos ni 11 recuperaciones.
 4. Después, probar vista previa y, bajo autorización separada, un único envío a ADMIN verificado.
+
+## Actualización 10/12/2026 posterior a merge
+El estado inicial «candidato para revisión» es histórico: **PR #107 está fusionado** en `supabase-poc` (merge SHA `1718a008`), Pages PRE success. **Esto NO publica los HTML ni despliega Edge**. El ZIP de referencia es `Plantillas_Resend_Originales_Actualizadas_5_Correos.zip`, con cinco HTML y contrato validado offline, Weekly intacto.
+Vivienda solo si existe sello `event_snapshot.official_document` v1 del mismo evento. Los antiguos snapshots resumidos no prueban vivienda; devolver «No identificada» sin consultar responsable actual. Matrícula desde infraction_plate/fallback observed_plate. Solicitudes mantienen matrícula y vivienda obligatorias. Ver [plan](MAIL_PREVIEW_CONTRACT_RELEASE_2026-12-10.md).
+

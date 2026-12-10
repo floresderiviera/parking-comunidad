@@ -151,26 +151,40 @@ test('candidate list and preview are read-only and preserve real To/CC',async()=
   assert.equal(f.sends.length,0);
   assert.equal(f.tables.parking_notification_dispatch[0].state,'pending');
 });
-test('dwelling only appears when frozen recipient matches historical attribution',async()=>{
-  const f=fixture({incident:{responsible_at_event_user_id:owner}});
+test('sealed original dwelling survives later ownership and incidence changes',async()=>{
+  const frozen={schema:'parking-official-document-v1',
+    community_id:cid,entity_id:eid,event_type:'incident.created',event_at:eventAt,
+    housing_label:'Bloque 3, 2 A',
+    case:{ID_Vivienda:uuid(20),Bloque:'3',Planta:'2',Apartamento:'A'}};
+  const sealed={...row.event_snapshot,official_document:frozen};
+  const f=fixture({dispatch:{event_snapshot:sealed}});
   const p=await previewAdminMailTest(f.service,f.common);
   assert.equal(p.dwellingLabel,'Bloque 3 · Planta 2 · Puerta A');
   assert.equal(p.dwellingVerified,true);
   assert.equal(p.template.variables.DWELLING,p.dwellingLabel);
+  assert.ok(!f.reads.includes('dwellings'));
   assert.equal(f.mutations.length,0);
-  const late=fixture({incident:{responsible_at_event_user_id:owner,dwelling_attributed_late:true}});
+  const old=fixture({incident:{responsible_at_event_user_id:owner}});
+  const previous=await previewAdminMailTest(old.service,old.common);
+  assert.equal(previous.dwellingLabel,'No identificada',
+    'old plate-only dispatch cannot attest historical dwelling');
+  const late=fixture({incident:{dwelling_id:uuid(20),dwelling_attributed_late:true}});
   const t=await previewAdminMailTest(late.service,late.common);
   assert.equal(t.dwellingLabel,'No identificada');
-  assert.equal(t.dwellingVerified,false);
-  const changedOwner=fixture({incident:{responsible_at_event_user_id:owner}});
+  const changedOwner=fixture({dispatch:{event_snapshot:sealed}});
   changedOwner.tables.dwellings[0].responsible_user_id=admin;
+  changedOwner.tables.incidents[0].dwelling_id=uuid(99);
   const x=await previewAdminMailTest(changedOwner.service,changedOwner.common);
-  assert.equal(x.dwellingLabel,'No identificada');
-  const absent=fixture({dispatch:{owner_user_id:null},incident:{responsible_at_event_user_id:null}});
-  const a=await previewAdminMailTest(absent.service,absent.common);
-  assert.equal(a.dwellingLabel,'No identificada');
+  assert.equal(x.dwellingLabel,'Bloque 3 · Planta 2 · Puerta A');
+  assert.ok(!changedOwner.reads.includes('dwellings'));
+  const forged=fixture({dispatch:{event_snapshot:{...row.event_snapshot,
+    official_document:{...frozen,community_id:uuid(99)}}}});
+  const y=await previewAdminMailTest(forged.service,forged.common);
+  assert.equal(y.dwellingLabel,'No identificada');
+  const absent=fixture({dispatch:{owner_user_id:null,event_snapshot:sealed}});
+  const z=await previewAdminMailTest(absent.service,absent.common);
+  assert.equal(z.dwellingLabel,'No identificada');
 });
-
 test('plate snapshot is never replaced by a current vehicle lookup',async()=>{
   const f=fixture({dispatch:{event_snapshot:{observed_plate:'7910XYZ',
     infraction_plate:'7532MNP'}}});

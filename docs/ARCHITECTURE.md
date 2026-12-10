@@ -102,3 +102,11 @@ Web (manual) -> mismo incident-pdf-renderer.js para vista/descarga local
 ```
 
 La UI deja de generar o subir PDFs automáticos tras cerrar o abrir. El backend `upload-opening-pdf` desaparece. El servidor rechaza la existencia de un PDF canónico distinto, evitando divergencia documental. Los apartados históricos sobre el antiguo flujo UI→Edge corresponden a PR #98 y quedan sustituidos por este diseño en la rama #100. **NO desplegar la web por separado del backend/migración.**
+
+## Contrato de correo operativo 2026-12-10 (rectifica las iteraciones antiguas)
+`incident.created` → matrícula desde `event_snapshot.infraction_plate || observed_plate`, vivienda desde `event_snapshot.official_document` v1 sellado (si falta: «No identificada»), fecha/hora Europe/Madrid, fotografía original `cid:incident-photo`, enlace autenticado; **sin PDF adjunto**.
+`incident.closed` → matrícula del snapshot, vivienda solo si documento del mismo evento sellado y coherente, ambas fechas/hora; enlaces al expediente y PDF oficial (no se adjunta PDF).
+`request.created`/`request.resolved` → `requests.origin_plate` y `requests.dwelling_id` obligatorios; error bloquea ese evento. En resolución hay dos fechas/hora. `weekly.report` conserva XLSX inmutable adjunto desde Storage.
+`assets/js/admin/mail-test.js` valida alias, conjunto exacto de variables, marcas de tiempo, identidad y `registrationAt`. Edge anterior con cuatro variables → error visible y bloqueo de prueba. Backend conserva controles propios; frontend no sustituye autorización.
+**Límite histórico:** migración `20261209003000` solo congeló matrículas, descripción y acción; no acredita viviendas anteriores. Solo aceptar `official_document` v1 sellado con comunidad, caso, tipo y tiempo del evento. No usar `incidents.dwelling_id` ni `dwellings.responsible_user_id` actuales. [Plan](MAIL_PREVIEW_CONTRACT_RELEASE_2026-12-10.md).
+
