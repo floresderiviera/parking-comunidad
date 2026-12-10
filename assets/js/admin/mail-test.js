@@ -1,3 +1,43 @@
+// Review only declared template metadata; HTML design and CID rendering still
+// require a separate visual inspection inside Resend or an authorized test.
+function verifyResendPreflightContract(result){
+  const events=['incident.created','incident.closed','request.created','request.resolved','weekly.report'];
+  const list=result?.templates?.templates;
+  if(result?.readOnly!==true||result?.preflightSendsNoMail!==true||
+     !Array.isArray(list)||list.length!==events.length)return false;
+  return events.every(event=>list.filter(t=>
+    t?.event===event&&typeof t.alias==='string'&&
+    typeof t.published==='boolean'&&typeof t.variablesMatch==='boolean'&&
+    typeof t.senderMatches==='boolean').length===1);
+}
+function formatResendPreflight(result){
+  if(!verifyResendPreflightContract(result))
+    throw new Error('Respuesta de Resend incompleta o no verificada como solo lectura.');
+  const render=t=>{
+    const ready=t.published&&t.variablesMatch&&t.senderMatches;
+    const label=ready?'Correcta':'Revisar';
+    const flags=[
+      t.published?'Publicada':'Sin publicar',
+      t.variablesMatch?'Variables correctas':'Variables incorrectas',
+      t.senderMatches?'Remitente correcto':'Remitente incorrecto'
+    ];
+    return '<div class="diagnostic-row"><b>'+esc(t.alias)+'</b>'+
+      '<small>'+esc(t.event)+' · '+esc(label)+' · '+esc(flags.join(' · '))+
+      (t.error?' · '+esc(t.error):'')+'</small></div>';
+  };
+  const gates=result.gates||{};
+  const safe=gates.killSwitchDisabled===false&&
+    gates.groupedEnabled===false&&gates.dryRun===true;
+  const counts=result.counts||{};
+  return '<p><b>Plantillas Resend:</b> '+(result.templates.ready?'5/5 listas':'Requieren revisión')+'</p>'+
+    result.templates.templates.map(render).join('')+
+    '<p><b>Seguridad operativa:</b> '+(safe?'Envíos bloqueados según flags consultados':
+      'Revisar flags: la configuración no coincide con el modo seguro')+'</p>'+
+    '<p class="muted">Cola (solo lectura): '+esc(result.queueAvailable?
+      String(Number(counts.pending||0))+' pendientes · '+
+      String(Number(counts.held||0))+' retenidos':'No disponible')+'</p>'+
+    '<p class="muted">Esto verifica publicación, nombres de variables y remitente. NO valida el diseño HTML, la fotografía CID, los enlaces finales ni autoriza enviar.</p>';
+}
 // Manual Resend test UX: ADMIN/Sistema only. Loading and preview are read-only.
 // Sending is separately gated in the Edge; disabled until explicit approval.
 // Guard against older Edge responses before exposing a preview or test-send action.
@@ -21,6 +61,13 @@ function verifyAdminEmailPreviewContract(result){
 }
 async function adminMailTestView(panel){
   panel.innerHTML=
+    '<section class="card" id="mail-preflight-panel">'+
+    '<div class="eyebrow">RESEND · COMPROBACIÓN SEGURA</div>'+
+    '<h2>Plantillas publicadas (5 correos)</h2>'+
+    '<p class="muted">Consulta en Resend publicación, remitente y variables sin enviar ni modificar la cola.</p>'+
+    '<button type="button" class="secondary" id="mail-preflight-check">Comprobar plantillas sin enviar</button>'+
+    '<div id="mail-preflight-result" aria-live="polite" class="system-legacy-note">Comprobación pendiente.</div>'+
+    '</section>'+
     '<section class="card">'+
     '<div class="eyebrow">ADMIN · PRUEBAS CONTROLADAS</div>'+
     '<h2>Previsualización de correos de incidencia</h2>'+
@@ -32,6 +79,18 @@ async function adminMailTestView(panel){
     '<button type="button" id="mail-test-preview" disabled>Previsualizar sin enviar</button></div>'+
     '<div id="mail-test-result" aria-live="polite" class="system-legacy-note">La prueba todavía no se ha iniciado. No se envían correos al previsualizar.</div>'+
     '</section>';
+  const checkButton=panel.querySelector('#mail-preflight-check');
+  const checkResult=panel.querySelector('#mail-preflight-result');
+  checkButton.onclick=async()=>{
+    checkButton.disabled=true;
+    checkResult.textContent='Comprobando metadatos publicados en Resend, sin enviar correos…';
+    try{
+      const data=await call('adminMailPreflight');
+      checkResult.innerHTML=formatResendPreflight(data);
+    }catch(error){
+      checkResult.innerHTML='<div class="message bad">'+esc(error.message||String(error))+'</div>';
+    }finally{checkButton.disabled=false}
+  };
   const select=panel.querySelector('#mail-test-select');
   const box=panel.querySelector('#mail-test-result');
   const previewButton=panel.querySelector('#mail-test-preview');
@@ -90,22 +149,29 @@ async function adminMailTestView(panel){
         'Envío deshabilitado: requiere lista de eventos, autorización independiente y validación de enlaces.');
       const eventLabel=result.eventType==='incident.created'?'Creación':'Cierre';
       const plateLabel=esc(uiText('Matrícula de la incidencia:'));
-      const dwellingLabel=esc(uiText('Vivienda del destinatario:'));
+      const dwellingLabel=esc(uiText('Vivienda incluida en el correo:'));
+      const originalReasonLabel=esc(uiText('Motivo registrado al ocurrir el hecho:'));
+      const currentDwellingHeading=esc(uiText('Vivienda vinculada actualmente (referencia):'));
       const registrationLabel=esc(uiText('Fecha y hora de registro:'));
       const closingLabel=esc(uiText('Fecha y hora de cierre:'));
+      const currentDwelling=typeof result.currentDwellingLabel==='string'?
+        result.currentDwellingLabel.trim():'';
       const historicalNote=esc(uiText(result.dwellingSource==='corroborated'
         ?'La vivienda está corroborada con el responsable original y la asociación actual; NO existe sello histórico inmutable. Puede haber cambios posteriores no registrados.'
-        :'La matrícula procede del evento original; la vivienda solo se identifica con vinculación histórica verificada.'
+        :currentDwelling&&result.dwellingLabel==='No identificada'
+          ?'La matrícula o el expediente tiene una vivienda vinculada en los datos actuales. No se puede afirmar que esa vinculación existiera al producirse el hecho. El correo mantiene «No identificada» hasta que se acredite la vinculación original.'
+          :'La matrícula procede del evento original; la vivienda solo se identifica con vinculación histórica verificada.'
       ));
       box.innerHTML='<div class="card" style="margin-top:1rem">'+
         '<h3>Vista previa: '+eventLabel+' (sin envío)</h3>'+
-        '<p><b>Motivo:</b> '+esc(result.reason||'')+'</p>'+
+        '<p><b>'+originalReasonLabel+'</b> '+esc(result.reason||'')+'</p>'+
         '<p><b>'+plateLabel+'</b> '+esc(result.plate||'No consta')+'</p>'+
-        '<p><b>'+dwellingLabel+'</b> '+esc(result.dwellingLabel||'No identificada')+'</p>'+
+        '<p><b>'+dwellingLabel+'</b> '+esc(result.dwellingLabel||'No identificada')+'</p>'+ 
+        (currentDwelling?'<p><b>'+currentDwellingHeading+'</b> '+esc(currentDwelling)+'</p>':'')+
         '<p><b>'+registrationLabel+'</b> '+esc(vars.CREATED_AT||'—')+'</p>'+
         (result.eventType==='incident.closed'?
           '<p><b>'+closingLabel+'</b> '+esc(vars.CLOSED_AT||'—')+'</p>':'')+
-        '<p><b>Estado actual:</b> '+esc(result.currentState||'')+'</p>'+
+        '<p><b>Estado actual:</b> '+esc(result.currentState||'')+'</p>'+(result.currentState==='Cerrada'&&result.reason==='Matrícula no registrada'?'<p class="muted">La matrícula figura como no registrada en el motivo original; el vehículo puede tener una vivienda vinculada actualmente. Esto no confirma su situación en la fecha del hecho ni habilita enviar una creación ya cerrada.</p>':'')+
         '<p><b>Destinatario original:</b> '+esc(result.originalTo||'—')+'</p>'+
         '<p><b>CC originales:</b> '+esc((result.originalCc||[]).join(', ')||'—')+'</p>'+
         '<p><b>Destino del posible correo de prueba:</b> '+esc(result.testTo||'—')+' (sin CC)</p>'+

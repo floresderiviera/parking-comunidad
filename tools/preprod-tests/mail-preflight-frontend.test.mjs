@@ -1,0 +1,74 @@
+// Read-only Resend preflight frontend contract; no Supabase/Resend calls.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const ui=fs.readFileSync(new URL('../../assets/js/admin/mail-test.js',import.meta.url),'utf8');
+const router=fs.readFileSync(new URL('../../assets/js/supabase/router.js',import.meta.url),'utf8');
+const edge=fs.readFileSync(new URL('../../supabase/functions/parking-notifications/index.ts',import.meta.url),'utf8');
+const bundle=fs.readFileSync(new URL('../../assets/js/app.bundle.js',import.meta.url),'utf8');
+const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const context={esc,console};
+vm.createContext(context);
+vm.runInContext(ui,context);
+const aliases=[
+ ['incident.created','incident-notification'],
+ ['incident.closed','incidencia-cerrada'],
+ ['request.created','parking-request-notice'],
+ ['request.resolved','solicitud-resuelta'],
+ ['weekly.report','weekly-incident-report']
+];
+const result=(overrides={})=>({
+ readOnly:true,preflightSendsNoMail:true,templates:{
+  ready:true,templates:aliases.map(([event,alias])=>({
+    event,alias,published:true,variablesMatch:true,senderMatches:true
+  }))
+ },queueAvailable:true,counts:{pending:3,held:11},gates:{
+  killSwitchDisabled:false,groupedEnabled:false,dryRun:true
+ },...overrides
+});
+test('preflight only trusts read-only Edge responses with all five event types',()=>{
+ assert.equal(context.verifyResendPreflightContract(result()),true);
+ assert.equal(context.verifyResendPreflightContract(result({readOnly:false})),false);
+ assert.equal(context.verifyResendPreflightContract(result({preflightSendsNoMail:false})),false);
+ assert.equal(context.verifyResendPreflightContract(result({
+   templates:{ready:true,templates:result().templates.templates.slice(0,4)}
+ })),false);
+});
+test('preflight flags and identities render without injecting provider text',()=>{
+ const normal=context.formatResendPreflight(result());
+ assert.match(normal,/incident-notification/);
+ assert.match(normal,/weekly-incident-report/);
+ assert.match(normal,/Envíos bloqueados según flags consultados/);
+ assert.match(normal,/NO valida el diseño HTML/);
+ const unsafe=context.formatResendPreflight(result({gates:{
+   killSwitchDisabled:true,groupedEnabled:true,dryRun:false
+ }}));
+ assert.match(unsafe,/la configuración no coincide con el modo seguro/);
+ const malicious=result();
+ malicious.templates.templates[0].error='<img src=x onerror=alert(1)>';
+ const rendered=context.formatResendPreflight(malicious);
+ assert.doesNotMatch(rendered,/<img/);
+ assert.match(rendered,/&lt;img/);
+});
+test('user must click read-only check, no automatic send or worker',()=>{
+ assert.match(ui,/id="mail-preflight-check"/);
+ assert.match(ui,/checkButton\.onclick=async/);
+ assert.match(ui,/call\('adminMailPreflight'\)/);
+ assert.match(router,/case 'adminMailPreflight':/);
+ assert.match(router,/action:'operational-preflight'/);
+ assert.match(router,/if\(!boot\.user\.IsRoot&&!boot\.roles\?\.includes\('ADMIN'\)\)/);
+ assert.match(edge,/if\(action==='operational-preflight'\)/);
+ assert.match(edge,/preflightSendsNoMail:true/);
+ assert.match(bundle,/function verifyResendPreflightContract/);
+ assert.match(bundle,/id="mail-preflight-check"/);
+ assert.match(ui,/Vivienda vinculada actualmente \(referencia\)/);
+});
+test('closed formerly unregistered plate preserves original reason and blocks creation test',()=>{
+ assert.match(ui,/Motivo registrado al ocurrir el hecho/);
+ assert.match(ui,/La matrícula figura como no registrada en el motivo original/);
+ assert.match(ui,/Esto no confirma su situación en la fecha del hecho/);
+ const adminBackend=fs.readFileSync(new URL(
+   '../../supabase/functions/parking-notifications/admin-mail-test.ts',import.meta.url),'utf8');
+ assert.match(adminBackend,/incident\.state==='Abierta'/);
+});

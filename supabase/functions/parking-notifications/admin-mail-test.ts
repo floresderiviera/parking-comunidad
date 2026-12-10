@@ -3,6 +3,7 @@
 // an exact reviewed dispatch/admin/destination, and a durable one-shot Storage lock.
 import {makeGroupedEmail,resolveGroupedRecipients} from './grouped-mail.ts';
 import {resolveIncidentEmailFields,eventMainPlate} from './incident-email-fields.ts';
+import {resolveCurrentIncidentDwellingPreview} from './admin-current-dwelling.ts';
 import {eventMembers,incidentPhoto} from './grouped-dispatch-worker.ts';
 import {sendViaResend,validateResendInput} from './resend-mail.ts';
 import type {ResendMail,ResendConfig} from './resend-mail.ts';
@@ -88,7 +89,7 @@ async function build(service:any,communityId:string,dispatchId:string,adminEmail
     .eq('release_state','approved').maybeSingle(),'test dispatch');
   if(!row)throw new Error('Dispatch not found or ineligible for test');
   const incident=record<Row|null>(await service.from('incidents')
-    .select('id,community_id,state,photo_url,created_at,dwelling_id')
+    .select('id,community_id,state,photo_url,created_at,dwelling_id,vehicle_id')
     .eq('id',row.entity_id).eq('community_id',communityId).maybeSingle(),'test incident');
   if(!incident)throw new Error('Incident not found');
   const members=await eventMembers(service,communityId);
@@ -121,12 +122,15 @@ export async function previewAdminMailTest(service:any,args:{
 }){
   if(!EMAIL.test(args.adminEmail))throw new Error('Invalid ADMIN email');
   const x=await build(service,args.communityId,args.dispatchId,args.adminEmail,args.appUrl);
+  const currentDwelling=await resolveCurrentIncidentDwellingPreview(service,x.row,x.incident);
   return {
     readOnly:true,dispatchId:x.id,eventType:x.row.event_type,
     reason:x.row.type_label||'',eventAt:x.row.event_at,
     plate:x.fields.plate,observedPlate:x.fields.observedPlate,
     dwellingLabel:x.fields.dwelling,dwellingVerified:x.fields.dwellingVerified,
     dwellingSource:x.fields.dwellingSource,
+    currentDwellingLabel:currentDwelling.label,
+    currentDwellingSource:currentDwelling.source,
     registrationAt:x.fields.createdAt,
     currentState:x.incident.state,template:x.mail.template,
     photoDataUrl:x.photoDataUrl,photoFilename:x.mail.attachments[0]?.filename||null,
