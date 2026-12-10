@@ -5626,6 +5626,136 @@ async function incidents(openId=''){
       const val=(r,k)=>k==='Vivienda'?incidentHouse(r):k==='MatriculaObservada'?incidentPlate(r):k==='Intentos'?Number(r.Intentos||1):r[k]||'';
       return rows.filter(r=>(!focusHousingId||r.ID_Vivienda===focusHousingId)&&(!focusOwnerId||currentIncidentOwner(r)===focusOwnerId)&&(!type||r.Tipo===type)&&(!status||r.Estado===status)&&(!origin||(r.OrigenControl||'Manual')===origin)&&(!priority||r.Prioridad===priority)&&(!repeatOnly||Number(r.Intentos||1)>1)&&periodMatches(r.FechaHora,period,from,to)&&[...Object.values(r),recordHousingLabel(r,housingMap[r.ID_Vivienda])].join(' ').toLowerCase().includes(q)).sort((a,b)=>{const c=String(val(a,sortKey)).localeCompare(String(val(b,sortKey)),'es',{numeric:true,sensitivity:'base'});return sortDir==='asc'?c:-c});
     };
+
+    const openRootMaintenance=(r)=>{
+      if(state.user?.IsRoot!==true)return;
+      const host=$('#incident-editor');
+      const c={
+        title:uiText('Mantenimiento ROOT de incidencia'),
+        warning:uiText('Solo ROOT. Primero previsualiza; aplicar exige el mismo fingerprint y confirmación explícita.'),
+        primary:uiText('Incidencia principal'),
+        secondary:uiText('Incidencia secundaria a absorber (opcional)'),
+        noMerge:uiText('No unificar; solo corregir'),
+        observed:uiText('Matrícula observada'),
+        infraction:uiText('Matrícula infracción'),
+        authorized:uiText('Matrícula autorizada / QR'),
+        related:uiText('Matrícula relacionada'),
+        type:uiText('Tipo'),
+        situation:uiText('Situación'),
+        cause:uiText('Causa'),
+        description:uiText('Descripción'),
+        priority:uiText('Prioridad'),
+        reason:uiText('Motivo de corrección / unificación'),
+        reasonHint:uiText('Explica por qué se corrige o unifica. Quedará en auditoría.'),
+        preview:uiText('Previsualizar cambios'),
+        apply:uiText('Aplicar cambios ROOT'),
+        cancel:uiText('Cancelar'),
+        reviewed:uiText('Plan ROOT revisado'),
+        attempts:uiText('Intentos finales'),
+        obsolete:uiText('Notificaciones pendientes/fallidas que quedarán obsoletas'),
+        preserved:uiText('Notificaciones ya enviadas preservadas'),
+        sealed:uiText('Los PDF y snapshots históricos ya sellados se conservan y no se regeneran.'),
+        noChanges:uiText('Debes introducir una corrección o seleccionar una incidencia secundaria.'),
+        shortReason:uiText('El motivo ROOT debe tener al menos 8 caracteres.'),
+        badPreview:uiText('La previsualización ROOT no devolvió un fingerprint válido.'),
+        stale:uiText('Previsualiza de nuevo antes de aplicar.'),
+        confirm:uiText('Vas a aplicar una corrección ROOT auditada. Los artefactos históricos sellados no se reescriben. ¿Continuar?'),
+        prompt:uiText('Escribe exactamente APLICAR ROOT para confirmar.'),
+        applied:uiText('Corrección / unificación ROOT aplicada.')
+      };
+      const principalDate=Date.parse(r.FechaHora||'')||0;
+      const candidates=rows.filter(x=>x.ID_Incidencia!==r.ID_Incidencia&&
+        (!principalDate||(Date.parse(x.FechaHora||'')||0)>=principalDate));
+      const option=x=>'<option value="'+esc(x.ID_Incidencia)+'">'+
+        esc(shortDateTime(x.FechaHora))+' · '+esc(incidentPlate(x))+' · '+
+        esc(x.Tipo||'')+' · '+esc(x.Estado||'')+' · '+esc(String(x.ID_Incidencia).slice(0,8))+
+        '</option>';
+      const typeOptions=types.map(x=>'<option value="'+esc(x)+'" '+(x===r.Tipo?'selected':'')+'>'+esc(x)+'</option>').join('');
+      const priorityValues=['Normal','Atención','Alta','Crítica'];
+      const priorityOptions=priorityValues.map(x=>'<option value="'+esc(x)+'" '+(x===r.Prioridad?'selected':'')+'>'+esc(x)+'</option>').join('');
+      host.innerHTML='<section class="card" id="root-incident-maintenance" style="border:2px solid #8a5a00;margin:1rem 0">'+
+        '<div class="head"><div><div class="eyebrow">ROOT · AUDITORÍA</div><h3>'+esc(c.title)+'</h3>'+
+        '<p class="muted">'+esc(c.warning)+'</p></div><button type="button" class="secondary" id="root-maint-cancel">'+esc(c.cancel)+'</button></div>'+
+        '<div class="message">'+esc(c.sealed)+'</div>'+
+        '<form class="form" id="root-maint-form">'+
+        '<div class="field wide"><label>'+esc(c.primary)+'</label><input value="'+esc(shortDateTime(r.FechaHora)+' · '+incidentPlate(r)+' · '+r.Tipo)+'" disabled></div>'+
+        '<div class="field wide"><label>'+esc(c.secondary)+'</label><select name="SecondaryId"><option value="">'+esc(c.noMerge)+'</option>'+candidates.map(option).join('')+'</select></div>'+
+        '<div class="field"><label>'+esc(c.observed)+'</label><input name="ObservedPlate" value="'+esc(r.MatriculaObservada||'')+'"></div>'+
+        '<div class="field"><label>'+esc(c.infraction)+'</label><input name="InfractionPlate" value="'+esc(r.MatriculaInfraccion||'')+'"></div>'+
+        '<div class="field"><label>'+esc(c.authorized)+'</label><input name="AuthorizedPlate" value="'+esc(r.MatriculaAutorizada||'')+'"></div>'+
+        '<div class="field"><label>'+esc(c.related)+'</label><input name="RelatedPlate" value="'+esc(r.MatriculaRelacionada||'')+'"></div>'+
+        '<div class="field"><label>'+esc(c.type)+'</label><select name="Type">'+typeOptions+'</select></div>'+
+        '<div class="field"><label>'+esc(c.priority)+'</label><select name="Priority">'+priorityOptions+'</select></div>'+
+        '<div class="field"><label>'+esc(c.situation)+'</label><input name="Situation" value="'+esc(r.Situacion||'')+'"></div>'+
+        '<div class="field"><label>'+esc(c.cause)+'</label><input name="Cause" value="'+esc(r.Causa||'')+'"></div>'+
+        '<div class="field wide"><label>'+esc(c.description)+'</label><textarea name="Description">'+esc(r.Descripcion||'')+'</textarea></div>'+
+        '<div class="field wide"><label>'+esc(c.reason)+'</label><textarea name="Reason" required placeholder="'+esc(c.reasonHint)+'"></textarea></div>'+
+        '<div class="wide actions"><button type="button" class="secondary" id="root-maint-preview">'+esc(c.preview)+'</button>'+
+        '<button type="button" id="root-maint-apply" disabled>'+esc(c.apply)+'</button></div>'+
+        '</form><div id="root-maint-result" aria-live="polite"></div></section>';
+      const form=$('#root-maint-form'),previewButton=$('#root-maint-preview'),applyButton=$('#root-maint-apply'),resultBox=$('#root-maint-result');
+      let reviewed=null;
+      const same=(a,b)=>String(a??'').trim()===String(b??'').trim();
+      const samePlate=(a,b)=>normalizePlateClient(a||'')===normalizePlateClient(b||'');
+      const payload=()=>{
+        const data=Object.fromEntries(new FormData(form));
+        const patch={};
+        if(!samePlate(data.ObservedPlate,r.MatriculaObservada))patch.observed_plate=normalizePlateClient(data.ObservedPlate||'');
+        if(!samePlate(data.InfractionPlate,r.MatriculaInfraccion))patch.infraction_plate=normalizePlateClient(data.InfractionPlate||'');
+        if(!samePlate(data.AuthorizedPlate,r.MatriculaAutorizada))patch.authorized_plate=normalizePlateClient(data.AuthorizedPlate||'');
+        if(!samePlate(data.RelatedPlate,r.MatriculaRelacionada))patch.related_plate=normalizePlateClient(data.RelatedPlate||'');
+        if(!same(data.Type,r.Tipo))patch.type=String(data.Type||'').trim();
+        if(!same(data.Situation,r.Situacion))patch.situation=String(data.Situation||'').trim();
+        if(!same(data.Cause,r.Causa))patch.cause=String(data.Cause||'').trim();
+        if(!same(data.Description,r.Descripcion))patch.description=String(data.Description||'').trim();
+        if(!same(data.Priority,r.Prioridad))patch.priority=String(data.Priority||'').trim();
+        const secondaryId=String(data.SecondaryId||'').trim();
+        const reason=String(data.Reason||'').trim();
+        if(!secondaryId&&!Object.keys(patch).length)throw new Error(c.noChanges);
+        if(reason.length<8)throw new Error(c.shortReason);
+        return {primaryId:r.ID_Incidencia,secondaryId,patch,reason};
+      };
+      const invalidateReview=()=>{reviewed=null;applyButton.disabled=true;resultBox.innerHTML='';};
+      form.addEventListener('input',invalidateReview);
+      form.addEventListener('change',invalidateReview);
+      $('#root-maint-cancel').onclick=()=>host.innerHTML='';
+      previewButton.onclick=async()=>{
+        busy(previewButton,true);
+        try{
+          const request=payload();
+          const plan=await call('rootIncidentMaintenancePreview',request);
+          if(plan?.readOnly!==true||plan?.rootOnly!==true||!/^[0-9a-f]{32}$/i.test(String(plan?.fingerprint||'')))
+            throw new Error(c.badPreview);
+          reviewed={request,plan};
+          applyButton.disabled=false;
+          const changed=Object.keys(plan.patch||{}).map(k=>esc(k)).join(', ')||'—';
+          resultBox.innerHTML='<div class="message"><b>'+esc(c.reviewed)+'</b>'+
+            '<div>'+esc(c.attempts)+': <b>'+esc(plan.attemptsAfter)+'</b></div>'+
+            '<div>'+esc(c.obsolete)+': <b>'+esc(Number(plan.groupedUnsentToObsolete||0)+Number(plan.legacyUnsentToObsolete||0))+'</b></div>'+
+            '<div>'+esc(c.preserved)+': <b>'+esc(Number(plan.groupedSentPreserved||0)+Number(plan.legacySentPreserved||0))+'</b></div>'+
+            '<div>Patch: <b>'+changed+'</b></div><div class="muted">'+esc(c.sealed)+'</div></div>';
+        }catch(e){reviewed=null;applyButton.disabled=true;resultBox.innerHTML='<div class="message bad">'+esc(e.message||String(e))+'</div>'}
+        finally{busy(previewButton,false)}
+      };
+      applyButton.onclick=async()=>{
+        if(!reviewed){toast(c.stale,true);return}
+        if(!confirm(uiText(c.confirm)))return;
+        if(prompt(uiText(c.prompt))!=='APLICAR ROOT')return;
+        busy(applyButton,true);
+        try{
+          const answer=await call('rootIncidentMaintenanceApply',{
+            ...reviewed.request,fingerprint:reviewed.plan.fingerprint
+          });
+          if(answer?.applied!==true)throw new Error(c.stale);
+          toast(c.applied);
+          invalidateClientParkingData();
+          host.innerHTML='';
+          incidents(r.ID_Incidencia);
+        }catch(e){toast(e.message||String(e),true);applyButton.disabled=true}
+        finally{busy(applyButton,false)}
+      };
+      host.scrollIntoView({behavior:'smooth',block:'start'});
+    };
     const detail=r=>{
       const canSeeActors=hasUiRole('ADMIN');
       const h=housingMap[r.ID_Vivienda],host=$('#incident-detail'),linked=!!r.ID_Vehiculo,isMoto=(r.TipoVehiculo||r.TipoVehiculoOrigen)==='Moto',actions=r.AccionesDisponibles||['Sin actuación','Aviso al propietario','Otra'];
@@ -5636,7 +5766,8 @@ async function incidents(openId=''){
       const eventParticipants=event=>{const participants=event?rows.filter(row=>row.ID_Evento===event||(row.Seguimientos||[]).some(s=>s.ID_EventoSeguimiento===event)):[];return qrLinked?participants.filter(incidentIsQrLinkedCase):participants};
       const eventFollowupCount=x=>eventParticipants(x.ID_EventoSeguimiento||'').length||1;
       const eventFollowupRelated=x=>eventParticipants(x.ID_EventoSeguimiento||'').filter(row=>row.ID_Incidencia!==r.ID_Incidencia).map(linkedLabel);
-      const topActions=`<div class="actions">${hasUiRole('ADMIN')&&r.Estado==='Abierta'?`<button class="secondary" id="inc-detail-pdf">Generar PDF provisional</button><button id="inc-detail-close-case">Resolver incidencia</button>`:''}${hasUiRole('ADMIN')&&r.Estado==='Cerrada'?'<button class="secondary" id="inc-detail-official-pdf">Ver / descargar PDF</button>':''}<button class="secondary" id="inc-detail-close">Cerrar detalle</button></div>`;
+      const rootActionLabel=esc(uiText('Corrección / unificación ROOT'));
+      const topActions=`<div class="actions">${state.user?.IsRoot===true?'<button class="secondary" id="inc-root-maintenance">'+rootActionLabel+'</button>':''}${hasUiRole('ADMIN')&&r.Estado==='Abierta'?`<button class="secondary" id="inc-detail-pdf">Generar PDF provisional</button><button id="inc-detail-close-case">Resolver incidencia</button>`:''}${hasUiRole('ADMIN')&&r.Estado==='Cerrada'?'<button class="secondary" id="inc-detail-official-pdf">Ver / descargar PDF</button>':''}<button class="secondary" id="inc-detail-close">Cerrar detalle</button></div>`;
       const relationHtml=qrLinked&&relatedPlates.length?`<div class="message"><b>Vehículos relacionados (${relatedPlates.length}):</b><div>${relatedPlates.map(x=>`<span class="subtle"><b>${esc(x)}</b></span>`).join(' · ')}</div></div>`:(!qrLinked&&r.MatriculaRelacionada?`<div class="message"><b>Relacionado con:</b> ${esc(r.MatriculaRelacionada)}${r.ID_Evento?` · Evento ${esc(r.ID_Evento)}`:''}</div>`:'');
       const linkedHtml=relatedCases.length?`<div class="message"><b>${qrLinked?'Incidencias vinculadas por uso de QR':'Incidencias vinculadas'}:</b><div class="actions">${relatedCases.map(x=>`<button type="button" class="secondary inc-linked" data-id="${esc(x.ID_Incidencia)}">${esc(linkedLabel(x))}</button>`).join('')}</div></div>`:'';
       const meaningful=v=>{const x=String(v??'').trim();return x&&!['—','-','No aplica'].includes(x)};
@@ -5787,7 +5918,9 @@ async function incidents(openId=''){
           <div id="incident-close-editor"></div>
         </div>
       </section>`;
-      $('#inc-detail-close').onclick=()=>host.innerHTML='';const pdfBtn=$('#inc-detail-pdf');if(pdfBtn)pdfBtn.onclick=async()=>{busy(pdfBtn);try{await generateIncidentPdf(r,recordHousingLabel(r,h));toast('PDF generado.')}catch(e){toast(e.message||'No se pudo generar el PDF.',true)}finally{busy(pdfBtn,false)}};document.querySelectorAll('.inc-linked').forEach(b=>b.onclick=()=>detail(rows.find(x=>x.ID_Incidencia===b.dataset.id)));
+      const rootMaintenance=$('#inc-root-maintenance');
+      if(rootMaintenance)rootMaintenance.onclick=()=>openRootMaintenance(r);
+      $('#inc-detail-close').onclick=()=>{host.innerHTML='';const editor=$('#incident-editor');if(editor)editor.innerHTML='';};const pdfBtn=$('#inc-detail-pdf');if(pdfBtn)pdfBtn.onclick=async()=>{busy(pdfBtn);try{await generateIncidentPdf(r,recordHousingLabel(r,h));toast('PDF generado.')}catch(e){toast(e.message||'No se pudo generar el PDF.',true)}finally{busy(pdfBtn,false)}};document.querySelectorAll('.inc-linked').forEach(b=>b.onclick=()=>detail(rows.find(x=>x.ID_Incidencia===b.dataset.id)));
       // parking_official_pdf_single_button_v1: download only the stored, shared final report.
       const officialPdf=$('#inc-detail-official-pdf');
       if(officialPdf)officialPdf.onclick=async()=>{
