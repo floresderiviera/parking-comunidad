@@ -62,7 +62,11 @@ function fixture(input={},options={}){
         parking_notification_dispatch:[dispatch],incidents:[incident],
         community_members:memberships,profiles,file_objects:fileRows,
         parking_notification_outbox:options.legacySent?[{id:'legacy',community_id:cid,entity_id:eid,event_type:'incident.created',state:'sent'}]:[],
-        requests:[{id:eid,community_id:cid,state:'Abierta',created_at:opened}]
+        requests:[{id:eid,community_id:cid,state:'Abierta',created_at:opened,
+          requested_at:opened,dwelling_id:UUID(20),origin_plate:'1234ABC',
+          responsible_at_request_user_id:owner}],
+        dwellings:[{id:UUID(20),community_id:cid,display_name:'Bloque 3 - 2 A',
+          block:'3',floor:'2',apartment:'A'}]
       };
       if(!Object.prototype.hasOwnProperty.call(table,this.table))throw new Error('Unmocked '+this.table);
       const rows=table[this.table].filter(x=>this.pred.every(p=>p(x))).slice(0,this.n);
@@ -198,6 +202,9 @@ test('requests use existing links; weekly still sends stored XLSX',async()=>{
     assert.equal((await f.run()).sent,1);
     assert.equal(f.sends[0].attachments.length,0);
     assert.match(f.sends[0].template.variables.CASE_URL,/openRequest=/);
+    assert.equal(f.sends[0].template.variables.PLATE,'1234ABC');
+    assert.equal(f.sends[0].template.variables.DWELLING,
+      'Bloque 3 · Planta 2 · Puerta A');
   }
   const weekly=fixture({event_type:'weekly.report',owner_user_id:null,
     type_label:'Informe semanal',period_start:'2026-12-07',

@@ -65,7 +65,7 @@ test('CID creation photo, PDF deep link and weekly Excel match exact contracts',
     content:Buffer.from([255,216,255,1,2,3]).toString('base64'),
     content_id:'incident-photo',content_type:'image/jpeg'};
   const created={...base,template:{id:'incident-notification',variables:{
-    REFERENCE:'SYNTHETIC',INCIDENT_TYPE:'QR no presentado',
+    REFERENCE:'SYNTHETIC',INCIDENT_TYPE:'QR no presentado',PLATE:'1234ABC',DWELLING:'No identificada',
     CREATED_AT:'09/12/2026, 14:01',CASE_URL:incidentUrl}},attachments:[photo]};
   let deliveries=0;
   await sendViaResend(created,config,async(_url,req)=>{
@@ -81,6 +81,7 @@ test('CID creation photo, PDF deep link and weekly Excel match exact contracts',
   const closure={...base,event:{eventType:'incident.closed'},
     template:{id:'incidencia-cerrada',variables:{
       REFERENCE:'SYNTHETIC',INCIDENT_TYPE:'QR no presentado',
+      PLATE:'1234ABC',DWELLING:'No identificada',CREATED_AT:'09/12/2026, 14:01',
       CLOSED_AT:'09/12/2026, 17:01',CASE_URL:incidentUrl,
       PDF_URL:incidentUrl+'&viewPdf=1'}},attachments:[]};
   assert.doesNotThrow(()=>validateResendInput(closure,config));

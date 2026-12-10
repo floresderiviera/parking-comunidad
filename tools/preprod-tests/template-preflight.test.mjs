@@ -7,10 +7,10 @@ const data=buildSync({entryPoints:[new URL('../../supabase/functions/parking-not
 const {inspectResendTemplates}=await import('data:text/javascript;base64,'+Buffer.from(data).toString('base64'));
 const key='re_fake_key_123456789';
 const declarations={
-  'incident-notification':['REFERENCE','INCIDENT_TYPE','CREATED_AT','CASE_URL'],
-  'incidencia-cerrada':['REFERENCE','INCIDENT_TYPE','CLOSED_AT','CASE_URL','PDF_URL'],
-  'parking-request-notice':['REFERENCE','REQUEST_TYPE','CREATED_AT','CASE_URL'],
-  'solicitud-resuelta':['REFERENCE','REQUEST_TYPE','RESOLVED_AT','RESULT','CASE_URL'],
+  'incident-notification':['REFERENCE','INCIDENT_TYPE','PLATE','DWELLING','CREATED_AT','CASE_URL'],
+  'incidencia-cerrada':['REFERENCE','INCIDENT_TYPE','PLATE','DWELLING','CREATED_AT','CLOSED_AT','CASE_URL','PDF_URL'],
+  'parking-request-notice':['REFERENCE','REQUEST_TYPE','PLATE','DWELLING','CREATED_AT','CASE_URL'],
+  'solicitud-resuelta':['REFERENCE','REQUEST_TYPE','PLATE','DWELLING','CREATED_AT','RESOLVED_AT','RESULT','CASE_URL'],
   'weekly-incident-report':['WEEK_START','WEEK_END','APP_URL']
 };
 test('preflight performs exactly five read-only GETs, no email',async()=>{

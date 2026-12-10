@@ -17,7 +17,8 @@ const bytes=new Uint8Array([255,216,255,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,1
 const row={id:did,entity_id:eid,community_id:cid,owner_user_id:owner,
   event_type:'incident.created',event_at:eventAt,created_at:'2026-12-09T12:00:02.000Z',
   type_label:'QR no presentado',state_label:'Abierta',origin:'live',
-  release_state:'approved',state:'pending',attempts:0,period_start:null,period_end:null,attachment_path:null};
+  release_state:'approved',state:'pending',attempts:0,period_start:null,period_end:null,attachment_path:null,
+  event_snapshot:{observed_plate:'1234ABC',infraction_plate:'1234ABC'}};
 const member=[
   {user_id:owner,community_id:cid,state:'Activo',roles:['PROPIETARIO']},
   {user_id:admin,community_id:cid,state:'Activo',roles:['ADMIN']},
@@ -43,7 +44,10 @@ function fixture({dispatch={},incident={},files,completePdf=false,photoBytes=byt
   const tables={
     parking_notification_dispatch:[{...row,...dispatch}],
     incidents:[{id:eid,community_id:cid,state:'Abierta',photo_url:'storage:'+photoPath,
-      created_at:eventAt,dwelling_id:uuid(20),...incident}],
+      created_at:eventAt,dwelling_id:uuid(20),dwelling_attributed_late:false,
+      responsible_at_event_user_id:null,...incident}],
+    dwellings:[{id:uuid(20),community_id:cid,display_name:'Bloque 3, 2A',
+      block:'3',floor:'2',apartment:'A',responsible_user_id:owner}],
     community_members:member,profiles,
     file_objects:files??[originalFile]
   };
@@ -135,6 +139,10 @@ test('candidate list and preview are read-only and preserve real To/CC',async()=
   assert.deepEqual(p.originalCc,['admin@example.invalid','another-admin@example.invalid']);
   assert.equal(p.template.id,'incident-notification');
   assert.equal(p.template.variables.INCIDENT_TYPE,'QR no presentado');
+  assert.equal(p.plate,'1234ABC');
+  assert.equal(p.dwellingLabel,'No identificada');
+  assert.equal(p.template.variables.PLATE,'1234ABC');
+  assert.equal(p.template.variables.DWELLING,'No identificada');
   assert.equal(p.photoFilename,'Incidencia_QR_no_presentado.jpg');
   assert.match(p.photoDataUrl,/^data:image\/jpeg;base64,/);
   assert.equal(p.eligible,true);
@@ -143,6 +151,39 @@ test('candidate list and preview are read-only and preserve real To/CC',async()=
   assert.equal(f.sends.length,0);
   assert.equal(f.tables.parking_notification_dispatch[0].state,'pending');
 });
+test('dwelling only appears when frozen recipient matches historical attribution',async()=>{
+  const f=fixture({incident:{responsible_at_event_user_id:owner}});
+  const p=await previewAdminMailTest(f.service,f.common);
+  assert.equal(p.dwellingLabel,'Bloque 3 · Planta 2 · Puerta A');
+  assert.equal(p.dwellingVerified,true);
+  assert.equal(p.template.variables.DWELLING,p.dwellingLabel);
+  assert.equal(f.mutations.length,0);
+  const late=fixture({incident:{responsible_at_event_user_id:owner,dwelling_attributed_late:true}});
+  const t=await previewAdminMailTest(late.service,late.common);
+  assert.equal(t.dwellingLabel,'No identificada');
+  assert.equal(t.dwellingVerified,false);
+  const changedOwner=fixture({incident:{responsible_at_event_user_id:owner}});
+  changedOwner.tables.dwellings[0].responsible_user_id=admin;
+  const x=await previewAdminMailTest(changedOwner.service,changedOwner.common);
+  assert.equal(x.dwellingLabel,'No identificada');
+  const absent=fixture({dispatch:{owner_user_id:null},incident:{responsible_at_event_user_id:null}});
+  const a=await previewAdminMailTest(absent.service,absent.common);
+  assert.equal(a.dwellingLabel,'No identificada');
+});
+
+test('plate snapshot is never replaced by a current vehicle lookup',async()=>{
+  const f=fixture({dispatch:{event_snapshot:{observed_plate:'7910XYZ',
+    infraction_plate:'7532MNP'}}});
+  const p=await previewAdminMailTest(f.service,f.common);
+  assert.equal(p.plate,'7532MNP');
+  assert.equal(p.observedPlate,'7910XYZ');
+  assert.equal(p.template.variables.PLATE,'7532MNP');
+  const absent=fixture({dispatch:{event_snapshot:{}}});
+  const x=await previewAdminMailTest(absent.service,absent.common);
+  assert.equal(x.plate,'No consta');
+  assert.ok(!absent.reads.includes('vehicles'));
+});
+
 test('all independent gates fail closed before writes or provider calls',async()=>{
   for(const key of ['PARKING_TEST_MAIL_ENABLED','OPERATIONAL_EMAILS_DISABLED',
     'PARKING_EMAIL_DRY_RUN','PARKING_TEST_MAIL_LINKS_VERIFIED',
@@ -230,9 +271,13 @@ test('closure requires final official PDF; never reconstruct from mutable incide
   const p0=await previewAdminMailTest(missing.service,missing.common);
   assert.equal(p0.closedPdfReady,false);
   assert.equal(p0.eligible,false);
-  const ready=fixture({dispatch,incident:{state:'Cerrada'},completePdf:true});
+  const ready=fixture({dispatch,incident:{state:'Cerrada',
+    created_at:'2026-12-07T08:30:00Z'},completePdf:true});
   const p=await previewAdminMailTest(ready.service,ready.common);
   assert.equal(p.closedPdfReady,true);
+  assert.equal(p.template.variables.CREATED_AT,'07/12/2026, 09:30');
+  assert.equal(p.template.variables.CLOSED_AT,'09/12/2026, 13:00');
+  assert.equal(p.template.variables.DWELLING,'No identificada');
   assert.equal(p.eligible,true);
   assert.equal(p.photoDataUrl,null);
   assert.equal(p.template.variables.PDF_URL,p.template.variables.CASE_URL+'&viewPdf=1');

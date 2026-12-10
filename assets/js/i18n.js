@@ -1058,6 +1058,14 @@ const PARKING_UI_EN_ATTRIBUTES={
 };
 
 Object.assign(PARKING_UI_EN_EXACT,{
+  "Matrícula de la incidencia:": "Incident plate:",
+  "Vivienda del destinatario:": "Recipient's dwelling:",
+  "Fecha y hora de registro:": "Registration date and time:",
+  "Fecha y hora de cierre:": "Closure date and time:",
+  "La matrícula procede del evento original; la vivienda solo se identifica con vinculación histórica verificada.": "The plate comes from the original event; the dwelling is identified only through a verified historical association.",
+});
+
+Object.assign(PARKING_UI_EN_EXACT,{
   "Pruebas de correo": "Email tests",
   "Previsualización de correos de incidencia": "Incident email preview",
   "Consulta una incidencia real sin crear registros nuevos ni alterar su cola. La fotografía es privada y solo se muestra a ADMIN.": "Review a real incident without creating records or changing its queue. The private photograph is only shown to ADMIN.",

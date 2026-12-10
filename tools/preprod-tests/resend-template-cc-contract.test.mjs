@@ -16,7 +16,7 @@ const base={outboxId:'d4a2ed7b-4c12-4dab-a83a-2f716293f801',
   recipient:'owner@example.org',cc:['admin1@example.org','admin2@example.org','admin3@example.org'],
   event:{eventType:'incident.created',reference:'SYNTHETIC-001',type:'Prueba',status:'Abierta'},
   template:{id:'incident-notification',variables:{
-    REFERENCE:'SYNTHETIC-001',INCIDENT_TYPE:'Prueba',CREATED_AT:'08/12/2026 20:00',
+    REFERENCE:'SYNTHETIC-001',INCIDENT_TYPE:'Prueba',PLATE:'1234ABC',DWELLING:'No identificada',CREATED_AT:'08/12/2026 20:00',
     CASE_URL:'https://floresderiviera.github.io/parking-comunidad/index.html?openIncident=00000000-0000-4000-8000-000000000001'
   }},
   attachments:[{filename:'Incidencia_Prueba.jpg',content:Buffer.from([255,216,255,1,2,3]).toString('base64'),content_id:'incident-photo',content_type:'image/jpeg'}]};

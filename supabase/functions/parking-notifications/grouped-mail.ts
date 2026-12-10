@@ -2,6 +2,8 @@
 // The worker must load profiles/memberships using service_role and must provide
 // the historical owner ID captured at the moment of each event.
 import type {NotificationEvent,ResendMail,ResendTemplate} from './resend-mail.ts';
+import type {IncidentEmailFields} from './incident-email-fields.ts';
+import type {RequestEmailFields} from './request-email-fields.ts';
 
 export type GroupedEventType=NotificationEvent['eventType'];
 export type DispatchRecord={
@@ -91,7 +93,8 @@ export function resolveGroupedRecipients(
   return {recipient,cc};
 }
 export function makeGroupedEmail(
-  row:DispatchRecord,members:DeliveryMember[],appUrl:string
+  row:DispatchRecord,members:DeliveryMember[],appUrl:string,
+  caseFields?:IncidentEmailFields|RequestEmailFields
 ):GroupedEmail{
   if(!UUID.test(row.id)||!UUID.test(row.entity_id)||!UUID.test(row.community_id))
     throw new Error('Invalid notification identity');
@@ -122,8 +125,20 @@ export function makeGroupedEmail(
     event.caseUrl=url;
     vars.REFERENCE=reference;
     vars.CASE_URL=url;
-    if(eventType.startsWith('incident.'))vars.INCIDENT_TYPE=type;
-    else vars.REQUEST_TYPE=type;
+    if(eventType.startsWith('incident.')){
+      if(!caseFields)throw new Error('Verified incident email fields are required');
+      vars.INCIDENT_TYPE=type;
+      vars.PLATE=must(caseFields.plate,'plate');
+      vars.DWELLING=must(caseFields.dwelling,'dwelling');
+      if(eventType==='incident.closed')
+        vars.CREATED_AT=dateTime(caseFields.createdAt);
+    }else{
+      vars.REQUEST_TYPE=type;
+      if(!caseFields)throw new Error('Verified request email fields are required');
+      vars.PLATE=must(caseFields.plate,'plate');
+      vars.DWELLING=must(caseFields.dwelling,'dwelling');
+      if(eventType==='request.resolved')vars.CREATED_AT=dateTime(caseFields.createdAt);
+    }
     if(eventType==='incident.closed'){
       const pdf=new URL(url);
       pdf.searchParams.set('viewPdf','1');
