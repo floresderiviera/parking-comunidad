@@ -93,8 +93,9 @@ async function adminMailTestView(panel){
       const dwellingLabel=esc(uiText('Vivienda del destinatario:'));
       const registrationLabel=esc(uiText('Fecha y hora de registro:'));
       const closingLabel=esc(uiText('Fecha y hora de cierre:'));
-      const historicalNote=esc(uiText(
-        'La matrícula procede del evento original; la vivienda solo se identifica con vinculación histórica verificada.'
+      const historicalNote=esc(uiText(result.dwellingSource==='corroborated'
+        ?'La vivienda está corroborada con el responsable original y la asociación actual; NO existe sello histórico inmutable. Puede haber cambios posteriores no registrados.'
+        :'La matrícula procede del evento original; la vivienda solo se identifica con vinculación histórica verificada.'
       ));
       box.innerHTML='<div class="card" style="margin-top:1rem">'+
         '<h3>Vista previa: '+eventLabel+' (sin envío)</h3>'+

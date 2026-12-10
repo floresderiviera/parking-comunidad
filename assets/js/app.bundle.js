@@ -1067,6 +1067,7 @@ Object.assign(PARKING_UI_EN_EXACT,{
 
 Object.assign(PARKING_UI_EN_EXACT,{
   "Backend de correo desactualizado o contrato incompleto. La previsualización y el envío permanecen bloqueados.": "Email backend is outdated or its contract is incomplete. Preview and sending remain blocked.",
+  "La vivienda está corroborada con el responsable original y la asociación actual; NO existe sello histórico inmutable. Puede haber cambios posteriores no registrados.": "The dwelling is corroborated by the original responsible person and current association; there is NO immutable historical seal. Later changes may not be recorded.",
   "Pruebas de correo": "Email tests",
   "Previsualización de correos de incidencia": "Incident email preview",
   "Consulta una incidencia real sin crear registros nuevos ni alterar su cola. La fotografía es privada y solo se muestra a ADMIN.": "Review a real incident without creating records or changing its queue. The private photograph is only shown to ADMIN.",
@@ -6815,8 +6816,9 @@ async function adminMailTestView(panel){
       const dwellingLabel=esc(uiText('Vivienda del destinatario:'));
       const registrationLabel=esc(uiText('Fecha y hora de registro:'));
       const closingLabel=esc(uiText('Fecha y hora de cierre:'));
-      const historicalNote=esc(uiText(
-        'La matrícula procede del evento original; la vivienda solo se identifica con vinculación histórica verificada.'
+      const historicalNote=esc(uiText(result.dwellingSource==='corroborated'
+        ?'La vivienda está corroborada con el responsable original y la asociación actual; NO existe sello histórico inmutable. Puede haber cambios posteriores no registrados.'
+        :'La matrícula procede del evento original; la vivienda solo se identifica con vinculación histórica verificada.'
       ));
       box.innerHTML='<div class="card" style="margin-top:1rem">'+
         '<h3>Vista previa: '+eventLabel+' (sin envío)</h3>'+

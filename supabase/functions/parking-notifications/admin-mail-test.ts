@@ -126,6 +126,7 @@ export async function previewAdminMailTest(service:any,args:{
     reason:x.row.type_label||'',eventAt:x.row.event_at,
     plate:x.fields.plate,observedPlate:x.fields.observedPlate,
     dwellingLabel:x.fields.dwelling,dwellingVerified:x.fields.dwellingVerified,
+    dwellingSource:x.fields.dwellingSource,
     registrationAt:x.fields.createdAt,
     currentState:x.incident.state,template:x.mail.template,
     photoDataUrl:x.photoDataUrl,photoFilename:x.mail.attachments[0]?.filename||null,
