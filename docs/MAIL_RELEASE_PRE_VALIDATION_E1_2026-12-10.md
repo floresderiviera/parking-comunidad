@@ -84,3 +84,24 @@ La migración `20261210204000_root_incident_maintenance.sql` está versionada y 
 ### QA ROOT — estabilización pgTAP
 
 El último fallo aislado antes de esta revisión era únicamente sintaxis del test pgTAP de traza ROOT duplicada (`$select ... $` en lugar de `$$select ... $$`). La migración/runtime no fue ejecutada remotamente. Tras corregir el delimitador, se fuerza una nueva validación completa del mismo PR #115 antes de cualquier merge.
+
+
+## Estado confirmado — PR #115 CI verde (correo + ROOT)
+
+HEAD validado: `c9b6b4ff79d8c929b2c28bcd1b14d91f5c43b014`.
+
+Validación GitHub:
+- frontend completo: **SUCCESS**;
+- npm test, i18n, local gate, builds y Deno: **SUCCESS**;
+- database aislada, migraciones, RLS y pgTAP: **SUCCESS**;
+- templates offline: **SUCCESS**.
+
+El mismo PR #115 contiene el cierre de preflight Resend y el editor/unificador ROOT no destructivo. La migración ROOT continúa **solo versionada**: no se aplicó en Supabase remoto y no se modificó ninguna incidencia real.
+
+Estado remoto que no cambia por este CI:
+- Edge `parking-notifications`: v71, desplegada previamente desde #114;
+- preflight Resend real: pendiente de credencial separada `RESEND_PREFLIGHT_API_KEY`;
+- `PARKING_TEST_MAIL_ENABLED`: pendiente de volver a `false`;
+- no se publicó ninguna plantilla Resend;
+- no se activó Cron, recovery ni envío automático;
+- caso NH269WD/HM269WD no ejecutado.
