@@ -6741,11 +6741,13 @@ async function adminMailTestView(panel){
       const data=await call('adminMailTest',{command:'list'});
       if(!data?.readOnly)throw new Error('Respuesta no confirmada como solo lectura.');
       const rows=Array.isArray(data.candidates)?data.candidates:[];
-      select.innerHTML='<option value="">Selecciona un evento…</option>'+
-        rows.map(item=>'<option value="'+esc(item.dispatchId)+'">'+
-          esc((item.eventType==='incident.created'?'Creación':'Cierre')+
-          ' · '+String(item.date||'').slice(0,16)+' · '+String(item.reason||'')+
-          ' · '+String(item.incidentId||'').slice(0,8))+'</option>').join('');
+      const optionsHtml=rows.map(item=>{
+        const kind=item.eventType==='incident.created'?uiText('Creación'):uiText('Cierre');
+        const label=kind+' · '+String(item.date||'').slice(0,16)+' · '+
+          String(item.reason||'')+' · '+String(item.incidentId||'').slice(0,8);
+        return '<option value="'+esc(item.dispatchId)+'">'+esc(label)+'</option>';
+      }).join('');
+      select.innerHTML='<option value="">Selecciona un evento…</option>'+optionsHtml;
       box.textContent=rows.length
         ?'Encontrados '+rows.length+' eventos. Elegir uno NO libera notificaciones pendientes.'
         :'No hay eventos live disponibles para probar.';
@@ -6766,13 +6768,17 @@ async function adminMailTestView(panel){
         throw new Error('La previsualización no pasó la validación.');
       reviewed=result;
       const vars=result.template?.variables||{};
+      const photoFileLabel=esc(result.photoFilename||uiText('Fotografía original'));
       const photo=typeof result.photoDataUrl==='string'&&
         /^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(result.photoDataUrl)
-        ?'<figure><img alt="Fotografía inicial de la incidencia" src="'+esc(result.photoDataUrl)+'" style="max-width:100%;max-height:360px;object-fit:contain"><figcaption>'+esc(result.photoFilename||'Fotografía original')+'</figcaption></figure>'
+        ?'<figure><img alt="Fotografía inicial de la incidencia" src="'+esc(result.photoDataUrl)+'" style="max-width:100%;max-height:360px;object-fit:contain"><figcaption>'+photoFileLabel+'</figcaption></figure>'
         :'<p class="muted">Sin imagen incrustada para este evento.</p>';
       const varsHtml=Object.entries(vars).map(([key,value])=>
         '<div class="diagnostic-row"><b>'+esc(key)+'</b><small>'+esc(String(value))+'</small></div>').join('');
       const eligible=!!result.eligible,enabled=!!result.sendEnabled;
+      const sendNote=uiText(enabled&&eligible?
+        'Solo después de tu confirmación, sin modificar la cola real.':
+        'Envío deshabilitado: requiere lista de eventos, autorización independiente y validación de enlaces.');
       const eventLabel=result.eventType==='incident.created'?'Creación':'Cierre';
       box.innerHTML='<div class="card" style="margin-top:1rem">'+
         '<h3>Vista previa: '+eventLabel+' (sin envío)</h3>'+
@@ -6789,8 +6795,7 @@ async function adminMailTestView(panel){
         '<p class="muted">La vista previa utiliza las mismas variables y evidencia del envío; no confirma que la aplicación principal esté actualizada.</p>'+
         '<button type="button" class="secondary" id="mail-test-send" '+
         (eligible&&enabled?'':'disabled')+'>Enviar UNA prueba a mi correo verificado</button>'+
-        '<p class="muted">'+(enabled&&eligible?'Solo después de tu confirmación, sin modificar la cola real.':
-        'Envío deshabilitado: requiere lista de eventos, autorización independiente y validación de enlaces.')+'</p>'+
+        '<p class="muted">'+esc(sendNote)+'</p>'+
         '<div id="mail-test-send-result" aria-live="polite"></div></div>';
       const send=box.querySelector('#mail-test-send');
       send.onclick=async()=>{
