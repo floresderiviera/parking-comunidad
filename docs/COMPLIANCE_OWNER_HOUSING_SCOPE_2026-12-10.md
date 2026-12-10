@@ -19,3 +19,12 @@ En QR Parking Comunidad, las vistas agrupadas «Por vivienda» y «Por propietar
 
 ## Seguridad y alcance
 No hay SQL, migración, cambio de responsable histórico, modificación de puntuaciones almacenadas, correo, Cron, Resend, secrets ni Edge en esta corrección. La Edge v68 y las plantillas operativas permanecen como estaban. El cambio frontend requiere revisión de CI y merge autorizado por separado; después verificar en PRE los índices de «Por vivienda», «Por propietario», ficha de vivienda y ficha de incidencia para el mismo conjunto de antecedentes.
+
+## Rectificación final tras validación funcional del usuario (10/12/2026)
+**Este apartado sustituye la definición del ámbito anterior en este documento.** El usuario precisó que tener una vivienda significa mismo índice para propietario y vivienda, y con varias debe calcularse el índice conjunto de sus viviendas. Las incidencias de matrículas no registradas que se asocian al dar de alta el vehículo deben computar en la vivienda y en su propietario actual. Es distinto de declarar al propietario responsable histórico del hecho; ese dato no se altera.
+- 1 vivienda: `parkingOwnerScoreScope(...).owned` contiene las mismas incidencias que `home`; `parkingScore` devuelve mismo valor.
+- 2+ viviendas: unir las incidencias vinculadas a cada vivienda con `ID_Vivienda` y calcular una vez por `parkingScore` (no promedio de porcentajes).
+- Matrícula que se regulariza: el trigger DB ya versionado enlaza incidentes «Matrícula no registrada» inicialmente sin vivienda si hay coincidencia única de matrícula en comunidad. Propietario para índice/dossier se obtiene de la vivienda ligada. El ID `responsible_at_event_user_id` sigue representando la situación histórica y no se inventa.
+- El dossier «Por propietario» y el detalle de vivienda deben utilizar igual cartera. Las matrículas ambiguas o no vinculadas no se atribuyen al propietario ni se escriben en la DB desde el frontend.
+- Tests: vivienda única (incluye incidencia vinculada tarde) = misma nota, dos viviendas = acumulación de deducciones sin duplicados, cambio de propietario actual no reescribe responsable original, sin vivienda no existe propietario atribuible, contrato de trigger SQL versionado intacto.
+**Estado:** propuesta en PR #110 sin fusión/merge/despliegue; sin SQL, Cron, Resend, Weekly, Edge o envíos. No se ha comprobado si el trigger está aplicado en Supabase remoto: requiere verificación solo lectura antes de afirmar sincronización de altas reales.

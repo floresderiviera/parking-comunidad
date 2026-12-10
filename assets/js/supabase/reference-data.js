@@ -132,8 +132,13 @@ export function createReferenceData({
         ownerDwellings: housing && housing.ResponsableUserId
           ? refs.housing.filter(h => h.ResponsableUserId === housing.ResponsableUserId)
           : [],
+        // Current-owner portfolio: include incidents attached to all the
+        // owner's dwellings (including late plate attribution), without
+        // modifying responsible_at_event_user_id.
         ownerIncidents: housing && housing.ResponsableUserId
-          ? incidents.filter((incident) => incident.ID_PropietarioAlHecho === housing.ResponsableUserId)
+          ? incidents.filter(incident => refs.housing.some(h =>
+              h.ResponsableUserId === housing.ResponsableUserId &&
+              h.ID_Vivienda === incident.ID_Vivienda))
           : []
       };
     }
