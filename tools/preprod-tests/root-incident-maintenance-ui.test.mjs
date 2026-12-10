@@ -36,6 +36,8 @@ test('merge is non-destructive and preserves sent/sealed history',()=>{
   assert.match(migration,/state='obsolete'/);
   assert.match(migration,/sealedArtifactsPreserved/);
   assert.match(migration,/historicalPdfRegenerated/);
+  assert.match(migration,/más de un seguimiento el mismo día/);
+  assert.match(migration,/root_merge_evidence_kind/);
   assert.match(migration,/ROOT_INCIDENT_MERGE/);
   assert.match(migration,/ROOT_INCIDENT_ABSORBED/);
 });

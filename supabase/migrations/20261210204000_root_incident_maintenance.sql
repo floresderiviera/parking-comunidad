@@ -119,6 +119,7 @@ declare
   v_plan jsonb;
   v_before jsonb;
   v_after jsonb;
+  v_collision_date date;
 begin
   if not private.is_root() then
     raise exception 'ROOT required';
@@ -214,6 +215,31 @@ begin
       where o.entity_id=v_secondary.id and o.event_type like 'incident.%' and o.state='sending') then
       raise exception 'La secundaria tiene una notificación en envío; conciliar antes de unificar.';
     end if;
+
+    -- The current model permits at most one follow-up per incident/Madrid day.
+    -- Fail before preview/apply if combining both histories would violate that
+    -- invariant. The original primary occurrence is not a follow-up; the
+    -- secondary original occurrence becomes one synthetic follow-up.
+    select x.day into v_collision_date
+      from (
+        select f.occurred_date as day
+          from public.incident_followups f
+         where f.incident_id=v_primary.id
+        union all
+        select (v_secondary.occurred_at at time zone 'Europe/Madrid')::date
+        union all
+        select f.occurred_date
+          from public.incident_followups f
+         where f.incident_id=v_secondary.id
+      ) x
+     group by x.day
+    having count(*)>1
+     order by x.day
+     limit 1;
+    if v_collision_date is not null then
+      raise exception 'La unificación produciría más de un seguimiento el mismo día (%). Revisión manual requerida.',
+        to_char(v_collision_date,'DD/MM/YYYY');
+    end if;
   end if;
 
   if p_apply then
@@ -231,8 +257,13 @@ begin
   if p_secondary_incident_id is not null then
     select count(*) into v_secondary_followups from public.incident_followups
      where incident_id=v_secondary.id;
-    select count(*) into v_secondary_files from public.file_objects
-     where incident_id=v_secondary.id;
+    select count(*) into v_secondary_files
+      from public.file_objects fo
+     where fo.incident_id=v_secondary.id
+        or fo.followup_id in (
+          select f.id from public.incident_followups f
+           where f.incident_id=v_secondary.id
+        );
     select count(*) filter(where state in ('pending','failed')),
            count(*) filter(where state='sent')
       into v_grouped_unsent,v_grouped_sent
@@ -327,9 +358,25 @@ begin
       followup_id=v_synthetic.id,
       metadata=coalesce(fo.metadata,'{}'::jsonb)||jsonb_build_object(
         'root_merge_from_incident_id',v_secondary.id::text,
-        'root_merge_into_incident_id',v_primary.id::text
+        'root_merge_into_incident_id',v_primary.id::text,
+        'root_merge_evidence_kind','absorbed-original'
       )
      where fo.incident_id=v_secondary.id and fo.followup_id is null;
+
+    -- Existing evidence attached to secondary follow-ups keeps the same
+    -- storage object and followup_id. If it also carried the secondary
+    -- incident_id, re-point that redundant incident reference to the survivor.
+    update public.file_objects fo set
+      incident_id=case when fo.incident_id=v_secondary.id then v_primary.id else fo.incident_id end,
+      metadata=coalesce(fo.metadata,'{}'::jsonb)||jsonb_build_object(
+        'root_merge_from_incident_id',v_secondary.id::text,
+        'root_merge_into_incident_id',v_primary.id::text,
+        'root_merge_evidence_kind','absorbed-followup'
+      )
+     where fo.followup_id in (
+       select f.id from public.incident_followups f
+        where f.incident_id=v_secondary.id
+     );
 
     update public.incident_followups f set
       incident_id=v_primary.id,
