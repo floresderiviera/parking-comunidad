@@ -37,3 +37,18 @@ PR #114 permanece **Draft**, base `supabase-poc@b20f71b`, rama `feat/mail-releas
 Durante la estabilización se corrigieron únicamente: fixtures/regresiones del nuevo contrato E1, cuatro residuos i18n de la UI, estrechamiento de tipos de `dwellingSource` y tipado estricto de variables JSON de Resend. No se ejecutó SQL remoto, no se desplegó Edge, no se publicó Resend, no se tocó Cron/secrets/colas y no se envió ningún correo.
 
 La Edge remota previamente descargada sigue acreditada como anterior a #113/E1 (v70/#112 con coletilla histórica). El siguiente gate continúa siendo merge autorizado por separado y, después, deploy Edge autorizado por separado con envíos bloqueados.
+
+
+## Hallazgo PRE posterior al deploy Edge v71
+
+Validación visual real tras fusionar #114 y desplegar `parking-notifications` v71:
+
+- `0GCHRIS` (cierre): `DWELLING=Bloque 7, Ático A` y PDF oficial disponible.
+- `8638GVT` (cierre): `DWELLING=Bloque 7, 1 A` y PDF oficial disponible.
+- El contrato Edge `mail-release-e1-v1` responde correctamente.
+- El preflight de Resend recibe `HTTP 401` al consultar metadatos de los cinco aliases.
+- La pantalla detecta además modo operativo no seguro porque `PARKING_TEST_MAIL_ENABLED=true`.
+
+Resend distingue claves Full access y Sending access; la lectura de recursos requiere una credencial con permisos de lectura. Para no ampliar privilegios de la clave operativa de envío, esta corrección usa un secreto separado `RESEND_PREFLIGHT_API_KEY` exclusivamente en `operational-preflight`, que sigue realizando solo cinco GET y nunca envía. `RESEND_API_KEY` continúa reservado para transporte operativo. No se modifica ningún secreto en este PR.
+
+Para cerrar Entrega 1 todavía se requiere: CI verde, merge/deploy de esta corrección, configurar `RESEND_PREFLIGHT_API_KEY` de forma autorizada, dejar `PARKING_TEST_MAIL_ENABLED=false`, repetir preflight 5/5 y validar previews request.created/request.resolved. Correos automáticos continúan bloqueados.

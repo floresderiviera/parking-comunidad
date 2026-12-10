@@ -800,7 +800,7 @@ Deno.serve(async (req:Request)=>{
         throw new Error('Invalid community id');
       await authenticatedAdmin(req,communityId);
       const templates=await inspectResendTemplates(
-        Deno.env.get('RESEND_API_KEY')||'');
+        Deno.env.get('RESEND_PREFLIGHT_API_KEY')||'');
       const queue=await service.from('parking_notification_dispatch')
         .select('event_type,state,origin,release_state,created_at')
         .eq('community_id',communityId).limit(1000);

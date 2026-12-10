@@ -6806,11 +6806,18 @@ function formatResendPreflight(result){
   const safe=gates.killSwitchDisabled===false&&
     gates.groupedEnabled===false&&gates.dryRun===true&&gates.testMailEnabled===false;
   const counts=result.counts||{};
+  const gateDetails=[
+    'OPERATIONAL_EMAILS_DISABLED='+String(gates.killSwitchDisabled===false),
+    'PARKING_GROUPED_EMAIL_ENABLED='+String(gates.groupedEnabled===true),
+    'PARKING_EMAIL_DRY_RUN='+String(gates.dryRun===true),
+    'PARKING_TEST_MAIL_ENABLED='+String(gates.testMailEnabled===true)
+  ].join(' · ');
   return '<p><b>Contrato Edge:</b> '+esc(result.contractVersion)+'</p>'+
     '<p><b>Plantillas Resend:</b> '+(result.templates.ready?'5/5 listas':'Requieren revisión')+'</p>'+
     result.templates.templates.map(render).join('')+
     '<p><b>Seguridad operativa:</b> '+(safe?'Envíos bloqueados según flags consultados':
       'Revisar flags: la configuración no coincide con el modo seguro')+'</p>'+
+    '<p class="muted">'+esc(gateDetails)+'</p>'+
     '<p class="muted">Cola (solo lectura): '+esc(result.queueAvailable?
       String(Number(counts.pending||0))+' pendientes · '+
       String(Number(counts.held||0))+' retenidos':'No disponible')+'</p>'+

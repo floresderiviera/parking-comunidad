@@ -51,6 +51,8 @@ test('preflight flags and identities render without injecting provider text',()=
    killSwitchDisabled:true,groupedEnabled:true,dryRun:false
  }}));
  assert.match(unsafe,/la configuración no coincide con el modo seguro/);
+ assert.match(unsafe,/PARKING_TEST_MAIL_ENABLED=true/);
+ assert.match(unsafe,/PARKING_GROUPED_EMAIL_ENABLED=true/);
  const changed=result();
  changed.templates.templates[0].missingVariables=['DWELLING'];
  changed.templates.templates[0].extraVariables=['OLD_FIELD'];
@@ -72,6 +74,7 @@ test('user must click read-only check, no automatic send or worker',()=>{
  assert.match(router,/if\(!boot\.user\.IsRoot&&!boot\.roles\?\.includes\('ADMIN'\)\)/);
  assert.match(edge,/if\(action==='operational-preflight'\)/);
  assert.match(edge,/preflightSendsNoMail:true/);
+ assert.match(edge,/RESEND_PREFLIGHT_API_KEY/);
  assert.match(bundle,/function verifyResendPreflightContract/);
  assert.match(bundle,/id="mail-preflight-check"/);
  assert.match(ui,/Vivienda vinculada actualmente \(referencia\)/);
