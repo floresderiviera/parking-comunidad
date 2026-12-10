@@ -1,6 +1,6 @@
 -- ROOT incident maintenance: isolated local pgTAP only.
 begin;
-select plan(21);
+select plan(22);
 
 select has_column('public','incidents','merged_into_incident_id','merge target column exists');
 select has_column('public','incidents','merged_followup_id','synthetic follow-up provenance exists');
@@ -84,6 +84,29 @@ insert into public.parking_notification_outbox(
  ('d6000000-0000-4000-8000-000000000002','d2000000-0000-4000-8000-000000000001',
   'incident.closed','d3000000-0000-4000-8000-000000000002','sent@example.invalid','ADMIN','sent');
 
+insert into public.incidents(
+ id,community_id,occurred_at,created_by,observed_plate,infraction_plate,type,description,
+ photo_url,state,event_id,attempts,priority
+) values
+ ('d3000000-0000-4000-8000-000000000003','d2000000-0000-4000-8000-000000000001',
+  '2026-12-01 08:00:00+00','d1000000-0000-4000-8000-000000000002',
+  'COLLIDE1','COLLIDE1','Matrícula no registrada','Caso principal para colisión diaria',
+  'storage:collision-primary.jpg','Abierta','ROOT-COLLISION-PRIMARY',2,'Normal'),
+ ('d3000000-0000-4000-8000-000000000004','d2000000-0000-4000-8000-000000000001',
+  '2026-12-02 09:00:00+00','d1000000-0000-4000-8000-000000000002',
+  'COLLIDE1','COLLIDE1','Matrícula no registrada','Caso secundario para colisión diaria',
+  'storage:collision-secondary.jpg','Abierta','ROOT-COLLISION-SECONDARY',1,'Normal');
+
+insert into public.incident_followups(
+ community_id,incident_id,occurred_at,created_by,attempt_number,observed_plate,observation
+) values (
+ 'd2000000-0000-4000-8000-000000000001',
+ 'd3000000-0000-4000-8000-000000000003',
+ '2026-12-02 08:30:00+00',
+ 'd1000000-0000-4000-8000-000000000002',
+ 2,'COLLIDE1','Seguimiento existente el mismo día que la secundaria'
+);
+
 set local role authenticated;
 select set_config('request.jwt.claims',
  '{"sub":"d1000000-0000-4000-8000-000000000002","role":"authenticated"}',true);
@@ -100,6 +123,17 @@ select throws_ok(
 
 select set_config('request.jwt.claims',
  '{"sub":"d1000000-0000-4000-8000-000000000001","role":"authenticated","iat":2000000000}',true);
+
+select throws_ok(
+  $select public.parking_root_incident_maintenance(
+    'd2000000-0000-4000-8000-000000000001',
+    'd3000000-0000-4000-8000-000000000003',
+    'd3000000-0000-4000-8000-000000000004',
+    '{}'::jsonb,
+    'Validar colisión diaria antes de unificar',false,null)$,
+  'La unificación produciría más de un seguimiento el mismo día (02/12/2026). Revisión manual requerida.',
+  'same-day follow-up collision fails closed before merge'
+);
 
 select is(
  (public.parking_root_incident_maintenance(
