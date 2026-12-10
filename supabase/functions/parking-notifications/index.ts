@@ -817,13 +817,16 @@ Deno.serve(async (req:Request)=>{
         killSwitchDisabled:!OPERATIONAL_EMAILS_DISABLED,
         groupedEnabled:Deno.env.get('PARKING_GROUPED_EMAIL_ENABLED')==='true',
         dryRun:Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false',
+        testMailEnabled:Deno.env.get('PARKING_TEST_MAIL_ENABLED')==='true',
+        documentPreparationEnabled:Deno.env.get('PARKING_DOCUMENT_PREPARATION_ENABLED')==='true',
         cutoffPresent:outboxSendNotBefore()!==null
       };
       return jsonResponse(200,{
         ok:true,readOnly:true,templates,queueAvailable:!queue.error,
         counts:queue.error?null:counters,gates,
+        contractVersion:'mail-release-e1-v1',
+        edgeCapabilities:{compactDwelling:true,detailedTemplateDiff:true,requestPreview:true},
         readyForReview:templates.ready&&!queue.error&&gates.cutoffPresent,
-        // Not an instruction to enable operational sending.
         preflightSendsNoMail:true
       },origin);
     }

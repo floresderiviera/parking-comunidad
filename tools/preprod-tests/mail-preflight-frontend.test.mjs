@@ -19,12 +19,14 @@ const aliases=[
  ['weekly.report','weekly-incident-report']
 ];
 const result=(overrides={})=>({
- readOnly:true,preflightSendsNoMail:true,templates:{
+ readOnly:true,preflightSendsNoMail:true,contractVersion:'mail-release-e1-v1',
+ edgeCapabilities:{compactDwelling:true,detailedTemplateDiff:true,requestPreview:true},templates:{
   ready:true,templates:aliases.map(([event,alias])=>({
-    event,alias,published:true,variablesMatch:true,senderMatches:true
+    event,alias,published:true,variablesMatch:true,senderMatches:true,
+    expectedVariables:['X'],actualVariables:['X'],missingVariables:[],extraVariables:[]
   }))
  },queueAvailable:true,counts:{pending:3,held:11},gates:{
-  killSwitchDisabled:false,groupedEnabled:false,dryRun:true
+  killSwitchDisabled:false,groupedEnabled:false,dryRun:true,testMailEnabled:false
  },...overrides
 });
 test('preflight only trusts read-only Edge responses with all five event types',()=>{

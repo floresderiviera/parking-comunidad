@@ -41,12 +41,15 @@ const safeEnv={
   PARKING_TEST_MAIL_ALLOWED_DISPATCH_IDS:did
 };
 const mailConfig={apiKey:'re_synthetic_not_real_key',from:'notificaciones@parking-comunidad.cloudns.ph'};
-function fixture({dispatch={},incident={},vehicles=[],additionalDispatches=[],files,completePdf=false,photoBytes=bytes}={}){
+function fixture({dispatch={},incident={},request={},vehicles=[],additionalDispatches=[],files,completePdf=false,photoBytes=bytes}={}){
   const tables={
     parking_notification_dispatch:[{...row,...dispatch},...additionalDispatches],
     incidents:[{id:eid,community_id:cid,state:'Abierta',photo_url:'storage:'+photoPath,
       created_at:eventAt,dwelling_id:uuid(20),dwelling_attributed_late:false,
       dwelling_attributed_at:null,responsible_at_event_user_id:null,...incident}],
+    requests:[{id:eid,community_id:cid,state:'Pendiente',created_at:eventAt,requested_at:eventAt,
+      resolved_at:null,dwelling_id:uuid(20),responsible_at_request_user_id:owner,
+      origin_plate:'1234ABC',...request}],
     dwellings:[{id:uuid(20),community_id:cid,display_name:'Bloque 3, 2A',
       block:'3',floor:'2',apartment:'A',responsible_user_id:owner,
       created_at:'2026-10-28T08:00:00Z'}],
@@ -462,4 +465,18 @@ test('frontend ADMIN and edge routes are present, operational flags untouched',(
   assert.match(view,/reviewedFingerprint/);
   assert.match(advanced,/data-config-tab="mail-test"/);
   assert.match(edge,/enabled:Deno\.env\.get\('PARKING_GROUPED_EMAIL_ENABLED'\)==='true'/);
+});
+
+
+test('E1 request preview is read-only and never eligible for SEND',async()=>{
+  const f=fixture({dispatch:{event_type:'request.created',type_label:'Reemplazo de vehículo',
+    state_label:'Pendiente',event_snapshot:{}}});
+  const p=await previewAdminMailTest(f.service,f.common);
+  assert.equal(p.previewOnly,true);
+  assert.equal(p.eligible,false);
+  assert.equal(p.template.id,'parking-request-notice');
+  assert.equal(p.template.variables.PLATE,'1234ABC');
+  assert.equal(p.template.variables.DWELLING,'Bloque 3, 2 A');
+  assert.equal(f.mutations.length,0);
+  assert.equal(f.sends.length,0);
 });

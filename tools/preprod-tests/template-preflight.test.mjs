@@ -26,6 +26,10 @@ test('preflight performs exactly five read-only GETs, no email',async()=>{
     })};
   });
   assert.equal(result.ready,true);
+  for(const item of result.templates){
+    assert.deepEqual(item.missingVariables,[]);
+    assert.deepEqual(item.extraVariables,[]);
+  }
   assert.equal(requests.length,5);
   assert.equal(new Set(requests.map(r=>r.url)).size,5);
 });
