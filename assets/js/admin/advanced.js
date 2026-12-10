@@ -218,6 +218,7 @@ async function configurationView(initialTab='identity'){
     const systemAccess=canViewSystem();
     if(!editable)initialTab='data';
     if(initialTab==='system'&&!systemAccess)initialTab=editable?'identity':'data';
+    if(initialTab==='mail-test'&&!systemAccess)initialTab=editable?'identity':'data';
     if(initialTab==='compliance'&&!editable)initialTab='data';
     const s=editable?await call('getSettings'):appSettings();
     $('#main').innerHTML=`<div class="head"><div><div class="eyebrow">CONFIGURACIÓN</div><h1>Configuración</h1><div class="muted">${systemAccess?'Identidad, carga inicial de datos y estado técnico del sistema.':editable?'Identidad y carga inicial de viviendas y propietarios.':'Carga inicial de viviendas y propietarios.'}</div></div></div>
@@ -226,6 +227,7 @@ async function configurationView(initialTab='identity'){
         ${editable?'<button type="button" class="config-tab" data-config-tab="compliance">Índice de Cumplimiento</button>':''}
         <button type="button" class="config-tab" data-config-tab="data">Datos</button>
         ${systemAccess?'<button type="button" class="config-tab" data-config-tab="system">Sistema</button>':''}
+        ${systemAccess?'<button type="button" class="config-tab" data-config-tab="mail-test">Pruebas de correo</button>':''}
       </div>
       <div id="config-panel"></div>`;
     const panel=$('#config-panel'),tabs=[...document.querySelectorAll('[data-config-tab]')];
@@ -291,6 +293,12 @@ async function configurationView(initialTab='identity'){
       const renderPreview=()=>{const proposed=values(),sample=[{ID_Incidencia:'preview',ID_Evento:'preview',FechaHora:new Date().toISOString(),Estado:'Abierta',PrioridadInicial:'Normal',Prioridad:'Alta',Intentos:5,Tipo:'Ejemplo'}],open=parkingScore(sample,{rules:proposed}),closed=parkingScore(sample,{rules:proposed,closeId:'preview',action:'Aviso al propietario'}),excluded=parkingScore(sample,{rules:proposed,closeId:'preview',action:'Sin actuación'});preview.innerHTML=`<div class="summary-grid"><article class="summary-card"><b>${open.score}/100</b><span>Abierta con 5 intentos</span><small>−${open.raw} puntos</small></article><article class="summary-card"><b>${closed.score}/100</b><span>Cierre confirmado</span><small>−${closed.raw} puntos</small></article><article class="summary-card"><b>${excluded.score}/100</b><span>Cierre infundado/sin actuación</span><small>0 puntos</small></article></div><p class="subtle">Ejemplo: prioridad inicial Normal, prioridad alcanzada Alta y cuatro seguimientos. Resultado actual → resultante sin persistir cambios.</p>`};
       form.addEventListener('input',renderPreview);renderPreview();
       form.onsubmit=async event=>{event.preventDefault();const button=event.submitter;busy(button);try{const data=Object.fromEntries(new FormData(form));const saved=await call('saveComplianceRules',{rules:values(),reason:data.reason});parkingComplianceSetRules(saved);toast(`Reglas guardadas como versión ${saved.version}.`);await renderCompliance()}catch(error){toast(error.message||String(error),true);busy(button,false)}};
+    }
+
+    async function renderMailTest(){
+      if(!systemAccess)return editable?renderIdentity():renderData();
+      setActive('mail-test');
+      await adminMailTestView(panel);
     }
 
     async function renderSystem(){
@@ -607,7 +615,7 @@ async function configurationView(initialTab='identity'){
       }
       loadStatus();
     }
-    tabs.forEach(b=>b.onclick=()=>{const tab=b.dataset.configTab;if(tab==='system')return renderSystem();if(tab==='compliance')return renderCompliance();if(tab==='data')return renderData();return renderIdentity()});
-    if(initialTab==='system')await renderSystem();else if(initialTab==='compliance')await renderCompliance();else if(initialTab==='data')await renderData();else await renderIdentity();
+    tabs.forEach(b=>b.onclick=()=>{const tab=b.dataset.configTab;if(tab==='mail-test')return renderMailTest();if(tab==='system')return renderSystem();if(tab==='compliance')return renderCompliance();if(tab==='data')return renderData();return renderIdentity()});
+    if(initialTab==='mail-test')await renderMailTest();else if(initialTab==='system')await renderSystem();else if(initialTab==='compliance')await renderCompliance();else if(initialTab==='data')await renderData();else await renderIdentity();
   }catch(e){err(e)}
 }

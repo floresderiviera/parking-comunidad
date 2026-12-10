@@ -1,0 +1,68 @@
+# Pruebas ADMIN de correos — Diseño y autorización (10 dic 2026)
+
+**Estado: CANDIDATO EN PR, sin despliegue. Ningún correo de prueba enviado.**
+Base: PR #104 fusionado en supabase-poc, frontend PRE y Edge v64. La base Supabase es compartida con producción.
+
+## Finalidad
+
+Verificar los correos reales de **creación** y **cierre** desde la aplicación sin enviar a propietarios ni ADMIN CC, sin consumir ni modificar filas reales de parking_notification_dispatch y sin crear incidencias sintéticas en la base compartida.
+
+La pestaña **Configuración → Pruebas de correo** está limitada a usuarios con acceso a Sistema. El backend exige además una sesión Supabase válida, perfil Activo y pertenencia activa **ADMIN** en la comunidad (ROOT sin ADMIN activo no basta). No se aceptan direcciones de destino desde el navegador.
+
+### Camino 1: lista y vista previa (solo lectura)
+
+1. El ADMIN selecciona un dispatch **live/approved** de tipo incident.created o incident.closed (no se ofrecen recovery/held, solicitudes ni semanales).
+2. La Edge consulta el dispatch y el expediente de esa comunidad mediante service-role, valida el ADMIN, resuelve los destinatarios originales y el contrato de la plantilla mediante el mismo makeGroupedEmail de producción.
+3. En creación se recupera exclusivamente incidents.photo_url original desde el bucket privado y el registro file_objects, con comprobaciones de rango temporal, MIME JPEG/PNG y SHA-256 si existía. No se realiza ninguna mutación.
+4. En cierre solo se acepta el PDF oficial ya guardado; no se regenera desde campos cambiantes. No modifica Storage.
+5. La vista previa muestra destinatario histórico/CC **solo en la sesión ADMIN**, destino de prueba ADMIN (sin CC), variables, foto o disponibilidad PDF, estado y enlaces. El enlace CASE_URL apunta a la **aplicación principal (PRO)**, no a PRE. **No asumir** que la versión de PRO ya maneja viewPdf=1.
+
+Previsualizar devuelve readOnly=true y fingerprint SHA-256 de los campos/bytes para comparar antes de cualquier envío. Este hash no garantiza por sí solo evidencia histórica no alterada (fotos sin digest), pero detecta cambios entre PREVIEW y SEND. No se envía correo.
+
+### Camino 2: envío único de prueba (deshabilitado por defecto)
+
+**No autorizado en esta entrega.** El botón permanece bloqueado salvo que, tras otra revisión, se habiliten **todos** estos secretos de Edge, exclusivamente para pruebas con destinatario exacto:
+
+- PARKING_TEST_MAIL_ENABLED=true
+- OPERATIONAL_EMAILS_DISABLED=true (mantener bloqueado el circuito real)
+- PARKING_EMAIL_DRY_RUN=true
+- PARKING_GROUPED_EMAIL_ENABLED=false
+- PARKING_TEST_MAIL_LINKS_VERIFIED=true (solo tras comprobar que los enlaces funcionan en PRO)
+- PARKING_TEST_MAIL_ALLOWED_ADMIN_ID=UUID verificado
+- PARKING_TEST_MAIL_ALLOWED_EMAIL=email verificado del propio ADMIN
+- PARKING_TEST_MAIL_ALLOWED_DISPATCH_IDS=hasta dos UUID de dispatch revisados, separados por coma
+
+Estos valores **no se configuran ahora**. No añadir una allowlist general del worker, ni modificar Cron/SQL/PRO por este PR.
+
+Si se autorizara en una fase futura: el ADMIN debe revisar la vista previa, comprobar contenido, dirección exacta y ausencia de CC, confirmar el destino y escribir ENVIAR PRUEBA. La Edge vuelve a consultar y reconstruir el correo y verifica su huella. sendViaResend utilizaría la clave limitada de envío actual, un identificador de idempotencia distinto del dispatch operativo y solo un ADMIN en Para, sin CC.
+
+Antes de llamar al proveedor crea **una única reserva duradera** (Storage privado parking-private-reports/comunidad/mail-tests/one-shot/dispatch.json, upsert=false). Si existe o no puede confirmarse, no envía. Incluso si Resend devuelve timeout o un resultado ambiguo, la reserva permanece: **no se reintenta automáticamente**. La aceptación de Resend no implica entrega. Esta reserva es la única escritura permitida en el circuito de prueba autorizado. Nunca se cambia el dispatch ni el sistema de auditoría legacy. La liberación de un bloqueo incierto requiere análisis y permiso por separado.
+
+## Exclusiones y riesgos
+
+- No enviar los 17 cierres de avisos históricos.
+- No liberar las 11 recuperaciones recovery/held.
+- No enviar ni aprobar automáticamente las seis aperturas candidatas. La aprobación de prueba a ADMIN no autoriza el lote real.
+- PRE y PRO no son bases separadas; la Edge, secretos y Storage son compartidos.
+- OPERATIONAL_EMAILS_DISABLED=true y Cron inactive; no habilitar el worker.
+- No aplicar la migración documental 20261209183000_official_document_event_seal.sql.
+- No emitir correos automáticos en la compilación, CI, frontend PRE ni en la mera consulta de vista previa.
+- Las plantillas se inspeccionaron visualmente en Resend; el preflight remoto devolvió HTTP 401 porque la clave tiene Sending access. No ampliar permisos de envío para inspección.
+
+## Criterios de validación
+
+- Tests offline contra servicios, Storage y remitente ficticios; no llaman al proveedor real.
+- CI frontend, i18n, Deno y Supabase aislado en verde.
+- Vista previa ADMIN autorizada; PROPIETARIO/CONTROL/ROOT sin membresía ADMIN rechazados por la Edge.
+- Coincidencia exacta del fichero JPEG, variables y dos links en cierre.
+- Denegación de cualquier intento de destinatario externo, CC, pérdida de evidencia o cambio de foto entre previsualización y envío.
+- Idempotencia de la reserva de Storage: un solo intento; fallo incierto bloqueado.
+- Revisión explícita por el usuario del código y del PR antes de merge/deploy. No ejecutar el envío hasta una **autorización diferente y posterior**.
+
+## Pendiente operativo después de un futuro merge (no es instrucción para ejecutar ahora)
+
+1. Revisar paridad y pruebas reales autenticadas, diferencias PRE/PRO, fotografías del lote y formato JPEG.
+2. Verificar permisos y contratos de los cinco templates publicados con método permitido por Resend.
+3. Aprobar **separadamente** el despliegue Edge compartido, manteniendo las puertas de pruebas apagadas.
+4. Aprobar **separadamente** un único email de prueba a ADMIN tras revisar su contenido, destinatario y enlaces.
+5. Comprobar recepción efectiva. Mantener fuera de alcance los seis envíos reales hasta aprobación posterior.
