@@ -1075,6 +1075,15 @@ const PARKING_UI_EN_ATTRIBUTES={
 };
 
 Object.assign(PARKING_UI_EN_EXACT,{
+  "Vivienda incluida en el correo:": "Dwelling in the email:",
+  "Vivienda vinculada actualmente (referencia):": "Currently associated dwelling (reference only):",
+  "Motivo registrado al ocurrir el hecho:": "Reason recorded at the time:",
+  "La matrícula o el expediente tiene una vivienda vinculada en los datos actuales. No se puede afirmar que esa vinculación existiera al producirse el hecho. El correo mantiene «No identificada» hasta que se acredite la vinculación original.":
+    "The plate or case has a dwelling in current records. This does not prove that the association existed at the time of the incident. The email retains Not identified until the original link is verified.",
+  "La matrícula figura como no registrada en el motivo original; el vehículo puede tener una vivienda vinculada actualmente. Esto no confirma su situación en la fecha del hecho ni habilita enviar una creación ya cerrada.":
+    "The original reason says the plate was not registered, although the vehicle may now have an associated dwelling. This does not prove its status at the time or permit a creation email for a closed case."
+});
+Object.assign(PARKING_UI_EN_EXACT,{
   "Matrícula de la incidencia:": "Incident plate:",
   "Vivienda del destinatario:": "Recipient's dwelling:",
   "Fecha y hora de registro:": "Registration date and time:",

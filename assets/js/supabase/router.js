@@ -357,6 +357,25 @@ export function createRouter({
             payload
           );
 
+        // Read-only Resend metadata check: never invoke the worker or send lane.
+        case 'adminMailPreflight': {
+          const boot=await appBootstrap();
+          if(!boot.user.IsRoot&&!boot.roles?.includes('ADMIN'))
+            throw new Error('ADMIN requerido para revisar plantillas de correo.');
+          const community=await sb.from('communities').select('id')
+            .eq('slug','parking-comunidad').limit(1);
+          if(community.error||!community.data?.length)
+            throw new Error('No se encontró la comunidad.');
+          const response=await sb.functions.invoke('parking-notifications',{
+            body:{action:'operational-preflight',community_id:community.data[0].id}
+          });
+          if(response.error)throw new Error(await edgeFunctionError(response.error,'No se pudo consultar Resend.'));
+          if(response.data?.error)throw new Error(response.data.error);
+          if(response.data?.readOnly!==true||response.data?.preflightSendsNoMail!==true)
+            throw new Error('No se pudo verificar que la comprobación sea solo lectura.');
+          return response.data;
+        }
+
         // parking_official_pdf_single_button_v1: issue a short-lived signed URL via server-side authorization.
         case 'adminMailTest': {
           const boot=await appBootstrap();
