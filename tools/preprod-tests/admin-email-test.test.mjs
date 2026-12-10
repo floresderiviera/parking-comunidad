@@ -206,7 +206,9 @@ test('sealed original dwelling survives later ownership and incidence changes',a
   assert.equal(p.dwellingVerified,true);
   assert.equal(p.dwellingSource,'sealed');
   assert.equal(p.template.variables.DWELLING,p.dwellingLabel);
-  assert.ok(!f.reads.includes('dwellings'));
+  assert.equal(p.currentDwellingLabel,p.dwellingLabel,
+    'the preview may read a current dwelling even when the sealed email never did');
+  assert.equal(p.currentDwellingSource,'incident-link');
   assert.equal(f.mutations.length,0);
   const old=fixture({incident:{responsible_at_event_user_id:owner}});
   const previous=await previewAdminMailTest(old.service,old.common);
@@ -226,7 +228,8 @@ test('sealed original dwelling survives later ownership and incidence changes',a
   changedOwner.tables.incidents[0].dwelling_id=uuid(99);
   const x=await previewAdminMailTest(changedOwner.service,changedOwner.common);
   assert.equal(x.dwellingLabel,'Bloque 3 · Planta 2 · Puerta A');
-  assert.ok(!changedOwner.reads.includes('dwellings'));
+  assert.equal(x.currentDwellingLabel,null,
+    'sealed history must not be overwritten when the current incident link no longer resolves');
   const forged=fixture({dispatch:{event_snapshot:{...row.event_snapshot,
     official_document:{...frozen,community_id:uuid(99)}}}});
   const y=await previewAdminMailTest(forged.service,forged.common);
