@@ -40,14 +40,19 @@ export async function inspectResendTemplates(
       if(!response.ok)throw new Error('HTTP '+response.status);
       const document=await response.json();
       const published=document?.status==='published';
-      const declared=(document?.variables||[]).map((v:any)=>String(v.key||''));
-      const actual=new Set(declared);
+      const rawVariables=Array.isArray(document?.variables)?document.variables:[];
+      const declared:string[]=rawVariables.map((value:unknown)=>{
+        if(!value||typeof value!=='object')return '';
+        const variable=value as Record<string,unknown>;
+        return String(variable.key||'');
+      });
+      const actual=new Set<string>(declared);
       const variablesMatch=actual.size===item.variables.length &&
         item.variables.every(name=>actual.has(name));
       const senderMatches=String(document?.from||'').toLowerCase()
         .includes(expectedSender.toLowerCase());
       const expectedVariables:string[]=[...item.variables];
-      const actualVariables=[...actual].sort();
+      const actualVariables:string[]=[...actual].sort();
       const missingVariables=expectedVariables.filter(name=>!actual.has(name));
       const extraVariables=actualVariables.filter(name=>!expectedVariables.includes(name));
       return {event:item.event,alias:item.alias,published,variablesMatch,senderMatches,
