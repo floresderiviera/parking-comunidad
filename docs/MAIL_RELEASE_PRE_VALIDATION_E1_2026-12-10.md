@@ -15,3 +15,11 @@ Fuera de alcance: SQL/migraciones, Cron, secretos, publicación Resend, recovery
 - Los textos de solicitud no presentan la advertencia histórica específica de incidencias.
 
 - Cada preview exige también `mail-release-e1-v1`; una Edge v70/#112 queda bloqueada aunque devuelva variables con forma válida.
+
+
+## Estado CI del PR #114
+
+- Primera ejecución: database y preview-only correctos; frontend falló en `npm test`.
+- Causa aislada: una aserción de regresión seguía buscando `incident.state==='Abierta'` después del refactor compartido a `caseRow.state==='Abierta'`.
+- Corregido sin cambios de runtime en el commit posterior a `1bbfa23`.
+- Continúan prohibidos merge, deploy Edge, SQL, Cron, secrets, publicación Resend y envíos hasta validación completa.
