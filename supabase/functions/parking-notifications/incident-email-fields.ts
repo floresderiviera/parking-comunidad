@@ -1,8 +1,11 @@
-// Event-grounded incident identity for both operational mail and read-only previews.
-// Never infer historic ownership from current plate->vehicle mappings.
+// Event-grounded incident identity for operational mail and read-only previews.
+// Current vehicle links are not evidence of historical ownership; if used, they
+// must be explicitly labelled current and recipient-authorized.
+import {resolveCurrentIncidentDwellingPreview} from './admin-current-dwelling.ts';
 export type IncidentEmailFields={
   plate:string; observedPlate:string|null; dwelling:string;
-  createdAt:string; dwellingVerified:boolean; dwellingSource:'sealed'|'corroborated'|'unknown'
+  createdAt:string; dwellingVerified:boolean;
+  dwellingSource:'sealed'|'corroborated'|'current'|'unknown'
 };
 type Row=Record<string,any>;
 type Member={user_id:string;community_id:string;email:string;
@@ -22,8 +25,14 @@ export function eventMainPlate(snapshot:unknown):string|null{
   return eventSnapshotPlate(snapshot,'infraction_plate')||
     eventSnapshotPlate(snapshot,'observed_plate');
 }
-type DwellingSource='sealed'|'corroborated'|'unknown';
+type DwellingSource='sealed'|'corroborated'|'current'|'unknown';
 type DwellingResolution={label:string;verified:boolean;source:DwellingSource};
+function activeAdminRecipient(row:Row,members:Member[],originalTo:string):boolean{
+  return members.some(m=>m.community_id===row.community_id&&
+    m.profile_state==='Activo'&&m.membership_state==='Activo'&&
+    Array.isArray(m.roles)&&m.roles.includes('ADMIN')&&
+    String(m.email||'').trim().toLowerCase()===originalTo.toLowerCase());
+}
 function originalRecipient(row:Row,members:Member[],originalTo:string):boolean{
   return Boolean(row.owner_user_id)&&members.some(m=>
     m.community_id===row.community_id&&m.user_id===row.owner_user_id&&
@@ -86,7 +95,7 @@ export async function resolveIncidentEmailFields(service:any,row:Row,members:Mem
   if(!['incident.created','incident.closed'].includes(row.event_type))
     throw new Error('Not an incident email event');
   const incident=value<Row|null>(await service.from('incidents')
-    .select('id,community_id,dwelling_id,dwelling_attributed_late,dwelling_attributed_at,responsible_at_event_user_id,created_at')
+    .select('id,community_id,dwelling_id,vehicle_id,dwelling_attributed_late,dwelling_attributed_at,responsible_at_event_user_id,created_at')
     .eq('community_id',row.community_id).eq('id',row.entity_id).maybeSingle(),
     'incident identity');
   if(!incident)throw new Error('Incident not found for email identity');
@@ -124,7 +133,37 @@ export async function resolveIncidentEmailFields(service:any,row:Row,members:Mem
         'corroborated incident dwelling');
     }
   }
-  const residence=historicalDwellingLabel(row,members,originalTo,incident,home);
+  let residence=historicalDwellingLabel(row,members,originalTo,incident,home);
+  // A reliable original seal is always preferred. Reject damaged/forged seals;
+  // never fill their gaps from editable present-day relationships.
+  const sealedIsPresent=frozen!==null&&frozen!==undefined;
+  if(residence.source==='unknown'&&!sealedIsPresent){
+    const current=await resolveCurrentIncidentDwellingPreview(service,row,incident);
+    // A named original OWNER must still own the dwelling today and be the
+    // real active original recipient. A case with no original owner only
+    // exposes current housing to authorized ADMIN recipients, never a later owner.
+    const originalOwner=row.owner_user_id||null;
+    const ownerAllowed=originalOwner&&originalRecipient(row,members,originalTo)&&
+      current.ownerId===originalOwner;
+    const adminOnlyAllowed=!originalOwner&&
+      activeAdminRecipient(row,members,originalTo);
+    const conflict=Boolean(incident.responsible_at_event_user_id&&originalOwner&&
+      incident.responsible_at_event_user_id!==originalOwner);
+    let inconsistentOpening=false;
+    if(current.label&&originalOwner&&row.event_type==='incident.closed'){
+      const original=value<Row|null>(await service.from('parking_notification_dispatch')
+        .select('owner_user_id').eq('community_id',row.community_id)
+        .eq('entity_id',row.entity_id).eq('event_type','incident.created')
+        .eq('origin','live').maybeSingle(),'original opening recipient');
+      inconsistentOpening=Boolean(original&&original.owner_user_id!==originalOwner);
+    }
+    if(current.label&&!conflict&&!inconsistentOpening&&(ownerAllowed||adminOnlyAllowed)){
+      residence={
+        label:current.label+' (vivienda vinculada actualmente; sin constancia histórica)',
+        source:'current',verified:false
+      };
+    }
+  }
   return {
     plate:eventMainPlate(row.event_snapshot)||'No consta',
     observedPlate:eventSnapshotPlate(row.event_snapshot,'observed_plate'),

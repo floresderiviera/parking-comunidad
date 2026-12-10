@@ -13,6 +13,7 @@ const {listAdminMailCandidates,previewAdminMailTest,sendAdminMailTest,
 const uuid=n=>String(n).padStart(8,'0')+'-0000-4000-8000-000000000001';
 const cid=uuid(11),eid=uuid(12),did=uuid(10),owner=uuid(1),admin=uuid(2),other=uuid(3);
 const eventAt='2026-12-09T12:00:00.000Z',photoPath=cid+'/pending/initial-photo.jpg';
+const currentHome='Bloque 3 · Planta 2 · Puerta A (vivienda vinculada actualmente; sin constancia histórica)';
 const bytes=new Uint8Array([255,216,255,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]);
 const row={id:did,entity_id:eid,community_id:cid,owner_user_id:owner,
   event_type:'incident.created',event_at:eventAt,created_at:'2026-12-09T12:00:02.000Z',
@@ -141,11 +142,13 @@ test('candidate list and preview are read-only and preserve real To/CC',async()=
   assert.equal(p.template.id,'incident-notification');
   assert.equal(p.template.variables.INCIDENT_TYPE,'QR no presentado');
   assert.equal(p.plate,'1234ABC');
-  assert.equal(p.dwellingLabel,'No identificada');
+  assert.equal(p.dwellingLabel,currentHome);
+  assert.equal(p.dwellingVerified,false);
+  assert.equal(p.dwellingSource,'current');
   assert.equal(p.currentDwellingLabel,'Bloque 3 · Planta 2 · Puerta A');
   assert.equal(p.currentDwellingSource,'incident-link');
   assert.equal(p.template.variables.PLATE,'1234ABC');
-  assert.equal(p.template.variables.DWELLING,'No identificada');
+  assert.equal(p.template.variables.DWELLING,currentHome);
   assert.equal(p.photoFilename,'Incidencia_QR_no_presentado.jpg');
   assert.match(p.photoDataUrl,/^data:image\/jpeg;base64,/);
   assert.equal(p.eligible,true);
@@ -166,9 +169,11 @@ test('closed case with registered plate shows current housing without claiming p
   assert.equal(preview.currentState,'Cerrada');
   assert.equal(preview.currentDwellingSource,'unique-current-plate');
   assert.equal(preview.currentDwellingLabel,'Bloque 3 · Planta 2 · Puerta A');
-  assert.equal(preview.dwellingLabel,'No identificada');
-  assert.equal(preview.template.variables.DWELLING,'No identificada',
-    'do not rewrite historical mail using current owner lookup');
+  assert.equal(preview.dwellingLabel,currentHome);
+  assert.equal(preview.dwellingSource,'current');
+  assert.equal(preview.dwellingVerified,false);
+  assert.equal(preview.template.variables.DWELLING,currentHome,
+    'label is explicitly current, not historically verified');
   assert.equal(preview.eligible,false,'without the verified PDF, closure send is blocked');
   assert.equal(f.mutations.length,0);
   assert.equal(f.sends.length,0);
@@ -193,6 +198,36 @@ test('other-community plate matches do not expose housing',async()=>{
   });
   const preview=await previewAdminMailTest(f.service,f.common);
   assert.equal(preview.currentDwellingLabel,null);
+});
+test('current label is never disclosed to an unrelated original OWNER',async()=>{
+  const f=fixture({incident:{dwelling_id:null,vehicle_id:null},
+    vehicles:[{id:uuid(71),community_id:cid,normalized_habitual_plate:'1234ABC',dwelling_id:uuid(20)}]});
+  f.tables.dwellings[0].responsible_user_id=other;
+  const p=await previewAdminMailTest(f.service,f.common);
+  assert.equal(p.currentDwellingLabel,'Bloque 3 · Planta 2 · Puerta A',
+    'ADMIN can review the current association');
+  assert.equal(p.dwellingLabel,'No identificada','the original owner does not receive someone else’s home');
+  assert.equal(p.dwellingSource,'unknown');
+  assert.equal(p.template.variables.DWELLING,'No identificada');
+  assert.equal(f.sends.length,0);
+});
+test('with no historical OWNER, the original ADMIN recipient can see a current-only housing label',async()=>{
+  const f=fixture({dispatch:{owner_user_id:null},
+    incident:{dwelling_id:null,vehicle_id:null},
+    vehicles:[{id:uuid(71),community_id:cid,normalized_habitual_plate:'1234ABC',dwelling_id:uuid(20)}]});
+  const p=await previewAdminMailTest(f.service,f.common);
+  assert.ok(p.originalTo.endsWith('@example.invalid'));
+  assert.equal(p.dwellingLabel,currentHome);
+  assert.equal(p.dwellingSource,'current');
+  assert.equal(p.dwellingVerified,false);
+  assert.equal(f.mutations.length,0);
+});
+test('forged seal prevents present-day fallback in operational template',async()=>{
+  const f=fixture({dispatch:{event_snapshot:{...row.event_snapshot,
+    official_document:{schema:'parking-official-document-v1',community_id:uuid(98)}}}});
+  const p=await previewAdminMailTest(f.service,f.common);
+  assert.equal(p.dwellingLabel,'No identificada');
+  assert.equal(p.template.variables.DWELLING,'No identificada');
 });
 test('sealed original dwelling survives later ownership and incidence changes',async()=>{
   const frozen={schema:'parking-official-document-v1',
@@ -222,7 +257,8 @@ test('sealed original dwelling survives later ownership and incidence changes',a
   assert.equal(old.mutations.length,0);
   const late=fixture({incident:{dwelling_id:uuid(20),dwelling_attributed_late:true}});
   const t=await previewAdminMailTest(late.service,late.common);
-  assert.equal(t.dwellingLabel,'No identificada');
+  assert.equal(t.dwellingLabel,currentHome);
+  assert.equal(t.dwellingSource,'current');
   const changedOwner=fixture({dispatch:{event_snapshot:sealed}});
   changedOwner.tables.dwellings[0].responsible_user_id=admin;
   changedOwner.tables.incidents[0].dwelling_id=uuid(99);
@@ -248,8 +284,10 @@ test('corroborated original dwelling rejects late attribution and current-owner 
   ]){
     const f=fixture({incident});
     const p=await previewAdminMailTest(f.service,f.common);
-    assert.equal(p.dwellingLabel,'No identificada');
-    assert.equal(p.dwellingSource,'unknown');
+    const contradictory=incident.responsible_at_event_user_id===admin;
+    const unlinked=incident.dwelling_id===null;
+    assert.equal(p.dwellingLabel,contradictory||unlinked?'No identificada':currentHome);
+    assert.equal(p.dwellingSource,contradictory||unlinked?'unknown':'current');
     assert.equal(f.sends.length,0);
   }
   const changedOwner=fixture({incident:{responsible_at_event_user_id:owner}});
@@ -259,7 +297,8 @@ test('corroborated original dwelling rejects late attribution and current-owner 
   const lateHouse=fixture({incident:{responsible_at_event_user_id:owner}});
   lateHouse.tables.dwellings[0].created_at='2026-12-10T09:00:00Z';
   const after=await previewAdminMailTest(lateHouse.service,lateHouse.common);
-  assert.equal(after.dwellingLabel,'No identificada');
+  assert.equal(after.dwellingLabel,currentHome);
+  assert.equal(after.dwellingVerified,false);
   const crossCommunity=fixture({incident:{responsible_at_event_user_id:owner}});
   crossCommunity.tables.dwellings[0].community_id=uuid(99);
   const x=await previewAdminMailTest(crossCommunity.service,crossCommunity.common);
@@ -289,7 +328,8 @@ test('closure legacy dwelling requires consistent original opening dispatch',asy
   const missing=fixture({dispatch,incident:{state:'Cerrada',
     responsible_at_event_user_id:owner}});
   const y=await previewAdminMailTest(missing.service,missing.common);
-  assert.equal(y.dwellingLabel,'No identificada');
+  assert.equal(y.dwellingLabel,currentHome);
+  assert.equal(y.dwellingVerified,false);
 });
 test('plate snapshot is never replaced by a current vehicle lookup',async()=>{
   const f=fixture({dispatch:{event_snapshot:{observed_plate:'7910XYZ',
@@ -397,7 +437,9 @@ test('closure requires final official PDF; never reconstruct from mutable incide
   assert.equal(p.closedPdfReady,true);
   assert.equal(p.template.variables.CREATED_AT,'07/12/2026, 09:30');
   assert.equal(p.template.variables.CLOSED_AT,'09/12/2026, 13:00');
-  assert.equal(p.template.variables.DWELLING,'No identificada');
+  assert.equal(p.template.variables.DWELLING,currentHome);
+  assert.equal(p.dwellingSource,'current');
+  assert.equal(p.dwellingVerified,false);
   assert.equal(p.eligible,true);
   assert.equal(p.photoDataUrl,null);
   assert.equal(p.template.variables.PDF_URL,p.template.variables.CASE_URL+'&viewPdf=1');

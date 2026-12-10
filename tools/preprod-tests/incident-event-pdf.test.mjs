@@ -61,6 +61,10 @@ function fixture(input={},options={}){
       const table={
         parking_notification_dispatch:[dispatch],incidents:[incident],
         community_members:memberships,profiles,file_objects:fileRows,
+        // Registration lookup is explicitly queried by the incident email
+        // resolver. No vehicle in this fixture means the historical value
+        // stays "No identificada" and the worker continues normally.
+        vehicles:options.vehicles??[],
         parking_notification_outbox:options.legacySent?[{id:'legacy',community_id:cid,entity_id:eid,event_type:'incident.created',state:'sent'}]:[],
         requests:[{id:eid,community_id:cid,state:'Abierta',created_at:opened,
           requested_at:opened,dwelling_id:UUID(20),origin_plate:'1234ABC',
