@@ -1075,6 +1075,19 @@ const PARKING_UI_EN_ATTRIBUTES={
 };
 
 Object.assign(PARKING_UI_EN_EXACT,{
+  "Comprobar plantillas sin enviar": "Check templates without sending",
+  "Comprobación pendiente.": "Check pending.",
+  "Consulta en Resend publicación, remitente y variables sin enviar ni modificar la cola.": "Read publication, sender and variable details from Resend without sending emails or changing the queue.",
+  "Esto verifica publicación, nombres de variables y remitente. NO valida el diseño HTML, la fotografía CID, los enlaces finales ni autoriza enviar.": "This checks publishing, variable names and sender. It does NOT validate HTML layout, CID photos, final links or permit sending.",
+  "Plantillas publicadas (5 correos)": "Published templates (5 emails)",
+  "RESEND · COMPROBACIÓN SEGURA": "RESEND · SAFE CHECK",
+  "Comprobando metadatos publicados en Resend, sin enviar correos…": "Checking published Resend metadata without sending email…",
+  "Seguridad operativa:": "Operational safety:",
+  "Envíos bloqueados según flags consultados": "Email sending blocked according to checked flags",
+  "Revisar flags: la configuración no coincide con el modo seguro": "Review flags: settings do not match safe mode",
+  "Plantillas Resend:": "Resend templates:"
+});
+Object.assign(PARKING_UI_EN_EXACT,{
   "Vivienda incluida en el correo:": "Dwelling in the email:",
   "Vivienda vinculada actualmente (referencia):": "Currently associated dwelling (reference only):",
   "Motivo registrado al ocurrir el hecho:": "Reason recorded at the time:",

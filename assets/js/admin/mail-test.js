@@ -150,6 +150,8 @@ async function adminMailTestView(panel){
       const eventLabel=result.eventType==='incident.created'?'Creación':'Cierre';
       const plateLabel=esc(uiText('Matrícula de la incidencia:'));
       const dwellingLabel=esc(uiText('Vivienda incluida en el correo:'));
+      const originalReasonLabel=esc(uiText('Motivo registrado al ocurrir el hecho:'));
+      const currentDwellingHeading=esc(uiText('Vivienda vinculada actualmente (referencia):'));
       const registrationLabel=esc(uiText('Fecha y hora de registro:'));
       const closingLabel=esc(uiText('Fecha y hora de cierre:'));
       const currentDwelling=typeof result.currentDwellingLabel==='string'?
@@ -162,10 +164,10 @@ async function adminMailTestView(panel){
       ));
       box.innerHTML='<div class="card" style="margin-top:1rem">'+
         '<h3>Vista previa: '+eventLabel+' (sin envío)</h3>'+
-        '<p><b>'+esc(uiText('Motivo registrado al ocurrir el hecho:'))+'</b> '+esc(result.reason||'')+'</p>'+
+        '<p><b>'+originalReasonLabel+'</b> '+esc(result.reason||'')+'</p>'+
         '<p><b>'+plateLabel+'</b> '+esc(result.plate||'No consta')+'</p>'+
         '<p><b>'+dwellingLabel+'</b> '+esc(result.dwellingLabel||'No identificada')+'</p>'+ 
-        (currentDwelling?'<p><b>'+esc(uiText('Vivienda vinculada actualmente (referencia):'))+'</b> '+esc(currentDwelling)+'</p>':'')+
+        (currentDwelling?'<p><b>'+currentDwellingHeading+'</b> '+esc(currentDwelling)+'</p>':'')+
         '<p><b>'+registrationLabel+'</b> '+esc(vars.CREATED_AT||'—')+'</p>'+
         (result.eventType==='incident.closed'?
           '<p><b>'+closingLabel+'</b> '+esc(vars.CLOSED_AT||'—')+'</p>':'')+

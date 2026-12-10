@@ -1075,6 +1075,19 @@ const PARKING_UI_EN_ATTRIBUTES={
 };
 
 Object.assign(PARKING_UI_EN_EXACT,{
+  "Comprobar plantillas sin enviar": "Check templates without sending",
+  "Comprobación pendiente.": "Check pending.",
+  "Consulta en Resend publicación, remitente y variables sin enviar ni modificar la cola.": "Read publication, sender and variable details from Resend without sending emails or changing the queue.",
+  "Esto verifica publicación, nombres de variables y remitente. NO valida el diseño HTML, la fotografía CID, los enlaces finales ni autoriza enviar.": "This checks publishing, variable names and sender. It does NOT validate HTML layout, CID photos, final links or permit sending.",
+  "Plantillas publicadas (5 correos)": "Published templates (5 emails)",
+  "RESEND · COMPROBACIÓN SEGURA": "RESEND · SAFE CHECK",
+  "Comprobando metadatos publicados en Resend, sin enviar correos…": "Checking published Resend metadata without sending email…",
+  "Seguridad operativa:": "Operational safety:",
+  "Envíos bloqueados según flags consultados": "Email sending blocked according to checked flags",
+  "Revisar flags: la configuración no coincide con el modo seguro": "Review flags: settings do not match safe mode",
+  "Plantillas Resend:": "Resend templates:"
+});
+Object.assign(PARKING_UI_EN_EXACT,{
   "Vivienda incluida en el correo:": "Dwelling in the email:",
   "Vivienda vinculada actualmente (referencia):": "Currently associated dwelling (reference only):",
   "Motivo registrado al ocurrir el hecho:": "Reason recorded at the time:",
@@ -6904,6 +6917,8 @@ async function adminMailTestView(panel){
       const eventLabel=result.eventType==='incident.created'?'Creación':'Cierre';
       const plateLabel=esc(uiText('Matrícula de la incidencia:'));
       const dwellingLabel=esc(uiText('Vivienda incluida en el correo:'));
+      const originalReasonLabel=esc(uiText('Motivo registrado al ocurrir el hecho:'));
+      const currentDwellingHeading=esc(uiText('Vivienda vinculada actualmente (referencia):'));
       const registrationLabel=esc(uiText('Fecha y hora de registro:'));
       const closingLabel=esc(uiText('Fecha y hora de cierre:'));
       const currentDwelling=typeof result.currentDwellingLabel==='string'?
@@ -6916,10 +6931,10 @@ async function adminMailTestView(panel){
       ));
       box.innerHTML='<div class="card" style="margin-top:1rem">'+
         '<h3>Vista previa: '+eventLabel+' (sin envío)</h3>'+
-        '<p><b>'+esc(uiText('Motivo registrado al ocurrir el hecho:'))+'</b> '+esc(result.reason||'')+'</p>'+
+        '<p><b>'+originalReasonLabel+'</b> '+esc(result.reason||'')+'</p>'+
         '<p><b>'+plateLabel+'</b> '+esc(result.plate||'No consta')+'</p>'+
         '<p><b>'+dwellingLabel+'</b> '+esc(result.dwellingLabel||'No identificada')+'</p>'+ 
-        (currentDwelling?'<p><b>'+esc(uiText('Vivienda vinculada actualmente (referencia):'))+'</b> '+esc(currentDwelling)+'</p>':'')+
+        (currentDwelling?'<p><b>'+currentDwellingHeading+'</b> '+esc(currentDwelling)+'</p>':'')+
         '<p><b>'+registrationLabel+'</b> '+esc(vars.CREATED_AT||'—')+'</p>'+
         (result.eventType==='incident.closed'?
           '<p><b>'+closingLabel+'</b> '+esc(vars.CLOSED_AT||'—')+'</p>':'')+
