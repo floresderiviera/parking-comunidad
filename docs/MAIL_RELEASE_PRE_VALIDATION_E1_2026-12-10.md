@@ -79,3 +79,8 @@ Por decisión de producto, el cierre de Entrega 1 incorpora en el mismo PR #115 
 
 ### Estado de seguridad
 La migración `20261210204000_root_incident_maintenance.sql` está versionada y cubierta por pgTAP/local CI, pero **NO está aplicada en Supabase remoto**. Ninguna incidencia real se ha editado o unificado. El caso guía no debe ejecutarse hasta autorización expresa posterior al merge y al despliegue controlado.
+
+
+### QA ROOT — estabilización pgTAP
+
+El último fallo aislado antes de esta revisión era únicamente sintaxis del test pgTAP de traza ROOT duplicada (`$select ... $` en lugar de `$$select ... $$`). La migración/runtime no fue ejecutada remotamente. Tras corregir el delimitador, se fuerza una nueva validación completa del mismo PR #115 antes de cualquier merge.
