@@ -96,3 +96,16 @@ Pruebas offline añadidas: exclusión de eventos antiguos, ausencia de starvatio
 - Lote del 09/12: seis aperturas abiertas candidatas con evidencia principal y sin envío legacy observado; una apertura ya cerrada y 17 cierres históricos **fuera de lote**. Estas cifras son una instantánea del usuario, no aprobación de destinatarios/envíos. No registrar identificadores personales en documentación.
 - Pendiente: CI frontend/Deno/pgTAP, prueba de imagen CID en correo sintético, preflight remoto de cinco plantillas, pruebas autenticadas por rol, verificar la Edge desplegada, despliegue coordinado aprobado y revisión explícita del lote.
 - Durante toda revisión: `OPERATIONAL_EMAILS_DISABLED=true`, `PARKING_GROUPED_EMAIL_ENABLED` deshabilitado, `PARKING_EMAIL_DRY_RUN=true`, Cron inactivo, sin tocar 11 recuperaciones retenidas ni bases de datos.
+
+## Corte 2026-12-10 — contratos de correo
+| Componente | GitHub / código | Remoto |
+|---|---|---|
+| PR #105 | Fusionado; pruebas de correo en Configuración | Pages PRE desplegado; envío no autorizado |
+| PR #106 | Fusionado; ROOT lectura independiente de membresía; envío solo ADMIN activo | Pages PRE desplegado; test flags no verificados |
+| PR #107 | Fusionado; PLATE/DWELLING/fecha-hora en cuatro plantillas | Pages PRE success SHA `1718a008`; Edge compatible NO demostrada |
+| `parking-notifications` | Código de #107 en `supabase-poc` | v66 ACTIVE a las 11:10 UTC comunicada; versión actual requiere lectura remota |
+| Corrección frontend/identidad | Candidata en rama de revisión posterior a #107 | No desplegada ni fusionada |
+| HTML Resend | ZIP local examinado, 5 contratos válidos | Publicación no acreditada; Weekly sin cambios |
+| SQL `20261209183000` | Migración versionada | Instalación remota no demostrada; NO ejecutar |
+**Diagnóstico:** el frontend nuevo muestra fallbacks de matrícula/vivienda cuando Edge antigua no devuelve el contrato completo. La corrección falla cerrada. Los eventos antiguos sin vivienda sellada permanecen «No identificada», no se reconstruyen con relaciones actuales. No se toca cola, flags, Cron, secretos ni recuperaciones. [Release gate](MAIL_PREVIEW_CONTRACT_RELEASE_2026-12-10.md).
+

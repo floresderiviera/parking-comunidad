@@ -32,3 +32,8 @@
 ## Cómo registrar decisiones futuras
 
 Añadir una fila con ID, fecha, motivación, alternativas descartadas, consecuencias y enlaces a PR/migración. Registrar aparte evidencias de **despliegue real**, resultado de pruebas y aprobaciones explícitas. Revisar esta tabla cuando cambien contratos, RLS, buckets, envío, PDF, bridge o las ramas PRE/PRO.
+
+| ADR-13 | 2026-12-10 | Rechazar previsualizaciones ADMIN parciales o procedentes de Edge anterior a #107. Nunca exhibir fallbacks de interfaz como hechos históricos. | Corrección en rama posterior a #107, aún no desplegada. |
+| ADR-14 | 2026-12-10 | Matrícula de incidencia exclusivamente desde snapshot; vivienda exige sello `official_document` v1 del mismo evento y destinatario original, sin deducciones de datos actuales. Si falta evidencia, «No identificada». | Implementación propuesta sin SQL/backfill; eventos antiguos sin sello continúan indeterminados. |
+| ADR-15 | 2026-12-10 | Mantener el correo Weekly intacto, con XLSX privado adjunto; los otros cuatro usan HTML original con variables acordadas. Merge de código, publicación Resend, deploy Edge y activación requieren autorizaciones independientes. | ZIP validado offline; publicación/despliegue/activación NO autorizados. |
+

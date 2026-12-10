@@ -1066,6 +1066,7 @@ Object.assign(PARKING_UI_EN_EXACT,{
 });
 
 Object.assign(PARKING_UI_EN_EXACT,{
+  "Backend de correo desactualizado o contrato incompleto. La previsualización y el envío permanecen bloqueados.": "Email backend is outdated or its contract is incomplete. Preview and sending remain blocked.",
   "Pruebas de correo": "Email tests",
   "Previsualización de correos de incidencia": "Incident email preview",
   "Consulta una incidencia real sin crear registros nuevos ni alterar su cola. La fotografía es privada y solo se muestra a ADMIN.": "Review a real incident without creating records or changing its queue. The private photograph is only shown to ADMIN.",
@@ -6721,6 +6722,25 @@ async function ownerHome(){
 }
 // Manual Resend test UX: ADMIN/Sistema only. Loading and preview are read-only.
 // Sending is separately gated in the Edge; disabled until explicit approval.
+// Guard against older Edge responses before exposing a preview or test-send action.
+function verifyAdminEmailPreviewContract(result){
+  const closed=result?.eventType==='incident.closed';
+  if(result?.eventType!=='incident.created'&&!closed)return false;
+  const vars=result?.template?.variables;
+  if(result?.readOnly!==true||!vars||typeof vars!=='object')return false;
+  const keys=closed
+    ?['REFERENCE','INCIDENT_TYPE','PLATE','DWELLING','CREATED_AT','CLOSED_AT','CASE_URL','PDF_URL']
+    :['REFERENCE','INCIDENT_TYPE','PLATE','DWELLING','CREATED_AT','CASE_URL'];
+  const text=value=>typeof value==='string'&&value.trim().length>0;
+  const clock=value=>text(value)&&/^\d{2}\/\d{2}\/\d{4},\s\d{2}:\d{2}$/.test(value);
+  return result.template.id===(closed?'incidencia-cerrada':'incident-notification')&&
+    Object.keys(vars).length===keys.length&&keys.every(key=>text(vars[key]))&&
+    text(result.plate)&&text(result.dwellingLabel)&&
+    typeof result.dwellingVerified==='boolean'&&
+    text(result.registrationAt)&&Number.isFinite(Date.parse(result.registrationAt))&&
+    vars.PLATE===result.plate&&vars.DWELLING===result.dwellingLabel&&
+    clock(vars.CREATED_AT)&&(!closed||clock(vars.CLOSED_AT));
+}
 async function adminMailTestView(panel){
   panel.innerHTML=
     '<section class="card">'+
@@ -6775,8 +6795,10 @@ async function adminMailTestView(panel){
       const result=await call('adminMailTest',{command:'preview',dispatchId:select.value});
       if(!result?.readOnly||result.dispatchId!==select.value||!result.fingerprint)
         throw new Error('La previsualización no pasó la validación.');
+      if(!verifyAdminEmailPreviewContract(result))
+        throw new Error(uiText('Backend de correo desactualizado o contrato incompleto. La previsualización y el envío permanecen bloqueados.'));
       reviewed=result;
-      const vars=result.template?.variables||{};
+      const vars=result.template.variables;
       const photoFileLabel=esc(result.photoFilename||uiText('Fotografía original'));
       const photo=typeof result.photoDataUrl==='string'&&
         /^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(result.photoDataUrl)

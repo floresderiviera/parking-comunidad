@@ -66,3 +66,7 @@ En la conversación había 11 abiertas el 8 de diciembre (6 con OWNER histórico
 - No borrar filas para "limpiar" errores; conservar auditoría e idempotencia.
 - Ante recepción incierta: conciliación manual en Resend, sin retries automáticos.
 - No cambiar Supabase Auth ni las cinco plantillas existentes.
+
+## Adenda 2026-12-10 — contrato posterior al #107
+La descripción anterior de PDF de apertura/cierre adjunto pertenece a una iteración antigua. El contrato posterior es: apertura con foto CID original y enlace, sin PDF; cierre con enlaces a expediente y PDF autenticado, sin PDF adjunto; solicitudes sin adjuntos; Weekly con XLSX adjunto. Mantener worker y gates cerrados hasta que coincidan HTML publicados y Edge compatible. Los códigos de #105/#106/#107 se fusionaron, pero no implican despliegue Edge. La corrección de preview falla cerrada ante Edge vieja. No modificar Cron, secretos, SQL, allowlist ni colas sin autorización explícita.
+
