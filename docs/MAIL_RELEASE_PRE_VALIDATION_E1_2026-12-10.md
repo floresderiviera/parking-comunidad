@@ -23,3 +23,17 @@ Fuera de alcance: SQL/migraciones, Cron, secretos, publicación Resend, recovery
 - Causa aislada: una aserción de regresión seguía buscando `incident.state==='Abierta'` después del refactor compartido a `caseRow.state==='Abierta'`.
 - Corregido sin cambios de runtime en el commit posterior a `1bbfa23`.
 - Continúan prohibidos merge, deploy Edge, SQL, Cron, secrets, publicación Resend y envíos hasta validación completa.
+
+
+## Estado confirmado — PR #114 CI verde
+
+PR #114 permanece **Draft**, base `supabase-poc@b20f71b`, rama `feat/mail-release-pre-validation-e1-rc3`. En HEAD `37a7d925a08ecf95c1eb0f2d0343ff802dd2d9d3` se confirmó:
+
+- workflow `Parking housing and notifications - isolated validation`: **SUCCESS**;
+- job frontend: npm test, i18n, local gate, build frontend, Vite y Deno check: **SUCCESS**;
+- job database: Supabase aislado + migraciones/RLS: **SUCCESS**;
+- workflow `Apps Script notification templates offline`: **SUCCESS**.
+
+Durante la estabilización se corrigieron únicamente: fixtures/regresiones del nuevo contrato E1, cuatro residuos i18n de la UI, estrechamiento de tipos de `dwellingSource` y tipado estricto de variables JSON de Resend. No se ejecutó SQL remoto, no se desplegó Edge, no se publicó Resend, no se tocó Cron/secrets/colas y no se envió ningún correo.
+
+La Edge remota previamente descargada sigue acreditada como anterior a #113/E1 (v70/#112 con coletilla histórica). El siguiente gate continúa siendo merge autorizado por separado y, después, deploy Edge autorizado por separado con envíos bloqueados.

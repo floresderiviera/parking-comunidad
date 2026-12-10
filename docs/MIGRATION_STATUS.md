@@ -142,3 +142,16 @@ Después de fusionar PR #112 (`8faeeaf7`) y desplegar `parking-notifications` **
 **Mantener metadatos de origen** (`dwellingSource=current|corroborated|sealed|unknown`, `dwellingVerified`) y advertencia de incertidumbre en la pantalla de administración. Ningún cambio a regla de privacidad/atribución, destinatarios, PDF, foto, scores, SQL, colas, flags, Resend HTML, Cron ni emails enviados. Si no hay vivienda segura, `DWELLING=No identificada`.
 
 **Estado despliegue:** Edge v70 existente; nueva versión requerida **solo después de merge de este PR**. No asumir nueva Edge activa antes de la ejecución del usuario. Mantener `OPERATIONAL_EMAILS_DISABLED=true`, `PARKING_EMAIL_DRY_RUN=true`, `PARKING_GROUPED_EMAIL_ENABLED=false`, `PARKING_TEST_MAIL_ENABLED=false`, Cron ID 1 `active=false` (última confirmación, sin comprobar de nuevo en este cambio). No liberar cierres históricos/recoveries ni enviar correos. Validar en PRE con previsualización de `8638GVT`, `0GCHRIS` y pruebas de solicitudes.
+
+
+## Entrega 1 — PR #114 CI verde, aún sin merge/deploy (10/12/2026)
+
+Base: `supabase-poc@b20f71b` (#113). PR #114 Draft, rama `feat/mail-release-pre-validation-e1-rc3`. HEAD validado: `37a7d925a08ecf95c1eb0f2d0343ff802dd2d9d3`.
+
+Validación confirmada:
+- frontend completo: **SUCCESS**;
+- npm test + i18n + local gate + builds + Deno check: **SUCCESS**;
+- database aislada / migraciones / RLS: **SUCCESS**;
+- templates offline: **SUCCESS**.
+
+Estado remoto no cambia: no se hizo merge, deploy Edge, SQL, Cron, secrets, publicación Resend, recovery ni envío. La última Edge comprobada mediante descarga seguía en comportamiento #112/v70, con la coletilla larga en `DWELLING`; por tanto el formato compacto #113 y el contrato E1 siguen pendientes de despliegue autorizado. Próximo gate: revisión/merge del #114 solo con autorización, seguido de deploy Edge separado y validación PRE sin enviar.

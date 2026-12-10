@@ -183,3 +183,10 @@ No eliminar controles: `dwellingSource='current'` y `dwellingVerified=false` sig
 **Confirmaciones:** PR #112 fusionado (merge `8faeeaf7`), CLI usuario confirmó deploy Edge `parking-notifications` **v70 ACTIVE** el 10/12/2026 (captura) y vista previa del cierre `8638GVT` con vivienda actual correcta `Bloque 7 · Planta 1 · Puerta A` pero coletilla demasiado extensa. Este nuevo cambio es un **PR separado**; no se ha fusionado ni desplegado su formato compacto. Correos y Cron permanecen desactivados, recuperaciones retenidas no liberadas.
 
 **Pendiente independiente:** editor/unificador de incidencias exclusivo ROOT, no ADMIN, para corregir `NH269WD` → `HM269WD`, expediente principal 09/12 y seguimiento 10/12, conservar evidencia; sin tocar registros hasta implementar operación auditada. Ver [contrato actual de viviendas en mail](MAIL_DWELLING_CURRENT_FALLBACK_2026-12-10.md).
+
+
+## Entrega 1 Mail Release & PRE Validation — PR #114 CI verde (10/12/2026)
+
+PR #114 permanece **Draft** sobre `supabase-poc@b20f71b`. HEAD validado `37a7d925a08ecf95c1eb0f2d0343ff802dd2d9d3`: workflow principal completo **SUCCESS** (frontend, npm test, i18n, local gate, builds, Deno check y DB aislada) y workflow de templates offline **SUCCESS**. La entrega añade `mail-release-e1-v1`, fail-closed ante Edge antigua, diff detallado de variables de 5 aliases y preview read-only de incidencias/solicitudes; las solicitudes siguen sin SEND. Weekly no cambia.
+
+No se ha fusionado ni desplegado esta entrega. La Edge real previamente descargada seguía mostrando comportamiento #112/v70, por lo que #113/E1 no se consideran activos remotamente hasta un deploy Edge autorizado y verificado. Mantener correos, Cron, secrets, recovery y publicación Resend sin cambios; editor/unificador ROOT permanece fuera de alcance. Ver [MAIL_RELEASE_PRE_VALIDATION_E1_2026-12-10.md](MAIL_RELEASE_PRE_VALIDATION_E1_2026-12-10.md).
