@@ -52,3 +52,30 @@ Validación visual real tras fusionar #114 y desplegar `parking-notifications` v
 Resend distingue claves Full access y Sending access; la lectura de recursos requiere una credencial con permisos de lectura. Para no ampliar privilegios de la clave operativa de envío, esta corrección usa un secreto separado `RESEND_PREFLIGHT_API_KEY` exclusivamente en `operational-preflight`, que sigue realizando solo cinco GET y nunca envía. `RESEND_API_KEY` continúa reservado para transporte operativo. No se modifica ningún secreto en este PR.
 
 Para cerrar Entrega 1 todavía se requiere: CI verde, merge/deploy de esta corrección, configurar `RESEND_PREFLIGHT_API_KEY` de forma autorizada, dejar `PARKING_TEST_MAIL_ENABLED=false`, repetir preflight 5/5 y validar previews request.created/request.resolved. Correos automáticos continúan bloqueados.
+
+
+## Alcance ampliado del mismo Entregable 1 — ROOT incident maintenance
+
+Por decisión de producto, el cierre de Entrega 1 incorpora en el mismo PR #115 el editor/unificador ROOT de incidencias. No constituye una Entrega 2.
+
+### Contrato funcional ROOT
+- Visible y ejecutable solo con `profiles.is_root=true`; ADMIN no lo ve y el router/RPC vuelven a verificar ROOT.
+- Preview obligatoria y read-only con fingerprint; apply rechazado si los datos cambian entre preview y confirmación.
+- Edición acotada a matrícula observada/infracción/autorizada/relacionada, tipo, situación, causa, descripción y prioridad.
+- No permite editar estado, fechas, vivienda, vehículo, propietario, cierre ni puntos de compliance.
+- Merge no destructivo: la secundaria permanece almacenada y auditada con `merged_into_incident_id`; no se borra.
+- La ocurrencia original de la secundaria pasa a un seguimiento sintético del expediente principal; sus seguimientos existentes se reubican conservando timestamps.
+- Fotos/objetos Storage no se copian ni borran; se conserva su procedencia en metadata y asociación por seguimiento.
+- PDF/snapshots ya sellados y notificaciones ya enviadas no se reescriben.
+- Dispatches/outbox secundarios pendientes o fallidos pasan a `obsolete`; los enviados permanecen intactos.
+- Incidencias absorbidas dejan de aparecer en listas, propietario, búsqueda, dashboard derivado, informes semanales y lane de preview de correo.
+- Si el merge generaría dos seguimientos del mismo expediente en el mismo día Madrid, falla antes de escribir.
+- Si existe una notificación en estado `sending`, el merge se bloquea para conciliación manual.
+
+### Caso guía de validación futura
+- Principal: 09/12/2026 20:14, matrícula original errónea `NH269WD`, corrección esperada `HM269WD`.
+- Secundaria: 10/12/2026 10:17, `HM269WD`.
+- Resultado esperado tras autorización específica de ejecución real: un expediente activo, dos intentos, ambas fechas/fotos preservadas y auditoría ROOT completa.
+
+### Estado de seguridad
+La migración `20261210204000_root_incident_maintenance.sql` está versionada y cubierta por pgTAP/local CI, pero **NO está aplicada en Supabase remoto**. Ninguna incidencia real se ha editado o unificado. El caso guía no debe ejecutarse hasta autorización expresa posterior al merge y al despliegue controlado.
