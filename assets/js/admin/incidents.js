@@ -449,8 +449,8 @@ async function incidents(openId=''){
       };
       applyButton.onclick=async()=>{
         if(!reviewed){toast(c.stale,true);return}
-        if(!confirm(uiText(c.confirm)))return;
-        if(prompt(uiText(c.prompt))!=='APLICAR ROOT')return;
+        if(!confirm(c.confirm))return;
+        if(prompt(c.prompt)!=='APLICAR ROOT')return;
         busy(applyButton,true);
         try{
           const answer=await call('rootIncidentMaintenanceApply',{
