@@ -1,13 +1,23 @@
-// Read-only housing reference for an authenticated ADMIN/ROOT mail preview.
-// Current vehicle registration does NOT prove who owned the car at the event.
-// Never feed this label into operational template variables or recipients.
-import {eventMainPlate} from './incident-email-fields.ts';
+// Read-only current housing reference, usable by authorized previews and
+// recipient-isolated mail identity checks. It is never proof of past ownership.
+// Recipients must NEVER be inferred from this current vehicle mapping.
 
 type Row=Record<string,any>;
 export type CurrentDwellingReference={
-  label:string|null;
+  label:string|null;ownerId:string|null;
   source:'incident-link'|'vehicle-link'|'unique-current-plate'|'none';
 };
+function eventMainPlate(snapshot:unknown):string|null{
+  if(!snapshot||typeof snapshot!=='object'||Array.isArray(snapshot))return null;
+  const s=snapshot as Record<string,unknown>;
+  for(const key of ['infraction_plate','observed_plate']){
+    const raw=s[key];
+    if(typeof raw!=='string')continue;
+    const plate=raw.toUpperCase().replace(/[^A-Z0-9]/g,'');
+    if(/^[A-Z0-9]{2,12}$/.test(plate))return plate;
+  }
+  return null;
+}
 function read<T>(response:{data:T|null;error:any},label:string):T{
   if(response.error)throw new Error(label+': '+String(response.error.message||response.error));
   return response.data as T;
@@ -25,20 +35,22 @@ function safeLabel(home:Row|null):string|null{
 export async function resolveCurrentIncidentDwellingPreview(
   service:any, dispatch:Row, incident:Row
 ):Promise<CurrentDwellingReference>{
-  const missing:CurrentDwellingReference={label:null,source:'none'};
+  const missing:CurrentDwellingReference={label:null,ownerId:null,source:'none'};
   const community=String(dispatch.community_id||'');
   if(!community||incident.community_id!==community)return missing;
-  const lookupHome=async(id:unknown):Promise<string|null>=>{
+  const lookupHome=async(id:unknown):Promise<{label:string;ownerId:string|null}|null>=>{
     if(!id)return null;
     const home=read<Row|null>(await service.from('dwellings')
-      .select('id,community_id,display_name,block,floor,apartment')
+      .select('id,community_id,display_name,block,floor,apartment,responsible_user_id')
       .eq('community_id',community).eq('id',id).maybeSingle(),'current dwelling');
     if(!home||home.community_id!==community)return null;
-    return safeLabel(home);
+    const label=safeLabel(home);
+    return label?{label,ownerId:typeof home.responsible_user_id==='string'?
+      home.responsible_user_id:null}:null;
   };
   // Explicit case link takes precedence, whether the case is open or closed.
-  const caseLabel=await lookupHome(incident.dwelling_id);
-  if(caseLabel)return {label:caseLabel,source:'incident-link'};
+  const caseHome=await lookupHome(incident.dwelling_id);
+  if(caseHome)return {...caseHome,source:'incident-link'};
 
   let vehicle:Row|null=null;
   let source:CurrentDwellingReference['source']='none';
@@ -60,6 +72,6 @@ export async function resolveCurrentIncidentDwellingPreview(
     }
   }
   if(!vehicle||vehicle.community_id!==community)return missing;
-  const label=await lookupHome(vehicle.dwelling_id);
-  return label?{label,source}:missing;
+  const home=await lookupHome(vehicle.dwelling_id);
+  return home?{...home,source}:missing;
 }

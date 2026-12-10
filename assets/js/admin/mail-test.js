@@ -158,9 +158,11 @@ async function adminMailTestView(panel){
         result.currentDwellingLabel.trim():'';
       const historicalNote=esc(uiText(result.dwellingSource==='corroborated'
         ?'La vivienda está corroborada con el responsable original y la asociación actual; NO existe sello histórico inmutable. Puede haber cambios posteriores no registrados.'
-        :currentDwelling&&result.dwellingLabel==='No identificada'
-          ?'La matrícula o el expediente tiene una vivienda vinculada en los datos actuales. No se puede afirmar que esa vinculación existiera al producirse el hecho. El correo mantiene «No identificada» hasta que se acredite la vinculación original.'
-          :'La matrícula procede del evento original; la vivienda solo se identifica con vinculación histórica verificada.'
+        :result.dwellingSource==='current'
+          ?'El correo incluye la vivienda vinculada actualmente con una advertencia expresa: no se ha verificado que correspondiera al vehículo en la fecha del hecho. No se modifica el destinatario original.'
+          :currentDwelling&&result.dwellingLabel==='No identificada'
+            ?'Existe una vivienda vinculada actualmente, pero no se cumplen las condiciones para incluirla en el correo original. No se atribuye al propietario del hecho.'
+            :'La matrícula procede del evento original; la vivienda solo se identifica con vinculación histórica verificada.'
       ));
       box.innerHTML='<div class="card" style="margin-top:1rem">'+
         '<h3>Vista previa: '+eventLabel+' (sin envío)</h3>'+

@@ -1090,6 +1090,8 @@ Object.assign(PARKING_UI_EN_EXACT,{
 Object.assign(PARKING_UI_EN_EXACT,{
   "Vivienda incluida en el correo:": "Dwelling in the email:",
   "Vivienda vinculada actualmente (referencia):": "Currently associated dwelling (reference only):",
+  "El correo incluye la vivienda vinculada actualmente con una advertencia expresa: no se ha verificado que correspondiera al vehículo en la fecha del hecho. No se modifica el destinatario original.": "The email includes the currently associated dwelling with an explicit note: it has not been verified that this link existed when the incident occurred. The original recipient is unchanged.",
+  "Existe una vivienda vinculada actualmente, pero no se cumplen las condiciones para incluirla en el correo original. No se atribuye al propietario del hecho.": "A dwelling is currently associated, but the conditions for including it in the original email are not met. No responsibility at the time is inferred.",
   "Motivo registrado al ocurrir el hecho:": "Reason recorded at the time:",
   "La matrícula o el expediente tiene una vivienda vinculada en los datos actuales. No se puede afirmar que esa vinculación existiera al producirse el hecho. El correo mantiene «No identificada» hasta que se acredite la vinculación original.":
     "The plate or case has a dwelling in current records. This does not prove that the association existed at the time of the incident. The email retains Not identified until the original link is verified.",
@@ -6925,9 +6927,11 @@ async function adminMailTestView(panel){
         result.currentDwellingLabel.trim():'';
       const historicalNote=esc(uiText(result.dwellingSource==='corroborated'
         ?'La vivienda está corroborada con el responsable original y la asociación actual; NO existe sello histórico inmutable. Puede haber cambios posteriores no registrados.'
-        :currentDwelling&&result.dwellingLabel==='No identificada'
-          ?'La matrícula o el expediente tiene una vivienda vinculada en los datos actuales. No se puede afirmar que esa vinculación existiera al producirse el hecho. El correo mantiene «No identificada» hasta que se acredite la vinculación original.'
-          :'La matrícula procede del evento original; la vivienda solo se identifica con vinculación histórica verificada.'
+        :result.dwellingSource==='current'
+          ?'El correo incluye la vivienda vinculada actualmente con una advertencia expresa: no se ha verificado que correspondiera al vehículo en la fecha del hecho. No se modifica el destinatario original.'
+          :currentDwelling&&result.dwellingLabel==='No identificada'
+            ?'Existe una vivienda vinculada actualmente, pero no se cumplen las condiciones para incluirla en el correo original. No se atribuye al propietario del hecho.'
+            :'La matrícula procede del evento original; la vivienda solo se identifica con vinculación histórica verificada.'
       ));
       box.innerHTML='<div class="card" style="margin-top:1rem">'+
         '<h3>Vista previa: '+eventLabel+' (sin envío)</h3>'+
