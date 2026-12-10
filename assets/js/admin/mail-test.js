@@ -72,6 +72,14 @@ function verifyAdminEmailPreviewContract(result){
     (result.eventType!=='request.resolved'||(clock(vars.RESOLVED_AT)&&['Aprobada','Rechazada'].includes(vars.RESULT)));
 }
 async function adminMailTestView(panel){
+  const copy={
+    previewTitle:esc(uiText('Previsualización de correos operativos')),
+    previewIntro:esc(uiText('Consulta incidencias y solicitudes reales sin crear registros nuevos ni alterar su cola. Las solicitudes se validan solo en modo lectura.')),
+    previewMessage:esc(uiText('Incidencias: la creación muestra foto y el cierre permite verificar el PDF. Solicitudes: se comprueban matrícula, vivienda, fechas y resultado. Los enlaces apuntan a la aplicación principal, NO a PRE.')),
+    eventLabel:esc(uiText('Evento que quieres comprobar')),
+    loadingEvents:esc(uiText('Cargando eventos…')),
+    selectEvent:esc(uiText('Selecciona un evento…'))
+  };
   panel.innerHTML=
     '<section class="card" id="mail-preflight-panel">'+
     '<div class="eyebrow">RESEND · COMPROBACIÓN SEGURA</div>'+
@@ -82,11 +90,11 @@ async function adminMailTestView(panel){
     '</section>'+
     '<section class="card">'+
     '<div class="eyebrow">ADMIN · PRUEBAS CONTROLADAS</div>'+
-    '<h2>'+esc(uiText('Previsualización de correos operativos'))+'</h2>'+
-    '<p class="muted">'+esc(uiText('Consulta incidencias y solicitudes reales sin crear registros nuevos ni alterar su cola. Las solicitudes se validan solo en modo lectura.'))+'</p>'+
-    '<div class="message">'+esc(uiText('Incidencias: la creación muestra foto y el cierre permite verificar el PDF. Solicitudes: se comprueban matrícula, vivienda, fechas y resultado. Los enlaces apuntan a la aplicación principal, NO a PRE.'))+'</div>'+
-    '<div class="field"><label for="mail-test-select">'+esc(uiText('Evento que quieres comprobar'))+'</label>'+
-    '<select id="mail-test-select"><option value="">'+esc(uiText('Cargando eventos…'))+'</option></select></div>'+
+    '<h2>'+copy.previewTitle+'</h2>'+
+    '<p class="muted">'+copy.previewIntro+'</p>'+
+    '<div class="message">'+copy.previewMessage+'</div>'+
+    '<div class="field"><label for="mail-test-select">'+copy.eventLabel+'</label>'+
+    '<select id="mail-test-select"><option value="">'+copy.loadingEvents+'</option></select></div>'+
     '<div class="actions"><button type="button" class="secondary" id="mail-test-refresh">Actualizar selección</button>'+
     '<button type="button" id="mail-test-preview" disabled>Previsualizar sin enviar</button></div>'+
     '<div id="mail-test-result" aria-live="polite" class="system-legacy-note">La prueba todavía no se ha iniciado. No se envían correos al previsualizar.</div>'+
@@ -126,7 +134,7 @@ async function adminMailTestView(panel){
           (item.plate?String(item.plate)+' · ':'')+String(item.reason||'')+' · '+String(entity).slice(0,8);
         return '<option value="'+esc(item.dispatchId)+'">'+esc(label)+'</option>';
       }).join('');
-      select.innerHTML='<option value="">'+esc(uiText('Selecciona un evento…'))+'</option>'+optionsHtml;
+      select.innerHTML='<option value="">'+copy.selectEvent+'</option>'+optionsHtml;
       box.textContent=rows.length
         ?'Encontrados '+rows.length+' eventos. Elegir uno NO libera notificaciones pendientes.'
         :'No hay eventos live disponibles para probar.';
