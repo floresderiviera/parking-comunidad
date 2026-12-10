@@ -111,12 +111,12 @@ async function housingDetailView(id){
       <section class="summary-section"><div class="head"><h2>Índice de cumplimiento</h2></div><div class="summary-grid">
 ${card(homeScore.score+"/100","Puntuación vivienda",homeScore.open+" abiertas · "+homeScore.closed+" cerradas con actuación · "+homeScore.followups+" seguimientos")}
 ${card(ownerScore?ownerScore.score+"/100":"Sin datos","Puntuación propietario",ownerScore?ownerScore.open+" abiertas · "+ownerScore.closed+" cerradas con actuación · "+ownerScore.followups+" seguimientos":"Sin atribución verificada")}
-${ownerScope.aligned?'<p class="muted"><b>Propietario con vivienda única:</b> el índice es el mismo que el de su vivienda.'+(ownerScope.hasUnknownHistory?' La equivalencia de índices no atribuye responsabilidad por las incidencias sin propietario histórico verificado.':'')+'</p>':''}
+${ownerScope.aligned?'<p class="muted"><b>Vivienda única:</b> el índice del propietario coincide con el de la vivienda, incluyendo matrículas regularizadas. No supone responsabilidad histórica por cada hecho.</p>':ownerScope.ownerId?'<p class="muted"><b>Propietario con varias viviendas:</b> índice conjunto de sus '+ownerScope.ownerDwellingCount+' viviendas actuales; se cuentan las incidencias vinculadas por matrícula una sola vez. No atribuye responsabilidad histórica.</p>':''}
 </div></section>
 <section class="summary-section"><div class="head"><h2>Historial y reincidencias</h2></div><div class="summary-grid">
         ${card(houseStats.total,'Incidencias históricas',`${houseStats.open} abiertas · ${houseStats.total-houseStats.open} cerradas`,'history-incidents')}
         ${card(houseStats.last30,'Últimos 30 días',`${houseStats.last90} en 90 días · ${houseStats.last365} en 365 días`,'history-incidents')}
-        ${card(ownerStats.total,'Por propietario (histórico)',`${ownerStats.last365} en 365 días · ${ownerStats.open} abiertas`,'owner-history')}
+        ${card(ownerStats.total,'Por propietario (viviendas actuales)',`${ownerStats.last365} en 365 días · ${ownerStats.open} abiertas`,'owner-history')}
         ${card(reqs.length,'Solicitudes históricas',`${pendingReq.length} abiertas · ${historicRequests.length} resueltas`,'history-requests')}
       </div></section>
       <section class="card housing-detail-card"><div class="head"><h2>Reincidencias registradas</h2></div><div class="details">
