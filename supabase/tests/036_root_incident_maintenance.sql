@@ -127,12 +127,12 @@ select set_config('request.jwt.claims',
  '{"sub":"d1000000-0000-4000-8000-000000000001","role":"authenticated","iat":2000000000}',true);
 
 select throws_ok(
-  $select public.parking_root_incident_maintenance(
+  $$select public.parking_root_incident_maintenance(
     'd2000000-0000-4000-8000-000000000001',
     'd3000000-0000-4000-8000-000000000003',
     'd3000000-0000-4000-8000-000000000004',
     '{}'::jsonb,
-    'Validar traza ROOT duplicada antes de unificar',false,null)$,
+    'Validar traza ROOT duplicada antes de unificar',false,null)$$,
   'La incidencia secundaria ya tiene trazas ROOT en el expediente principal.',
   'pre-existing ROOT merge trace fails closed before merge'
 );
@@ -233,28 +233,28 @@ select set_config('request.jwt.claims',
  '{"sub":"d1000000-0000-4000-8000-000000000002","role":"authenticated"}',true);
 
 select throws_ok(
-  $select public.preview_parking_incident_followup(
-    'd3000000-0000-4000-8000-000000000002','[]'::jsonb)$,
+  $$select public.preview_parking_incident_followup(
+    'd3000000-0000-4000-8000-000000000002','[]'::jsonb)$$,
   'La incidencia fue absorbida por otro expediente.',
   'absorbed incident cannot be a follow-up anchor'
 );
 
 select throws_ok(
-  $select public.close_parking_incident(
-    'd3000000-0000-4000-8000-000000000002','Sin actuación','No debe cerrarse de nuevo')$,
+  $$select public.close_parking_incident(
+    'd3000000-0000-4000-8000-000000000002','Sin actuación','No debe cerrarse de nuevo')$$,
   'La incidencia fue absorbida por otro expediente.',
   'absorbed incident cannot be closed again'
 );
 
 select throws_ok(
-  $insert into public.incident_followups(
+  $$insert into public.incident_followups(
       community_id,incident_id,occurred_at,created_by,attempt_number,observed_plate,observation,relation_key
     ) values (
       'd2000000-0000-4000-8000-000000000001',
       'd3000000-0000-4000-8000-000000000002',
       now(),'d1000000-0000-4000-8000-000000000002',2,'HM269WD',
       'Intento directo inválido','DIRECT-AFTER-MERGE'
-    )$,
+    )$$,
   'No se pueden registrar seguimientos sobre una incidencia absorbida.',
   'direct insert cannot attach a follow-up to absorbed incident'
 );
