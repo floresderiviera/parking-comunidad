@@ -46,10 +46,10 @@ export async function inspectResendTemplates(
         item.variables.every(name=>actual.has(name));
       const senderMatches=String(document?.from||'').toLowerCase()
         .includes(expectedSender.toLowerCase());
-      const expectedVariables=[...item.variables];
+      const expectedVariables:string[]=[...item.variables];
       const actualVariables=[...actual].sort();
       const missingVariables=expectedVariables.filter(name=>!actual.has(name));
-      const extraVariables=actualVariables.filter(name=>!item.variables.includes(name as any));
+      const extraVariables=actualVariables.filter(name=>!expectedVariables.includes(name));
       return {event:item.event,alias:item.alias,published,variablesMatch,senderMatches,
         expectedVariables,actualVariables,missingVariables,extraVariables};
     }catch(error){
