@@ -82,7 +82,7 @@ test('closed formerly unregistered plate preserves original reason and blocks cr
  assert.match(ui,/Esto no confirma su situación en la fecha del hecho/);
  const adminBackend=fs.readFileSync(new URL(
    '../../supabase/functions/parking-notifications/admin-mail-test.ts',import.meta.url),'utf8');
- assert.match(adminBackend,/incident\.state==='Abierta'/);
+ assert.match(adminBackend,/caseRow\.state==='Abierta'/);
 });
 
 test('preview contract rejects a legacy Edge even if variables look valid',()=>{
