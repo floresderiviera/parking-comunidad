@@ -2,7 +2,7 @@
 // Never infer historic ownership from current plate->vehicle mappings.
 export type IncidentEmailFields={
   plate:string; observedPlate:string|null; dwelling:string;
-  createdAt:string; dwellingVerified:boolean
+  createdAt:string; dwellingVerified:boolean; dwellingSource:'sealed'|'corroborated'|'unknown'
 };
 type Row=Record<string,any>;
 type Member={user_id:string;community_id:string;email:string;
@@ -22,46 +22,71 @@ export function eventMainPlate(snapshot:unknown):string|null{
   return eventSnapshotPlate(snapshot,'infraction_plate')||
     eventSnapshotPlate(snapshot,'observed_plate');
 }
-export function historicalDwellingLabel(row:Row,members:Member[],originalTo:string
-):{label:string;verified:boolean}{
-  const missing={label:'No identificada',verified:false};
-  const snapshot=row.event_snapshot;
-  const frozen=snapshot&&typeof snapshot==='object'&&!Array.isArray(snapshot)
-    ?snapshot.official_document:null;
-  // Old grouped snapshots freeze only plates and description.
-  // Never infer historical dwelling from incidents/dwellings current fields.
-  if(!row.owner_user_id||!frozen||typeof frozen!=='object'||
-     frozen.schema!=='parking-official-document-v1'||
-     frozen.community_id!==row.community_id||
-     frozen.entity_id!==row.entity_id||
-     frozen.event_type!==row.event_type||
-     !Number.isFinite(Date.parse(String(frozen.event_at||'')))||
-     Date.parse(String(frozen.event_at))!==Date.parse(String(row.event_at))||
-     !frozen.case||typeof frozen.case!=='object'||
-     !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-       String(frozen.case.ID_Vivienda||'')))return missing;
-  const originalOwner=members.some(m=>
+type DwellingSource='sealed'|'corroborated'|'unknown';
+type DwellingResolution={label:string;verified:boolean;source:DwellingSource};
+function originalRecipient(row:Row,members:Member[],originalTo:string):boolean{
+  return Boolean(row.owner_user_id)&&members.some(m=>
     m.community_id===row.community_id&&m.user_id===row.owner_user_id&&
     m.profile_state==='Activo'&&m.membership_state==='Activo'&&
     Array.isArray(m.roles)&&m.roles.includes('PROPIETARIO')&&
     String(m.email||'').trim().toLowerCase()===originalTo.toLowerCase());
-  if(!originalOwner)return missing;
-  const block=String(frozen.case.Bloque||'').trim().replace(/^Bloque\s*/i,'');
-  const floor=String(frozen.case.Planta||'').trim();
-  const apartment=String(frozen.case.Apartamento||'').trim();
+}
+function dwellingLabel(blockValue:unknown,floorValue:unknown,apartmentValue:unknown,
+  fallback:unknown):string|null{
+  const block=String(blockValue||'').trim().replace(/^Bloque\s*/i,'');
+  const floor=String(floorValue||'').trim();
+  const apartment=String(apartmentValue||'').trim();
   const label=block&&floor&&apartment
     ?'Bloque '+block+' · Planta '+floor+' · Puerta '+apartment
-    :String(frozen.housing_label||'').trim();
-  if(!label||label.length>160||/[<>\r\n]/.test(label)||
-     /^(sin vivienda atribuida|no identificada)$/i.test(label))return missing;
-  return {label,verified:true};
+    :String(fallback||'').trim();
+  return !label||label.length>160||/[<>\r\n]/.test(label)||
+    /^(sin vivienda atribuida|no identificada)$/i.test(label)?null:label;
+}
+export function historicalDwellingLabel(row:Row,members:Member[],originalTo:string,
+  incident:Row|null=null,home:Row|null=null):DwellingResolution{
+  const missing:DwellingResolution={label:'No identificada',verified:false,source:'unknown'};
+  if(!originalRecipient(row,members,originalTo))return missing;
+  const snapshot=row.event_snapshot;
+  const frozen=snapshot&&typeof snapshot==='object'&&!Array.isArray(snapshot)
+    ?snapshot.official_document:null;
+  if(frozen!==null&&frozen!==undefined){
+    // A present but invalid seal blocks any mutable-data fallback.
+    if(typeof frozen!=='object'||Array.isArray(frozen)||
+       frozen.schema!=='parking-official-document-v1'||
+       frozen.community_id!==row.community_id||
+       frozen.entity_id!==row.entity_id||
+       frozen.event_type!==row.event_type||
+       !Number.isFinite(Date.parse(String(frozen.event_at||'')))||
+       Date.parse(String(frozen.event_at))!==Date.parse(String(row.event_at))||
+       !frozen.case||typeof frozen.case!=='object'||
+       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+         String(frozen.case.ID_Vivienda||'')))return missing;
+    const label=dwellingLabel(frozen.case.Bloque,frozen.case.Planta,
+      frozen.case.Apartamento,frozen.housing_label);
+    return label?{label,verified:true,source:'sealed'}:missing;
+  }
+  // Legacy dispatch rows froze owner and plates but no housing ID.
+  // This is a conservative corroboration, NOT an immutable historical seal:
+  // enforce owner at event, no late attribution, same dwelling/community,
+  // current owner still matching, and dwelling predating the incident.
+  if(!incident||!home||incident.dwelling_attributed_late!==false||
+     incident.dwelling_attributed_at!=null||
+     !incident.dwelling_id||incident.responsible_at_event_user_id!==row.owner_user_id||
+     incident.community_id!==row.community_id||home.id!==incident.dwelling_id||
+     home.community_id!==row.community_id||
+     home.responsible_user_id!==row.owner_user_id||
+     !Number.isFinite(Date.parse(String(incident.created_at||'')))||
+     !Number.isFinite(Date.parse(String(home.created_at||'')))||
+     Date.parse(String(home.created_at))>Date.parse(String(incident.created_at)))return missing;
+  const label=dwellingLabel(home.block,home.floor,home.apartment,home.display_name);
+  return label?{label,verified:false,source:'corroborated'}:missing;
 }
 export async function resolveIncidentEmailFields(service:any,row:Row,members:Member[],
   originalTo:string):Promise<IncidentEmailFields>{
   if(!['incident.created','incident.closed'].includes(row.event_type))
     throw new Error('Not an incident email event');
   const incident=value<Row|null>(await service.from('incidents')
-    .select('id,community_id,created_at')
+    .select('id,community_id,dwelling_id,dwelling_attributed_late,dwelling_attributed_at,responsible_at_event_user_id,created_at')
     .eq('community_id',row.community_id).eq('id',row.entity_id).maybeSingle(),
     'incident identity');
   if(!incident)throw new Error('Incident not found for email identity');
@@ -69,10 +94,41 @@ export async function resolveIncidentEmailFields(service:any,row:Row,members:Mem
   if(!createdAt||!Number.isFinite(Date.parse(createdAt)))throw new Error('Missing original registration time');
   if(row.event_type==='incident.closed'&&Date.parse(createdAt)>Date.parse(row.event_at))
     throw new Error('Closing time precedes original registration');
-  const residence=historicalDwellingLabel(row,members,originalTo);
+  let home:Row|null=null;
+  const frozen=row.event_snapshot&&typeof row.event_snapshot==='object'
+    ?row.event_snapshot.official_document:null;
+  const candidate=row.owner_user_id&&incident.dwelling_id&&
+    incident.dwelling_attributed_late===false&&incident.dwelling_attributed_at==null&&
+    incident.responsible_at_event_user_id===row.owner_user_id&&
+    (frozen===null||frozen===undefined);
+  if(candidate){
+    // Creation dispatch timestamps and owner are captured at INSERT.
+    // For closure, require a matching creation dispatch before considering
+    // mutable housing information as corroborating (not sealing) evidence.
+    let originalMatch=row.event_type==='incident.created'&&
+      Date.parse(String(row.event_at))===Date.parse(String(incident.created_at));
+    if(row.event_type==='incident.closed'){
+      const opening=value<Row|null>(await service.from('parking_notification_dispatch')
+        .select('owner_user_id,event_at')
+        .eq('community_id',row.community_id).eq('entity_id',row.entity_id)
+        .eq('event_type','incident.created').eq('origin','live').maybeSingle(),
+        'opening event identity');
+      originalMatch=Boolean(opening&&opening.owner_user_id===row.owner_user_id&&
+        Number.isFinite(Date.parse(String(opening.event_at)))&&
+        Date.parse(String(opening.event_at))===Date.parse(String(incident.created_at)));
+    }
+    if(originalMatch){
+      home=value<Row|null>(await service.from('dwellings')
+        .select('id,community_id,display_name,block,floor,apartment,responsible_user_id,created_at')
+        .eq('community_id',row.community_id).eq('id',incident.dwelling_id).maybeSingle(),
+        'corroborated incident dwelling');
+    }
+  }
+  const residence=historicalDwellingLabel(row,members,originalTo,incident,home);
   return {
     plate:eventMainPlate(row.event_snapshot)||'No consta',
     observedPlate:eventSnapshotPlate(row.event_snapshot,'observed_plate'),
-    dwelling:residence.label,createdAt,dwellingVerified:residence.verified
+    dwelling:residence.label,createdAt,dwellingVerified:residence.verified,
+    dwellingSource:residence.source
   };
 }
