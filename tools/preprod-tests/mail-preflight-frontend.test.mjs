@@ -33,6 +33,10 @@ test('preflight only trusts read-only Edge responses with all five event types',
  assert.equal(context.verifyResendPreflightContract(result()),true);
  assert.equal(context.verifyResendPreflightContract(result({readOnly:false})),false);
  assert.equal(context.verifyResendPreflightContract(result({preflightSendsNoMail:false})),false);
+ assert.equal(context.verifyResendPreflightContract(result({contractVersion:'legacy'})),false);
+ assert.equal(context.verifyResendPreflightContract(result({
+   edgeCapabilities:{compactDwelling:true,detailedTemplateDiff:true,requestPreview:false}
+ })),false);
  assert.equal(context.verifyResendPreflightContract(result({
    templates:{ready:true,templates:result().templates.templates.slice(0,4)}
  })),false);
@@ -47,6 +51,12 @@ test('preflight flags and identities render without injecting provider text',()=
    killSwitchDisabled:true,groupedEnabled:true,dryRun:false
  }}));
  assert.match(unsafe,/la configuración no coincide con el modo seguro/);
+ const changed=result();
+ changed.templates.templates[0].missingVariables=['DWELLING'];
+ changed.templates.templates[0].extraVariables=['OLD_FIELD'];
+ const changedHtml=context.formatResendPreflight(changed);
+ assert.match(changedHtml,/Faltan: DWELLING/);
+ assert.match(changedHtml,/Sobran: OLD_FIELD/);
  const malicious=result();
  malicious.templates.templates[0].error='<img src=x onerror=alert(1)>';
  const rendered=context.formatResendPreflight(malicious);

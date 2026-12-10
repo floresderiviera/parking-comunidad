@@ -6850,9 +6850,9 @@ async function adminMailTestView(panel){
     '<div class="eyebrow">ADMIN · PRUEBAS CONTROLADAS</div>'+
     '<h2>Previsualización de correos operativos</h2>'+
     '<p class="muted">Consulta incidencias y solicitudes reales sin crear registros nuevos ni alterar su cola. Las solicitudes se validan solo en modo lectura.</p>'+
-    '<div class="message">La creación muestra foto y botón «Ver incidencia». El cierre muestra «Ver incidencia» y «Ver PDF». Los enlaces actuales apuntan a la aplicación principal, NO a PRE.</div>'+
+    '<div class="message">Incidencias: la creación muestra foto y el cierre permite verificar el PDF. Solicitudes: se comprueban matrícula, vivienda, fechas y resultado. Los enlaces apuntan a la aplicación principal, NO a PRE.</div>'+
     '<div class="field"><label for="mail-test-select">Evento que quieres comprobar</label>'+
-    '<select id="mail-test-select"><option value="">Cargando incidencias…</option></select></div>'+
+    '<select id="mail-test-select"><option value="">Cargando eventos…</option></select></div>'+
     '<div class="actions"><button type="button" class="secondary" id="mail-test-refresh">Actualizar selección</button>'+
     '<button type="button" id="mail-test-preview" disabled>Previsualizar sin enviar</button></div>'+
     '<div id="mail-test-result" aria-live="polite" class="system-legacy-note">La prueba todavía no se ha iniciado. No se envían correos al previsualizar.</div>'+
@@ -6923,14 +6923,17 @@ async function adminMailTestView(panel){
       const varsHtml=Object.entries(vars).map(([key,value])=>
         '<div class="diagnostic-row"><b>'+esc(key)+'</b><small>'+esc(String(value))+'</small></div>').join('');
       const eligible=!!result.eligible,enabled=!!result.sendEnabled;
-      const sendNote=uiText(enabled&&eligible?
-        'Solo después de tu confirmación, sin modificar la cola real.':
-        'Envío deshabilitado: requiere lista de eventos, autorización independiente y validación de enlaces.');
+      const sendNote=result.previewOnly
+        ?'Solo previsualización: los correos de solicitudes no pueden enviarse desde esta entrega.'
+        :uiText(enabled&&eligible?
+          'Solo después de tu confirmación, sin modificar la cola real.':
+          'Envío deshabilitado: requiere lista de eventos, autorización independiente y validación de enlaces.');
       const eventLabel=({'incident.created':'Creación','incident.closed':'Cierre',
         'request.created':'Solicitud creada','request.resolved':'Solicitud resuelta'})[result.eventType]||result.eventType;
-      const plateLabel=esc(uiText('Matrícula de la incidencia:'));
+      const isRequest=result.eventType.startsWith('request.');
+      const plateLabel=esc(isRequest?'Matrícula de la solicitud:':uiText('Matrícula de la incidencia:'));
       const dwellingLabel=esc(uiText('Vivienda incluida en el correo:'));
-      const originalReasonLabel=esc(uiText('Motivo registrado al ocurrir el hecho:'));
+      const originalReasonLabel=esc(isRequest?'Tipo de solicitud:':uiText('Motivo registrado al ocurrir el hecho:'));
       const currentDwellingHeading=esc(uiText('Vivienda vinculada actualmente (referencia):'));
       const registrationLabel=esc(uiText('Fecha y hora de registro:'));
       const closingLabel=esc(uiText('Fecha y hora de cierre:'));
@@ -6953,6 +6956,9 @@ async function adminMailTestView(panel){
         '<p><b>'+registrationLabel+'</b> '+esc(vars.CREATED_AT||'—')+'</p>'+
         (result.eventType==='incident.closed'?
           '<p><b>'+closingLabel+'</b> '+esc(vars.CLOSED_AT||'—')+'</p>':'')+
+        (result.eventType==='request.resolved'?
+          '<p><b>Fecha y hora de resolución:</b> '+esc(vars.RESOLVED_AT||'—')+'</p>'+
+          '<p><b>Resultado:</b> '+esc(vars.RESULT||'—')+'</p>':'')+
         '<p><b>Estado actual:</b> '+esc(result.currentState||'')+'</p>'+(result.currentState==='Cerrada'&&result.reason==='Matrícula no registrada'?'<p class="muted">La matrícula figura como no registrada en el motivo original; el vehículo puede tener una vivienda vinculada actualmente. Esto no confirma su situación en la fecha del hecho ni habilita enviar una creación ya cerrada.</p>':'')+
         '<p><b>Destinatario original:</b> '+esc(result.originalTo||'—')+'</p>'+
         '<p><b>CC originales:</b> '+esc((result.originalCc||[]).join(', ')||'—')+'</p>'+
@@ -6962,7 +6968,7 @@ async function adminMailTestView(panel){
         (result.eventType==='incident.created'?photo:
           '<p><b>PDF oficial de cierre:</b> '+(result.closedPdfReady?'Disponible':'No disponible o no verificado')+'</p>')+
         '<p class="muted">'+esc(result.prodLinkWarning||'')+'</p>'+
-        '<p class="muted">'+historicalNote+'</p>'+
+        (isRequest?'':'<p class="muted">'+historicalNote+'</p>')+
         '<p class="muted">La vista previa utiliza las mismas variables y evidencia del envío; no confirma que la aplicación principal esté actualizada.</p>'+
         '<button type="button" class="secondary" id="mail-test-send" '+
         (eligible&&enabled&&!result.previewOnly?'':'disabled')+'>Enviar UNA prueba a mi correo verificado</button>'+

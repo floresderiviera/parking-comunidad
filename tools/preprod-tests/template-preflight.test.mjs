@@ -33,8 +33,8 @@ test('preflight performs exactly five read-only GETs, no email',async()=>{
   assert.equal(requests.length,5);
   assert.equal(new Set(requests.map(r=>r.url)).size,5);
 });
-test('unpublished template, missing variable and incorrect sender fail readiness',async()=>{
-  for(const changed of ['unpublished','missing','sender']){
+test('unpublished template, missing/extra variable and incorrect sender fail readiness',async()=>{
+  for(const changed of ['unpublished','missing','extra','sender']){
     const result=await inspectResendTemplates(key,undefined,async(url)=>{
       const alias=url.split('/').pop();
       return {ok:true,status:200,json:async()=>({
@@ -42,7 +42,10 @@ test('unpublished template, missing variable and incorrect sender fail readiness
         from:changed==='sender'&&alias==='incidencia-cerrada'
           ?'wrong@example.net':'Parking <notificaciones@parking-comunidad.cloudns.ph>',
         variables:(changed==='missing'&&alias==='incidencia-cerrada'
-          ?declarations[alias].slice(0,-1):declarations[alias]).map(key=>({key,type:'string'}))
+          ?declarations[alias].slice(0,-1)
+          :changed==='extra'&&alias==='incidencia-cerrada'
+            ?[...declarations[alias],'OLD_FIELD']
+            :declarations[alias]).map(key=>({key,type:'string'}))
       })};
     });
     assert.equal(result.ready,false);

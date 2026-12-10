@@ -480,3 +480,21 @@ test('E1 request preview is read-only and never eligible for SEND',async()=>{
   assert.equal(f.mutations.length,0);
   assert.equal(f.sends.length,0);
 });
+
+test('E1 resolved request preview exposes result and timestamps without SEND',async()=>{
+  const f=fixture({dispatch:{event_type:'request.resolved',
+    event_at:'2026-12-10T09:00:00.000Z',type_label:'Reemplazo de vehículo',
+    state_label:'Aprobada',event_snapshot:{}},
+    request:{state:'Aprobada',requested_at:eventAt,resolved_at:'2026-12-10T09:00:00.000Z'}});
+  const p=await previewAdminMailTest(f.service,f.common);
+  assert.equal(p.previewOnly,true);
+  assert.equal(p.eligible,false);
+  assert.equal(p.template.id,'solicitud-resuelta');
+  assert.equal(p.template.variables.PLATE,'1234ABC');
+  assert.equal(p.template.variables.DWELLING,'Bloque 3, 2 A');
+  assert.equal(p.template.variables.RESULT,'Aprobada');
+  assert.equal(p.template.variables.CREATED_AT,'09/12/2026, 13:00');
+  assert.equal(p.template.variables.RESOLVED_AT,'10/12/2026, 10:00');
+  assert.equal(f.mutations.length,0);
+  assert.equal(f.sends.length,0);
+});
