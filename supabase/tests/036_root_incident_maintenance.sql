@@ -99,7 +99,7 @@ select throws_ok(
 );
 
 select set_config('request.jwt.claims',
- '{"sub":"d1000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
+ '{"sub":"d1000000-0000-4000-8000-000000000001","role":"authenticated","iat":2000000000}',true);
 
 select is(
  (public.parking_root_incident_maintenance(
