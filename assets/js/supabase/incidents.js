@@ -292,6 +292,11 @@
       CompliancePoints: row.compliance_deduction,
       ComplianceRuleVersion: row.compliance_rule_version_id || '',
       ComplianceScoredAt: row.compliance_scored_at || '',
+      MergedIntoIncidentId: row.merged_into_incident_id || '',
+      MergedAt: row.merged_at || '',
+      MergedBy: row.merged_by || '',
+      MergeReason: row.merge_reason || '',
+      MergedFollowupId: row.merged_followup_id || '',
       AccionesDisponibles: incidentAllowedActionsClient(row, refs),
       Seguimientos: followups
     };
@@ -309,15 +314,18 @@
           .order('created_at')
       ) || []
     ]);
+    // Absorbed incidents remain in PostgreSQL for audit/history but no longer
+    // represent an active case in user-facing lists or compliance calculations.
+    const activeRows = rows.filter((row) => !row.merged_into_incident_id);
     // Avoid the previous unbounded RPC, which timed out against PRE's RLS policy.
     // Request only IDs of cases that the authenticated user already retrieved.
     let lastControlRows = [];
     let lastControlLookupFailed = false;
-    if (globalThis.PARKING_LAST_SCAN_RPC_ENABLED === true && rows.length) {
+    if (globalThis.PARKING_LAST_SCAN_RPC_ENABLED === true && activeRows.length) {
       // The server also enforces a 100-ID maximum per call.
-      for (let start = 0; start < rows.length; start += 100) {
+      for (let start = 0; start < activeRows.length; start += 100) {
         try {
-          const ids = rows.slice(start, start + 100).map(row => row.id);
+          const ids = activeRows.slice(start, start + 100).map(row => row.id);
           const { data, error } = await sb.rpc('incident_last_control_times_for_ids', {
             p_incident_ids: ids
           });
@@ -346,7 +354,7 @@
       row?.object_path ? `storage:${row.object_path}` : '';
 
     const paths = [
-      ...rows.map((r) => r.photo_url),
+      ...activeRows.map((r) => r.photo_url),
       ...followupRows.map((r) => r.photo_url),
       ...fileRows.map(storagePath)
     ].filter(Boolean);
@@ -394,7 +402,7 @@
       );
     });
 
-    return rows.map((row) => mapIncident(
+    return activeRows.map((row) => mapIncident(
       row,
       refs,
       followupsByIncident.get(row.id) || [],
@@ -437,11 +445,13 @@
           .order('occurred_at', { ascending: false })
       ) || [];
 
-    if (!rows.length) {
+    const activeRows = rows.filter((row) => !row.merged_into_incident_id);
+
+    if (!activeRows.length) {
       return [];
     }
 
-    const incidentIds = rows
+    const incidentIds = activeRows
       .map((row) => row.id)
       .filter(Boolean);
 
@@ -473,7 +483,7 @@
       );
     });
 
-    return rows.map((row) =>
+    return activeRows.map((row) =>
       mapIncident(
         row,
         refs,
@@ -946,6 +956,43 @@
     };
   }
 
+
+  async function rootIncidentMaintenance(payload = {}, apply = false) {
+    const boot = await appBootstrap();
+    if (boot?.user?.IsRoot !== true) {
+      throw new Error('ROOT requerido.');
+    }
+    const primaryId = String(payload.primaryId || payload.ID_Incidencia || '').trim();
+    if (!primaryId) throw new Error('Incidencia principal obligatoria.');
+    const secondaryId = String(payload.secondaryId || '').trim();
+    const reason = String(payload.reason || '').trim();
+    const patch = payload.patch && typeof payload.patch === 'object' && !Array.isArray(payload.patch)
+      ? payload.patch : {};
+    const fingerprint = String(payload.fingerprint || '').trim();
+    return unwrap(await sb.rpc('parking_root_incident_maintenance', {
+      p_community_id: boot.communityId,
+      p_primary_incident_id: primaryId,
+      p_secondary_incident_id: secondaryId || null,
+      p_patch: patch,
+      p_reason: reason,
+      p_apply: apply === true,
+      p_expected_fingerprint: apply === true ? fingerprint : null
+    }));
+  }
+
+  async function previewRootIncidentMaintenance(payload = {}) {
+    return rootIncidentMaintenance(payload, false);
+  }
+
+  async function applyRootIncidentMaintenance(payload = {}) {
+    if (!String(payload.fingerprint || '').trim()) {
+      throw new Error('Previsualización ROOT obligatoria antes de aplicar.');
+    }
+    const result = await rootIncidentMaintenance(payload, true);
+    invalidate();
+    return result;
+  }
+
     return {
       INCIDENT_TYPES,
       madridDay,
@@ -971,7 +1018,9 @@
       publicFollowupPlan,
       saveIncident,
       previewIncidentFollowup,
-      saveIncidentFollowup
+      saveIncidentFollowup,
+      previewRootIncidentMaintenance,
+      applyRootIncidentMaintenance
     };
   };
 })();

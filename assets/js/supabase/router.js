@@ -103,7 +103,9 @@ export function createRouter({
       listIncidents,
       saveIncident,
       previewIncidentFollowup,
-      saveIncidentFollowup
+      saveIncidentFollowup,
+      previewRootIncidentMaintenance,
+      applyRootIncidentMaintenance
     } = incidentsApi;
 
     const {
@@ -226,6 +228,18 @@ export function createRouter({
           return previewIncidentFollowup(
             payload
           );
+
+        case 'rootIncidentMaintenancePreview': {
+          const boot = await appBootstrap();
+          if (boot?.user?.IsRoot !== true) throw new Error('ROOT requerido.');
+          return previewRootIncidentMaintenance(payload);
+        }
+
+        case 'rootIncidentMaintenanceApply': {
+          const boot = await appBootstrap();
+          if (boot?.user?.IsRoot !== true) throw new Error('ROOT requerido.');
+          return applyRootIncidentMaintenance(payload);
+        }
 
         case 'closeIncident':
           return closeIncident(
