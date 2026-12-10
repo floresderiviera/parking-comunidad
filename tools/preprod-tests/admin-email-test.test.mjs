@@ -55,6 +55,7 @@ function fixture({dispatch={},incident={},files,completePdf=false,photoBytes=byt
     select(){return this;}
     eq(key,value){this.pred.push(x=>x[key]===value);return this;}
     in(key,values){this.pred.push(x=>values.includes(x[key]));return this;}
+    is(key,value){this.pred.push(x=>x[key]===value);return this;}
     order(){return this;}
     limit(n){this.n=n;return this;}
     async run(){
