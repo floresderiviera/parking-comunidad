@@ -90,21 +90,23 @@ insert into public.incidents(
 ) values
  ('d3000000-0000-4000-8000-000000000003','d2000000-0000-4000-8000-000000000001',
   '2026-12-01 08:00:00+00','d1000000-0000-4000-8000-000000000002',
-  'COLLIDE1','COLLIDE1','Matrícula no registrada','Caso principal para colisión diaria',
-  'storage:collision-primary.jpg','Abierta','ROOT-COLLISION-PRIMARY',2,'Normal'),
+  'TRACE1','TRACE1','Matrícula no registrada','Caso principal con traza ROOT previa',
+  'storage:trace-primary.jpg','Abierta','ROOT-TRACE-PRIMARY',2,'Normal'),
  ('d3000000-0000-4000-8000-000000000004','d2000000-0000-4000-8000-000000000001',
   '2026-12-02 09:00:00+00','d1000000-0000-4000-8000-000000000002',
-  'COLLIDE1','COLLIDE1','Matrícula no registrada','Caso secundario para colisión diaria',
-  'storage:collision-secondary.jpg','Abierta','ROOT-COLLISION-SECONDARY',1,'Normal');
+  'TRACE1','TRACE1','Matrícula no registrada','Caso secundario con traza ROOT previa',
+  'storage:trace-secondary.jpg','Abierta','ROOT-TRACE-SECONDARY',1,'Normal');
 
 insert into public.incident_followups(
- community_id,incident_id,occurred_at,created_by,attempt_number,observed_plate,observation
+ community_id,incident_id,occurred_at,created_by,attempt_number,observed_plate,
+ observation,relation_key
 ) values (
  'd2000000-0000-4000-8000-000000000001',
  'd3000000-0000-4000-8000-000000000003',
  '2026-12-02 08:30:00+00',
  'd1000000-0000-4000-8000-000000000002',
- 2,'COLLIDE1','Seguimiento existente el mismo día que la secundaria'
+ 2,'TRACE1','Traza ROOT previa simulada',
+ 'ROOT_MERGE:d3000000-0000-4000-8000-000000000004'
 );
 
 set local role authenticated;
@@ -130,9 +132,9 @@ select throws_ok(
     'd3000000-0000-4000-8000-000000000003',
     'd3000000-0000-4000-8000-000000000004',
     '{}'::jsonb,
-    'Validar colisión diaria antes de unificar',false,null)$,
-  'La unificación produciría más de un seguimiento el mismo día (02/12/2026). Revisión manual requerida.',
-  'same-day follow-up collision fails closed before merge'
+    'Validar traza ROOT duplicada antes de unificar',false,null)$,
+  'La incidencia secundaria ya tiene trazas ROOT en el expediente principal.',
+  'pre-existing ROOT merge trace fails closed before merge'
 );
 
 select is(

@@ -119,7 +119,6 @@ declare
   v_plan jsonb;
   v_before jsonb;
   v_after jsonb;
-  v_collision_date date;
 begin
   if not private.is_root() then
     raise exception 'ROOT required';
@@ -216,29 +215,20 @@ begin
       raise exception 'La secundaria tiene una notificación en envío; conciliar antes de unificar.';
     end if;
 
-    -- The current model permits at most one follow-up per incident/Madrid day.
-    -- Fail before preview/apply if combining both histories would violate that
-    -- invariant. The original primary occurrence is not a follow-up; the
-    -- secondary original occurrence becomes one synthetic follow-up.
-    select x.day into v_collision_date
-      from (
-        select f.occurred_date as day
-          from public.incident_followups f
-         where f.incident_id=v_primary.id
-        union all
-        select (v_secondary.occurred_at at time zone 'Europe/Madrid')::date
-        union all
-        select f.occurred_date
-          from public.incident_followups f
-         where f.incident_id=v_secondary.id
-      ) x
-     group by x.day
-    having count(*)>1
-     order by x.day
-     limit 1;
-    if v_collision_date is not null then
-      raise exception 'La unificación produciría más de un seguimiento el mismo día (%). Revisión manual requerida.',
-        to_char(v_collision_date,'DD/MM/YYYY');
+    -- Follow-up uniqueness is (incident_id, occurred_date, relation_key):
+    -- multiple different linked relations may legitimately occur on the same day.
+    -- ROOT merge relation keys are UUID-derived and reserved; fail closed only if
+    -- traces for this secondary already exist in the survivor.
+    if exists (
+      select 1
+        from public.incident_followups f
+       where f.incident_id=v_primary.id
+         and (
+           f.relation_key='ROOT_MERGE:'||v_secondary.id::text
+           or f.relation_key like 'ROOT_MERGE:'||v_secondary.id::text||':%'
+         )
+    ) then
+      raise exception 'La incidencia secundaria ya tiene trazas ROOT en el expediente principal.';
     end if;
   end if;
 
