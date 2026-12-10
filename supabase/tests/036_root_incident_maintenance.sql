@@ -1,6 +1,6 @@
 -- ROOT incident maintenance: isolated local pgTAP only.
 begin;
-select plan(18);
+select plan(21);
 
 select has_column('public','incidents','merged_into_incident_id','merge target column exists');
 select has_column('public','incidents','merged_followup_id','synthetic follow-up provenance exists');
