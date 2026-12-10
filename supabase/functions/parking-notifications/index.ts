@@ -4,8 +4,8 @@ import { sendWithPrimaryFailover } from './primary-failover-mail.ts';
 import { processGroupedDispatch } from './grouped-dispatch-worker.ts';
 import { prepareGroupedOfficialPdfs } from './grouped-official-document-preparer.ts';
 import { inspectResendTemplates } from './template-preflight.ts';
-import {listAdminMailCandidates,previewAdminMailTest,sendAdminMailTest}
-  from './admin-mail-test.ts';
+import {listAdminMailCandidates,previewAdminMailTest,sendAdminMailTest,
+  authorizeAdminMailTestAccess} from './admin-mail-test.ts';
 import { diagnoseMailAppConnection } from './apps-script-diagnostic.ts';
 import { isAllowedOrigin, jsonResponse, optionsResponse, corsHeaders } from '../_shared/http.ts';
 
@@ -828,7 +828,9 @@ Deno.serve(async (req:Request)=>{
       },origin);
     }
     if(action==='admin-email-test') {
-      // ADMIN-only; never claims, approves or mutates a real dispatch.
+      // ROOT may list/preview; a non-ROOT requires ADMIN membership.
+      // Sending always additionally requires an active ADMIN membership.
+      // Never claims, approves or mutates a real dispatch.
       const communityId=String(body.community_id||'');
       if(!/^[a-f0-9]{8}-[a-f0-9-]{27,}$/i.test(communityId))
         throw new Error('Invalid community id');
@@ -837,18 +839,20 @@ Deno.serve(async (req:Request)=>{
       const auth=await service.auth.getUser(access);
       if(auth.error||!auth.data.user||auth.data.user.id!==caller)
         throw new Error('Invalid ADMIN session');
-      const member=assertData<RecordRow>(await service.from('community_members')
+      const memberResult=await service.from('community_members')
         .select('roles,state').eq('community_id',communityId)
-        .eq('user_id',caller).single(),'test ADMIN membership');
-      if(member.state!=='Activo'||!Array.isArray(member.roles)||
-         !member.roles.includes('ADMIN'))throw new Error('Active ADMIN membership required');
+        .eq('user_id',caller).maybeSingle();
+      if(memberResult.error)
+        throw new Error('Cannot validate community membership: '+
+          String(memberResult.error.message||'query failed'));
       const profile=assertData<RecordRow>(await service.from('profiles')
-        .select('email,state').eq('user_id',caller).single(),'test ADMIN profile');
+        .select('email,state,is_root').eq('user_id',caller).single(),'test ADMIN profile');
       const email=String(profile.email||'').trim().toLowerCase();
       if(profile.state!=='Activo'||!email||
          email!==String(auth.data.user.email||'').trim().toLowerCase())
         throw new Error('Verified active ADMIN email required');
       const command=String(body.command||'');
+      const {activeAdmin}=authorizeAdminMailTestAccess(profile,memberResult.data,command);
       if(command==='list'){
         const candidates=await listAdminMailCandidates(service,communityId);
         return jsonResponse(200,{ok:true,readOnly:true,candidates},origin);
@@ -857,7 +861,7 @@ Deno.serve(async (req:Request)=>{
       const common={communityId,dispatchId,adminEmail:email,appUrl};
       if(command==='preview'){
         const preview=await previewAdminMailTest(service,common);
-        const permitted=Deno.env.get('PARKING_TEST_MAIL_ENABLED')==='true'&&
+        const permitted=activeAdmin&&Deno.env.get('PARKING_TEST_MAIL_ENABLED')==='true'&&
           Deno.env.get('OPERATIONAL_EMAILS_DISABLED')==='true'&&
           Deno.env.get('PARKING_EMAIL_DRY_RUN')==='true'&&
           Deno.env.get('PARKING_GROUPED_EMAIL_ENABLED')!=='true'&&

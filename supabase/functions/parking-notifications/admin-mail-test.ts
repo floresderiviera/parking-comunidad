@@ -7,6 +7,29 @@ import {sendViaResend,validateResendInput} from './resend-mail.ts';
 import type {ResendMail,ResendConfig} from './resend-mail.ts';
 
 type Row=Record<string,any>;
+// ROOT is already allowed to inspect community incidents through the established
+// admin authorization path; this lane must not demand an extra membership for
+// read-only commands. Sending remains limited to an active ADMIN member.
+export function authorizeAdminMailTestAccess(
+  profile:{is_root?:boolean;state?:string},
+  member:{roles?:unknown;state?:string}|null,
+  command:string
+):{isRoot:boolean;activeAdmin:boolean}{
+  if(!['list','preview','send'].includes(command))
+    throw new Error('Invalid ADMIN mail test action');
+  if(profile?.state!=='Activo')
+    throw new Error('Active profile required');
+  const isRoot=profile.is_root===true;
+  const activeAdmin=member?.state==='Activo'&&Array.isArray(member.roles)&&
+    member.roles.includes('ADMIN');
+  if(!isRoot&&!activeAdmin)
+    throw new Error('Active ADMIN membership required');
+  if(command==='send'&&!activeAdmin)
+    throw new Error('An active ADMIN membership is required to send a test; ROOT alone is read-only');
+  return {isRoot,activeAdmin:!!activeAdmin};
+}
+
+
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const EMAIL=/^[^\s@,;<>\r\n]+@[^\s@,;<>\r\n]+\.[^\s@,;<>\r\n]+$/;
 const reports='parking-private-reports';

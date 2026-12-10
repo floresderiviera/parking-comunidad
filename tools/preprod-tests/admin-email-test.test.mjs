@@ -6,7 +6,8 @@ import fs from 'node:fs';
 const {buildSync}=createRequire(import.meta.url)('esbuild');
 const result=buildSync({entryPoints:[new URL('../../supabase/functions/parking-notifications/admin-mail-test.ts',import.meta.url).pathname],
   write:false,bundle:true,format:'esm',platform:'neutral',target:'es2022'}).outputFiles[0].text;
-const {listAdminMailCandidates,previewAdminMailTest,sendAdminMailTest}=await import(
+const {listAdminMailCandidates,previewAdminMailTest,sendAdminMailTest,
+  authorizeAdminMailTestAccess}=await import(
   'data:text/javascript;base64,'+Buffer.from(result).toString('base64')
 );
 const uuid=n=>String(n).padStart(8,'0')+'-0000-4000-8000-000000000001';
@@ -87,6 +88,40 @@ function fixture({dispatch={},incident={},files,completePdf=false,photoBytes=byt
   const send=(mail,_config)=>{sends.push(mail);return Promise.resolve('resend-synthetic-accepted')};
   return {service,tables,assets,mutations,reads,sends,common,send};
 }
+test('ROOT can list/preview without membership but cannot send',()=>{
+  const root={is_root:true,state:'Activo'};
+  const noMember=null;
+  assert.deepEqual(authorizeAdminMailTestAccess(root,noMember,'list'),
+    {isRoot:true,activeAdmin:false});
+  assert.deepEqual(authorizeAdminMailTestAccess(root,noMember,'preview'),
+    {isRoot:true,activeAdmin:false});
+  assert.throws(()=>authorizeAdminMailTestAccess(root,noMember,'send'),
+    /ROOT alone is read-only/);
+  const inactive={state:'Inactivo',roles:['ADMIN']};
+  assert.equal(authorizeAdminMailTestAccess(root,inactive,'preview').activeAdmin,false);
+  assert.throws(()=>authorizeAdminMailTestAccess(root,inactive,'send'),
+    /ROOT alone is read-only/);
+  assert.throws(()=>authorizeAdminMailTestAccess({...root,state:'Inactivo'},noMember,'preview'),
+    /Active profile/);
+});
+
+test('ADMIN member permissions are strict regardless of role visible in frontend',()=>{
+  const user={is_root:false,state:'Activo'};
+  const activeAdmin={state:'Activo',roles:['ADMIN']};
+  assert.equal(authorizeAdminMailTestAccess(user,activeAdmin,'list').activeAdmin,true);
+  assert.equal(authorizeAdminMailTestAccess(user,activeAdmin,'preview').activeAdmin,true);
+  assert.equal(authorizeAdminMailTestAccess(user,activeAdmin,'send').activeAdmin,true);
+  assert.equal(authorizeAdminMailTestAccess({is_root:true,state:'Activo'},activeAdmin,'send').activeAdmin,true);
+  for(const member of [null,{state:'Activo',roles:['PROPIETARIO']},
+    {state:'Inactivo',roles:['ADMIN']},{state:'Activo',roles:[]}]) {
+    for(const action of ['list','preview','send']){
+      assert.throws(()=>authorizeAdminMailTestAccess(user,member,action),
+        /Active ADMIN membership required/);
+    }
+  }
+  assert.throws(()=>authorizeAdminMailTestAccess(user,activeAdmin,'sendall'),/Invalid ADMIN/);
+});
+
 test('candidate list and preview are read-only and preserve real To/CC',async()=>{
   const f=fixture();
   const candidates=await listAdminMailCandidates(f.service,cid);
@@ -211,7 +246,10 @@ test('frontend ADMIN and edge routes are present, operational flags untouched',(
   const advanced=read('assets/js/admin/advanced.js');
   assert.match(edge,/if\(action==='admin-email-test'\)/);
   assert.match(edge,/authenticatedAdmin\(req,communityId\)/);
-  assert.match(edge,/Active ADMIN membership required/);
+  assert.match(edge,/authorizeAdminMailTestAccess\(profile,memberResult.data,command\)/);
+  assert.match(edge,/memberResult\.data/);
+  assert.match(edge,/\.maybeSingle\(\)/);
+  assert.match(edge,/const permitted=activeAdmin&&/);
   assert.match(route,/case 'adminMailTest'/);
   assert.match(view,/Previsualizar sin enviar/);
   assert.match(view,/reviewedFingerprint/);
