@@ -217,7 +217,7 @@ function weeklyDwellingLabel(dwelling: RecordRow | undefined) {
 async function buildWorkbook(community:RecordRow, period:{start:string;end:string}, appUrl:string,
     provisionalCutoff?:Date) {
   const [incidents,dwellings,profiles,followups] = await Promise.all([
-    allRows('incidents','id,community_id,dwelling_id,responsible_at_event_user_id,occurred_at,created_at,state,closed_at,type,priority,observed_plate,infraction_plate,last_followup_at',community.id),
+    allRows('incidents','id,community_id,dwelling_id,responsible_at_event_user_id,occurred_at,created_at,state,closed_at,type,priority,observed_plate,infraction_plate,last_followup_at,merged_into_incident_id',community.id),
     allRows('dwellings','id,community_id,display_name,block,floor,apartment,responsible_user_id',community.id),
     service.from('profiles').select('user_id,name,email').then(r=>assertData<RecordRow[]>(r,'profiles')),
     allRows('incident_followups','incident_id,occurred_at',community.id)
@@ -239,7 +239,7 @@ async function buildWorkbook(community:RecordRow, period:{start:string;end:strin
   }
   // La foto histórica incluye exclusivamente registros existentes y hechos anteriores al corte.
   // No se reconstruyen reaperturas si no hay un historial de transiciones de estado.
-  const historical=incidents.filter(r=>r.id && r.created_at && r.occurred_at && r.created_at<to && r.occurred_at<to);
+  const historical=incidents.filter(r=>!r.merged_into_incident_id&&r.id&&r.created_at&&r.occurred_at&&r.created_at<to&&r.occurred_at<to);
   const createdInPeriod=historical.filter(r=>r.created_at>=from);
   const closedThisWeek=historical.filter(r=>r.closed_at && new Date(r.closed_at)>=periodStartDate && new Date(r.closed_at)<toDate);
   const openAtEnd=(r:RecordRow)=>!r.closed_at || new Date(r.closed_at)>=toDate;
@@ -800,7 +800,7 @@ Deno.serve(async (req:Request)=>{
         throw new Error('Invalid community id');
       await authenticatedAdmin(req,communityId);
       const templates=await inspectResendTemplates(
-        Deno.env.get('RESEND_API_KEY')||'');
+        Deno.env.get('RESEND_PREFLIGHT_API_KEY')||'');
       const queue=await service.from('parking_notification_dispatch')
         .select('event_type,state,origin,release_state,created_at')
         .eq('community_id',communityId).limit(1000);

@@ -190,3 +190,14 @@ No eliminar controles: `dwellingSource='current'` y `dwellingVerified=false` sig
 PR #114 permanece **Draft** sobre `supabase-poc@b20f71b`. HEAD validado `37a7d925a08ecf95c1eb0f2d0343ff802dd2d9d3`: workflow principal completo **SUCCESS** (frontend, npm test, i18n, local gate, builds, Deno check y DB aislada) y workflow de templates offline **SUCCESS**. La entrega añade `mail-release-e1-v1`, fail-closed ante Edge antigua, diff detallado de variables de 5 aliases y preview read-only de incidencias/solicitudes; las solicitudes siguen sin SEND. Weekly no cambia.
 
 No se ha fusionado ni desplegado esta entrega. La Edge real previamente descargada seguía mostrando comportamiento #112/v70, por lo que #113/E1 no se consideran activos remotamente hasta un deploy Edge autorizado y verificado. Mantener correos, Cron, secrets, recovery y publicación Resend sin cambios; editor/unificador ROOT permanece fuera de alcance. Ver [MAIL_RELEASE_PRE_VALIDATION_E1_2026-12-10.md](MAIL_RELEASE_PRE_VALIDATION_E1_2026-12-10.md).
+
+
+## Entrega 1 ampliada — PR #115 CI verde (10/12/2026)
+
+La misma Entrega 1 incorpora en el PR #115:
+1. cierre seguro del preflight Resend mediante credencial de metadata separada;
+2. editor/unificador de incidencias exclusivo ROOT, preview-first, auditado y no destructivo.
+
+HEAD validado `c9b6b4ff79d8c929b2c28bcd1b14d91f5c43b014`: frontend, npm, i18n, builds, Deno, database aislada/RLS/pgTAP y templates offline en **SUCCESS**.
+
+La migración `20261210204000_root_incident_maintenance.sql` no está aplicada remotamente. Ninguna incidencia real fue corregida/unificada. La Edge real sigue en v71 (#114). El preflight de Resend real sigue pendiente de `RESEND_PREFLIGHT_API_KEY` y de devolver `PARKING_TEST_MAIL_ENABLED=false`. No declarar Entrega 1 cerrada hasta merge/deploy controlados y validación PRE final.

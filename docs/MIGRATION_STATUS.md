@@ -155,3 +155,18 @@ Validación confirmada:
 - templates offline: **SUCCESS**.
 
 Estado remoto no cambia: no se hizo merge, deploy Edge, SQL, Cron, secrets, publicación Resend, recovery ni envío. La última Edge comprobada mediante descarga seguía en comportamiento #112/v70, con la coletilla larga en `DWELLING`; por tanto el formato compacto #113 y el contrato E1 siguen pendientes de despliegue autorizado. Próximo gate: revisión/merge del #114 solo con autorización, seguido de deploy Edge separado y validación PRE sin enviar.
+
+
+## PR #115 — correo + mantenimiento ROOT, CI verde y sin aplicar (10/12/2026)
+
+PR #115 permanece Draft contra `supabase-poc`. HEAD validado: `c9b6b4ff79d8c929b2c28bcd1b14d91f5c43b014`.
+
+- Frontend/Deno: **SUCCESS**.
+- Database aislada + migraciones + RLS + pgTAP: **SUCCESS**.
+- Templates offline: **SUCCESS**.
+- Nueva migración ROOT: versionada, **NO aplicada en el Supabase compartido PRE/PRO**.
+- No cambios de datos reales.
+- No secrets modificados.
+- No Cron/recovery/envíos activados.
+- Edge remota continúa en v71 hasta un despliegue posterior autorizado.
+- Caso guía NH269WD/HM269WD permanece sin ejecutar.

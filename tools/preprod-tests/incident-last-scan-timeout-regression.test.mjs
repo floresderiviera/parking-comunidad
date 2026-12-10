@@ -26,7 +26,7 @@ test('sargable QR/vehicle/plate paths preserve exact incident time window',()=>{
   assert.match(sql,/greatest\(q\.scanned_at,pv\.scanned_at,pp\.scanned_at\)/);
 });
 test('frontend queries separate sources by 100 IDs and reports errors',()=>{
-  assert.match(adapter,/rows\.slice\(start, start \+ 100\)\.map\(row => row\.id\)/);
+  assert.match(adapter,/activeRows\.slice\(start, start \+ 100\)\.map\(row => row\.id\)/);
   assert.match(adapter,/sb\.rpc\('incident_last_control_times_for_ids', \{/);
   assert.match(adapter,/p_incident_ids: ids/);
   assert.match(adapter,/if \(lastControlLookupFailed\) lastControlRows = \[\]/);

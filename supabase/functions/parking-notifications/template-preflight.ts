@@ -28,7 +28,7 @@ export async function inspectResendTemplates(
       event:x.event,alias:x.alias,published:false,variablesMatch:false,
       senderMatches:false,expectedVariables:[...x.variables],actualVariables:[],
       missingVariables:[...x.variables],extraVariables:[],
-      error:'Resend API key not configured'
+      error:'Resend preflight API key not configured'
     }))};
   }
   const checks=await Promise.all(CONTRACT.map(async item=>{
@@ -37,7 +37,11 @@ export async function inspectResendTemplates(
         method:'GET',headers:{authorization:'Bearer '+apiKey},
         signal:AbortSignal.timeout(8000)
       });
-      if(!response.ok)throw new Error('HTTP '+response.status);
+      if(!response.ok){
+        if(response.status===401||response.status===403)
+          throw new Error('Resend metadata key unauthorized (HTTP '+response.status+')');
+        throw new Error('Resend metadata request failed (HTTP '+response.status+')');
+      }
       const document=await response.json();
       const published=document?.status==='published';
       const rawVariables=Array.isArray(document?.variables)?document.variables:[];

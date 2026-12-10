@@ -78,7 +78,7 @@ export async function listAdminMailCandidates(service:any,communityId:string){
     .eq('community_id',communityId).eq('origin','live')
     .in('event_type',PREVIEW_EVENTS)
     .order('event_at',{ascending:false}).limit(120),'test candidate list')||[];
-  return found.filter(x=>UUID.test(x.id)&&x.release_state==='approved')
+  return found.filter(x=>UUID.test(x.id)&&x.release_state==='approved'&&x.state!=='obsolete')
     .map(x=>({dispatchId:x.id,entityId:x.entity_id,
       incidentId:x.event_type.startsWith('incident.')?x.entity_id:null,
       requestId:x.event_type.startsWith('request.')?x.entity_id:null,
@@ -91,7 +91,7 @@ async function build(service:any,communityId:string,dispatchId:string,adminEmail
   const row=record<Row|null>(await service.from('parking_notification_dispatch').select('*')
     .eq('id',id).eq('community_id',communityId).eq('origin','live')
     .in('event_type',PREVIEW_EVENTS)
-    .eq('release_state','approved').maybeSingle(),'test dispatch');
+    .eq('release_state','approved').neq('state','obsolete').maybeSingle(),'test dispatch');
   if(!row)throw new Error('Dispatch not found or ineligible for test');
   const isIncident=row.event_type.startsWith('incident.');
   const caseRow=isIncident

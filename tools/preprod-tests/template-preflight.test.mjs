@@ -57,3 +57,12 @@ test('missing key fails closed without network',async()=>{
   assert.equal(result.ready,false);
   assert.equal(called,0);
 });
+
+test('unauthorized metadata key fails closed with explicit diagnostic',async()=>{
+  const result=await inspectResendTemplates(key,undefined,async()=>({
+    ok:false,status:401,json:async()=>({})
+  }));
+  assert.equal(result.ready,false);
+  assert.equal(result.templates.length,5);
+  assert.match(result.templates[0].error,/Resend metadata key unauthorized \(HTTP 401\)/);
+});
