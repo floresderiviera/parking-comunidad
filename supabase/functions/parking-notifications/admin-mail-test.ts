@@ -145,7 +145,8 @@ export async function previewAdminMailTest(service:any,args:{
     reason:x.row.type_label||'',eventAt:x.row.event_at,
     plate:x.fields.plate,observedPlate:x.fields.observedPlate,
     dwellingLabel:x.fields.dwelling,dwellingVerified:x.fields.dwellingVerified,
-    dwellingSource:x.isIncident?x.fields.dwellingSource:'request-original',
+    dwellingSource:x.isIncident&&'dwellingSource' in x.fields
+      ?x.fields.dwellingSource:'request-original',
     currentDwellingLabel:currentDwelling.label,
     currentDwellingSource:currentDwelling.source,
     registrationAt:x.fields.createdAt,
