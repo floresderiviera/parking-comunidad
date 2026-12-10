@@ -41,12 +41,15 @@ const safeEnv={
   PARKING_TEST_MAIL_ALLOWED_DISPATCH_IDS:did
 };
 const mailConfig={apiKey:'re_synthetic_not_real_key',from:'notificaciones@parking-comunidad.cloudns.ph'};
-function fixture({dispatch={},incident={},vehicles=[],additionalDispatches=[],files,completePdf=false,photoBytes=bytes}={}){
+function fixture({dispatch={},incident={},request={},vehicles=[],additionalDispatches=[],files,completePdf=false,photoBytes=bytes}={}){
   const tables={
     parking_notification_dispatch:[{...row,...dispatch},...additionalDispatches],
     incidents:[{id:eid,community_id:cid,state:'Abierta',photo_url:'storage:'+photoPath,
       created_at:eventAt,dwelling_id:uuid(20),dwelling_attributed_late:false,
       dwelling_attributed_at:null,responsible_at_event_user_id:null,...incident}],
+    requests:[{id:eid,community_id:cid,state:'Pendiente',created_at:eventAt,requested_at:eventAt,
+      resolved_at:null,dwelling_id:uuid(20),responsible_at_request_user_id:owner,
+      origin_plate:'1234ABC',...request}],
     dwellings:[{id:uuid(20),community_id:cid,display_name:'Bloque 3, 2A',
       block:'3',floor:'2',apartment:'A',responsible_user_id:owner,
       created_at:'2026-10-28T08:00:00Z'}],
@@ -135,6 +138,9 @@ test('candidate list and preview are read-only and preserve real To/CC',async()=
   assert.equal(candidates[0].dispatchId,did);
   const p=await previewAdminMailTest(f.service,f.common);
   assert.equal(p.readOnly,true);
+  assert.equal(p.contractVersion,'mail-release-e1-v1');
+  assert.equal(p.edgeCapabilities.compactDwelling,true);
+  assert.equal(p.edgeCapabilities.requestPreview,true);
   assert.equal(p.testTo,'admin@example.invalid');
   assert.deepEqual(p.testCc,[]);
   assert.equal(p.originalTo,'owner@example.invalid');
@@ -462,4 +468,36 @@ test('frontend ADMIN and edge routes are present, operational flags untouched',(
   assert.match(view,/reviewedFingerprint/);
   assert.match(advanced,/data-config-tab="mail-test"/);
   assert.match(edge,/enabled:Deno\.env\.get\('PARKING_GROUPED_EMAIL_ENABLED'\)==='true'/);
+});
+
+
+test('E1 request preview is read-only and never eligible for SEND',async()=>{
+  const f=fixture({dispatch:{event_type:'request.created',type_label:'Reemplazo de vehículo',
+    state_label:'Pendiente',event_snapshot:{}}});
+  const p=await previewAdminMailTest(f.service,f.common);
+  assert.equal(p.previewOnly,true);
+  assert.equal(p.eligible,false);
+  assert.equal(p.template.id,'parking-request-notice');
+  assert.equal(p.template.variables.PLATE,'1234ABC');
+  assert.equal(p.template.variables.DWELLING,'Bloque 3, 2 A');
+  assert.equal(f.mutations.length,0);
+  assert.equal(f.sends.length,0);
+});
+
+test('E1 resolved request preview exposes result and timestamps without SEND',async()=>{
+  const f=fixture({dispatch:{event_type:'request.resolved',
+    event_at:'2026-12-10T09:00:00.000Z',type_label:'Reemplazo de vehículo',
+    state_label:'Aprobada',event_snapshot:{}},
+    request:{state:'Aprobada',requested_at:eventAt,resolved_at:'2026-12-10T09:00:00.000Z'}});
+  const p=await previewAdminMailTest(f.service,f.common);
+  assert.equal(p.previewOnly,true);
+  assert.equal(p.eligible,false);
+  assert.equal(p.template.id,'solicitud-resuelta');
+  assert.equal(p.template.variables.PLATE,'1234ABC');
+  assert.equal(p.template.variables.DWELLING,'Bloque 3, 2 A');
+  assert.equal(p.template.variables.RESULT,'Aprobada');
+  assert.equal(p.template.variables.CREATED_AT,'09/12/2026, 13:00');
+  assert.equal(p.template.variables.RESOLVED_AT,'10/12/2026, 10:00');
+  assert.equal(f.mutations.length,0);
+  assert.equal(f.sends.length,0);
 });

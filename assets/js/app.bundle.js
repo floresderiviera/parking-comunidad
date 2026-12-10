@@ -6773,11 +6773,17 @@ function verifyResendPreflightContract(result){
   const events=['incident.created','incident.closed','request.created','request.resolved','weekly.report'];
   const list=result?.templates?.templates;
   if(result?.readOnly!==true||result?.preflightSendsNoMail!==true||
+     result?.contractVersion!=='mail-release-e1-v1'||
+     result?.edgeCapabilities?.compactDwelling!==true||
+     result?.edgeCapabilities?.detailedTemplateDiff!==true||
+     result?.edgeCapabilities?.requestPreview!==true||
      !Array.isArray(list)||list.length!==events.length)return false;
   return events.every(event=>list.filter(t=>
     t?.event===event&&typeof t.alias==='string'&&
     typeof t.published==='boolean'&&typeof t.variablesMatch==='boolean'&&
-    typeof t.senderMatches==='boolean').length===1);
+    typeof t.senderMatches==='boolean'&&Array.isArray(t.expectedVariables)&&
+    Array.isArray(t.actualVariables)&&Array.isArray(t.missingVariables)&&
+    Array.isArray(t.extraVariables)).length===1);
 }
 function formatResendPreflight(result){
   if(!verifyResendPreflightContract(result))
@@ -6790,15 +6796,18 @@ function formatResendPreflight(result){
       t.variablesMatch?'Variables correctas':'Variables incorrectas',
       t.senderMatches?'Remitente correcto':'Remitente incorrecto'
     ];
+    const diff=[t.missingVariables?.length?'Faltan: '+t.missingVariables.join(', '):'',
+      t.extraVariables?.length?'Sobran: '+t.extraVariables.join(', '):''].filter(Boolean).join(' · ');
     return '<div class="diagnostic-row"><b>'+esc(t.alias)+'</b>'+
       '<small>'+esc(t.event)+' · '+esc(label)+' · '+esc(flags.join(' · '))+
-      (t.error?' · '+esc(t.error):'')+'</small></div>';
+      (diff?' · '+esc(diff):'')+(t.error?' · '+esc(t.error):'')+'</small></div>';
   };
   const gates=result.gates||{};
   const safe=gates.killSwitchDisabled===false&&
-    gates.groupedEnabled===false&&gates.dryRun===true;
+    gates.groupedEnabled===false&&gates.dryRun===true&&gates.testMailEnabled===false;
   const counts=result.counts||{};
-  return '<p><b>Plantillas Resend:</b> '+(result.templates.ready?'5/5 listas':'Requieren revisión')+'</p>'+
+  return '<p><b>Contrato Edge:</b> '+esc(result.contractVersion)+'</p>'+
+    '<p><b>Plantillas Resend:</b> '+(result.templates.ready?'5/5 listas':'Requieren revisión')+'</p>'+
     result.templates.templates.map(render).join('')+
     '<p><b>Seguridad operativa:</b> '+(safe?'Envíos bloqueados según flags consultados':
       'Revisar flags: la configuración no coincide con el modo seguro')+'</p>'+
@@ -6811,24 +6820,35 @@ function formatResendPreflight(result){
 // Sending is separately gated in the Edge; disabled until explicit approval.
 // Guard against older Edge responses before exposing a preview or test-send action.
 function verifyAdminEmailPreviewContract(result){
-  const closed=result?.eventType==='incident.closed';
-  if(result?.eventType!=='incident.created'&&!closed)return false;
-  const vars=result?.template?.variables;
-  if(result?.readOnly!==true||!vars||typeof vars!=='object')return false;
-  const keys=closed
-    ?['REFERENCE','INCIDENT_TYPE','PLATE','DWELLING','CREATED_AT','CLOSED_AT','CASE_URL','PDF_URL']
-    :['REFERENCE','INCIDENT_TYPE','PLATE','DWELLING','CREATED_AT','CASE_URL'];
-  const text=value=>typeof value==='string'&&value.trim().length>0;
-  const clock=value=>text(value)&&/^\d{2}\/\d{2}\/\d{4},\s\d{2}:\d{2}$/.test(value);
-  return result.template.id===(closed?'incidencia-cerrada':'incident-notification')&&
-    Object.keys(vars).length===keys.length&&keys.every(key=>text(vars[key]))&&
-    text(result.plate)&&text(result.dwellingLabel)&&
-    typeof result.dwellingVerified==='boolean'&&
+  const contracts={
+    'incident.created':{id:'incident-notification',keys:['REFERENCE','INCIDENT_TYPE','PLATE','DWELLING','CREATED_AT','CASE_URL']},
+    'incident.closed':{id:'incidencia-cerrada',keys:['REFERENCE','INCIDENT_TYPE','PLATE','DWELLING','CREATED_AT','CLOSED_AT','CASE_URL','PDF_URL']},
+    'request.created':{id:'parking-request-notice',keys:['REFERENCE','REQUEST_TYPE','PLATE','DWELLING','CREATED_AT','CASE_URL']},
+    'request.resolved':{id:'solicitud-resuelta',keys:['REFERENCE','REQUEST_TYPE','PLATE','DWELLING','CREATED_AT','RESOLVED_AT','RESULT','CASE_URL']}
+  };
+  const c=contracts[result?.eventType],vars=result?.template?.variables;
+  if(!c||result?.readOnly!==true||
+     result?.contractVersion!=='mail-release-e1-v1'||
+     result?.edgeCapabilities?.compactDwelling!==true||
+     result?.edgeCapabilities?.requestPreview!==true||!vars)return false;
+  const text=v=>typeof v==='string'&&v.trim().length>0;
+  const clock=v=>text(v)&&/^\d{2}\/\d{2}\/\d{4},\s\d{2}:\d{2}$/.test(v);
+  return result.template.id===c.id&&Object.keys(vars).length===c.keys.length&&c.keys.every(k=>text(vars[k]))&&
+    text(result.plate)&&text(result.dwellingLabel)&&typeof result.dwellingVerified==='boolean'&&
     text(result.registrationAt)&&Number.isFinite(Date.parse(result.registrationAt))&&
-    vars.PLATE===result.plate&&vars.DWELLING===result.dwellingLabel&&
-    clock(vars.CREATED_AT)&&(!closed||clock(vars.CLOSED_AT));
+    vars.PLATE===result.plate&&vars.DWELLING===result.dwellingLabel&&clock(vars.CREATED_AT)&&
+    (result.eventType!=='incident.closed'||clock(vars.CLOSED_AT))&&
+    (result.eventType!=='request.resolved'||(clock(vars.RESOLVED_AT)&&['Aprobada','Rechazada'].includes(vars.RESULT)));
 }
 async function adminMailTestView(panel){
+  const copy={
+    previewTitle:esc(uiText('Previsualización de correos operativos')),
+    previewIntro:esc(uiText('Consulta incidencias y solicitudes reales sin crear registros nuevos ni alterar su cola. Las solicitudes se validan solo en modo lectura.')),
+    previewMessage:esc(uiText('Incidencias: la creación muestra foto y el cierre permite verificar el PDF. Solicitudes: se comprueban matrícula, vivienda, fechas y resultado. Los enlaces apuntan a la aplicación principal, NO a PRE.')),
+    eventLabel:esc(uiText('Evento que quieres comprobar')),
+    loadingEvents:esc(uiText('Cargando eventos…')),
+    selectEvent:esc(uiText('Selecciona un evento…'))
+  };
   panel.innerHTML=
     '<section class="card" id="mail-preflight-panel">'+
     '<div class="eyebrow">RESEND · COMPROBACIÓN SEGURA</div>'+
@@ -6839,11 +6859,11 @@ async function adminMailTestView(panel){
     '</section>'+
     '<section class="card">'+
     '<div class="eyebrow">ADMIN · PRUEBAS CONTROLADAS</div>'+
-    '<h2>Previsualización de correos de incidencia</h2>'+
-    '<p class="muted">Consulta una incidencia real sin crear registros nuevos ni alterar su cola. La fotografía es privada y solo se muestra a ADMIN.</p>'+
-    '<div class="message">La creación muestra foto y botón «Ver incidencia». El cierre muestra «Ver incidencia» y «Ver PDF». Los enlaces actuales apuntan a la aplicación principal, NO a PRE.</div>'+
-    '<div class="field"><label for="mail-test-select">Evento que quieres comprobar</label>'+
-    '<select id="mail-test-select"><option value="">Cargando incidencias…</option></select></div>'+
+    '<h2>'+copy.previewTitle+'</h2>'+
+    '<p class="muted">'+copy.previewIntro+'</p>'+
+    '<div class="message">'+copy.previewMessage+'</div>'+
+    '<div class="field"><label for="mail-test-select">'+copy.eventLabel+'</label>'+
+    '<select id="mail-test-select"><option value="">'+copy.loadingEvents+'</option></select></div>'+
     '<div class="actions"><button type="button" class="secondary" id="mail-test-refresh">Actualizar selección</button>'+
     '<button type="button" id="mail-test-preview" disabled>Previsualizar sin enviar</button></div>'+
     '<div id="mail-test-result" aria-live="polite" class="system-legacy-note">La prueba todavía no se ha iniciado. No se envían correos al previsualizar.</div>'+
@@ -6866,23 +6886,24 @@ async function adminMailTestView(panel){
   const refreshButton=panel.querySelector('#mail-test-refresh');
   let reviewed=null;
   const clear=()=>{reviewed=null;previewButton.disabled=!select.value;
-    box.textContent='Selecciona una incidencia y pulsa «Previsualizar sin enviar».';};
+    box.textContent=uiText('Selecciona un evento y pulsa «Previsualizar sin enviar».');};
   async function load(){
     previewButton.disabled=true;refreshButton.disabled=true;reviewed=null;
     select.innerHTML='<option value="">Cargando…</option>';
-    box.textContent='Consultando únicamente eventos de incidencia…';
+    box.textContent=uiText('Consultando eventos operativos en modo solo lectura…');
     try{
       const data=await call('adminMailTest',{command:'list'});
       if(!data?.readOnly)throw new Error('Respuesta no confirmada como solo lectura.');
       const rows=Array.isArray(data.candidates)?data.candidates:[];
       const optionsHtml=rows.map(item=>{
-        const kind=item.eventType==='incident.created'?uiText('Creación'):uiText('Cierre');
-        const label=kind+' · '+String(item.date||'').slice(0,16)+' · '+
-          (item.plate?String(item.plate)+' · ':'')+
-          String(item.reason||'')+' · '+String(item.incidentId||'').slice(0,8);
+        const kinds={'incident.created':uiText('Creación'),'incident.closed':uiText('Cierre'),
+          'request.created':uiText('Solicitud creada'),'request.resolved':uiText('Solicitud resuelta')};
+        const entity=item.entityId||item.incidentId||item.requestId||'';
+        const label=(kinds[item.eventType]||item.eventType)+' · '+String(item.date||'').slice(0,16)+' · '+
+          (item.plate?String(item.plate)+' · ':'')+String(item.reason||'')+' · '+String(entity).slice(0,8);
         return '<option value="'+esc(item.dispatchId)+'">'+esc(label)+'</option>';
       }).join('');
-      select.innerHTML='<option value="">Selecciona un evento…</option>'+optionsHtml;
+      select.innerHTML='<option value="">'+copy.selectEvent+'</option>'+optionsHtml;
       box.textContent=rows.length
         ?'Encontrados '+rows.length+' eventos. Elegir uno NO libera notificaciones pendientes.'
         :'No hay eventos live disponibles para probar.';
@@ -6913,16 +6934,22 @@ async function adminMailTestView(panel){
       const varsHtml=Object.entries(vars).map(([key,value])=>
         '<div class="diagnostic-row"><b>'+esc(key)+'</b><small>'+esc(String(value))+'</small></div>').join('');
       const eligible=!!result.eligible,enabled=!!result.sendEnabled;
-      const sendNote=uiText(enabled&&eligible?
-        'Solo después de tu confirmación, sin modificar la cola real.':
-        'Envío deshabilitado: requiere lista de eventos, autorización independiente y validación de enlaces.');
-      const eventLabel=result.eventType==='incident.created'?'Creación':'Cierre';
-      const plateLabel=esc(uiText('Matrícula de la incidencia:'));
+      const sendNote=result.previewOnly
+        ?uiText('Solo previsualización: los correos de solicitudes no pueden enviarse desde esta entrega.')
+        :uiText(enabled&&eligible?
+          'Solo después de tu confirmación, sin modificar la cola real.':
+          'Envío deshabilitado: requiere lista de eventos, autorización independiente y validación de enlaces.');
+      const eventLabel=({'incident.created':uiText('Creación'),'incident.closed':uiText('Cierre'),
+        'request.created':uiText('Solicitud creada'),'request.resolved':uiText('Solicitud resuelta')})[result.eventType]||result.eventType;
+      const isRequest=result.eventType.startsWith('request.');
+      const plateLabel=esc(uiText(isRequest?'Matrícula de la solicitud:':'Matrícula de la incidencia:'));
       const dwellingLabel=esc(uiText('Vivienda incluida en el correo:'));
-      const originalReasonLabel=esc(uiText('Motivo registrado al ocurrir el hecho:'));
+      const originalReasonLabel=esc(uiText(isRequest?'Tipo de solicitud:':'Motivo registrado al ocurrir el hecho:'));
       const currentDwellingHeading=esc(uiText('Vivienda vinculada actualmente (referencia):'));
       const registrationLabel=esc(uiText('Fecha y hora de registro:'));
       const closingLabel=esc(uiText('Fecha y hora de cierre:'));
+      const resolvedAtLabel=esc(uiText('Fecha y hora de resolución:'));
+      const resultLabel=esc(uiText('Resultado:'));
       const currentDwelling=typeof result.currentDwellingLabel==='string'?
         result.currentDwellingLabel.trim():'';
       const historicalNote=esc(uiText(result.dwellingSource==='corroborated'
@@ -6942,6 +6969,9 @@ async function adminMailTestView(panel){
         '<p><b>'+registrationLabel+'</b> '+esc(vars.CREATED_AT||'—')+'</p>'+
         (result.eventType==='incident.closed'?
           '<p><b>'+closingLabel+'</b> '+esc(vars.CLOSED_AT||'—')+'</p>':'')+
+        (result.eventType==='request.resolved'?
+          '<p><b>'+resolvedAtLabel+'</b> '+esc(vars.RESOLVED_AT||'—')+'</p>'+
+          '<p><b>'+resultLabel+'</b> '+esc(vars.RESULT||'—')+'</p>':'')+
         '<p><b>Estado actual:</b> '+esc(result.currentState||'')+'</p>'+(result.currentState==='Cerrada'&&result.reason==='Matrícula no registrada'?'<p class="muted">La matrícula figura como no registrada en el motivo original; el vehículo puede tener una vivienda vinculada actualmente. Esto no confirma su situación en la fecha del hecho ni habilita enviar una creación ya cerrada.</p>':'')+
         '<p><b>Destinatario original:</b> '+esc(result.originalTo||'—')+'</p>'+
         '<p><b>CC originales:</b> '+esc((result.originalCc||[]).join(', ')||'—')+'</p>'+
@@ -6949,12 +6979,14 @@ async function adminMailTestView(panel){
         '<p><b>Plantilla:</b> '+esc(result.template?.id||'')+'</p>'+
         '<div class="incident-dossier-section">'+varsHtml+'</div>'+
         (result.eventType==='incident.created'?photo:
-          '<p><b>PDF oficial de cierre:</b> '+(result.closedPdfReady?'Disponible':'No disponible o no verificado')+'</p>')+
+          result.eventType==='incident.closed'
+            ?'<p><b>'+esc(uiText('PDF oficial de cierre:'))+'</b> '+esc(uiText(result.closedPdfReady?'Disponible':'No disponible o no verificado'))+'</p>'
+            :'<p><b>'+esc(uiText('Adjuntos:'))+'</b> '+esc(uiText('No requiere adjunto.'))+'</p>')+
         '<p class="muted">'+esc(result.prodLinkWarning||'')+'</p>'+
-        '<p class="muted">'+historicalNote+'</p>'+
+        (isRequest?'':'<p class="muted">'+historicalNote+'</p>')+
         '<p class="muted">La vista previa utiliza las mismas variables y evidencia del envío; no confirma que la aplicación principal esté actualizada.</p>'+
         '<button type="button" class="secondary" id="mail-test-send" '+
-        (eligible&&enabled?'':'disabled')+'>Enviar UNA prueba a mi correo verificado</button>'+
+        (eligible&&enabled&&!result.previewOnly?'':'disabled')+'>Enviar UNA prueba a mi correo verificado</button>'+
         '<p class="muted">'+esc(sendNote)+'</p>'+
         '<div id="mail-test-send-result" aria-live="polite"></div></div>';
       const send=box.querySelector('#mail-test-send');

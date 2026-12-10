@@ -5,7 +5,9 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync(new URL('../../assets/js/admin/mail-test.js',import.meta.url),'utf8');
 const verify=vm.runInNewContext(source+'\nverifyAdminEmailPreviewContract;');
-const base={readOnly:true,eventType:'incident.created',registrationAt:'2026-12-10T10:24:00Z',
+const base={readOnly:true,contractVersion:'mail-release-e1-v1',
+  edgeCapabilities:{compactDwelling:true,requestPreview:true},
+  eventType:'incident.created',registrationAt:'2026-12-10T10:24:00Z',
   plate:'No consta',dwellingLabel:'No identificada',dwellingVerified:false,
   template:{id:'incident-notification',variables:{
     REFERENCE:'synthetic',INCIDENT_TYPE:'QR no presentado',

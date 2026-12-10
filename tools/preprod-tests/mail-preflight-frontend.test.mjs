@@ -19,18 +19,24 @@ const aliases=[
  ['weekly.report','weekly-incident-report']
 ];
 const result=(overrides={})=>({
- readOnly:true,preflightSendsNoMail:true,templates:{
+ readOnly:true,preflightSendsNoMail:true,contractVersion:'mail-release-e1-v1',
+ edgeCapabilities:{compactDwelling:true,detailedTemplateDiff:true,requestPreview:true},templates:{
   ready:true,templates:aliases.map(([event,alias])=>({
-    event,alias,published:true,variablesMatch:true,senderMatches:true
+    event,alias,published:true,variablesMatch:true,senderMatches:true,
+    expectedVariables:['X'],actualVariables:['X'],missingVariables:[],extraVariables:[]
   }))
  },queueAvailable:true,counts:{pending:3,held:11},gates:{
-  killSwitchDisabled:false,groupedEnabled:false,dryRun:true
+  killSwitchDisabled:false,groupedEnabled:false,dryRun:true,testMailEnabled:false
  },...overrides
 });
 test('preflight only trusts read-only Edge responses with all five event types',()=>{
  assert.equal(context.verifyResendPreflightContract(result()),true);
  assert.equal(context.verifyResendPreflightContract(result({readOnly:false})),false);
  assert.equal(context.verifyResendPreflightContract(result({preflightSendsNoMail:false})),false);
+ assert.equal(context.verifyResendPreflightContract(result({contractVersion:'legacy'})),false);
+ assert.equal(context.verifyResendPreflightContract(result({
+   edgeCapabilities:{compactDwelling:true,detailedTemplateDiff:true,requestPreview:false}
+ })),false);
  assert.equal(context.verifyResendPreflightContract(result({
    templates:{ready:true,templates:result().templates.templates.slice(0,4)}
  })),false);
@@ -45,6 +51,12 @@ test('preflight flags and identities render without injecting provider text',()=
    killSwitchDisabled:true,groupedEnabled:true,dryRun:false
  }}));
  assert.match(unsafe,/la configuración no coincide con el modo seguro/);
+ const changed=result();
+ changed.templates.templates[0].missingVariables=['DWELLING'];
+ changed.templates.templates[0].extraVariables=['OLD_FIELD'];
+ const changedHtml=context.formatResendPreflight(changed);
+ assert.match(changedHtml,/Faltan: DWELLING/);
+ assert.match(changedHtml,/Sobran: OLD_FIELD/);
  const malicious=result();
  malicious.templates.templates[0].error='<img src=x onerror=alert(1)>';
  const rendered=context.formatResendPreflight(malicious);
@@ -63,6 +75,9 @@ test('user must click read-only check, no automatic send or worker',()=>{
  assert.match(bundle,/function verifyResendPreflightContract/);
  assert.match(bundle,/id="mail-preflight-check"/);
  assert.match(ui,/Vivienda vinculada actualmente \(referencia\)/);
+ assert.match(ui,/Solicitud creada/);
+ assert.match(ui,/Solicitud resuelta/);
+ assert.match(ui,/No requiere adjunto/);
 });
 test('closed formerly unregistered plate preserves original reason and blocks creation test',()=>{
  assert.match(ui,/Motivo registrado al ocurrir el hecho/);
@@ -70,5 +85,22 @@ test('closed formerly unregistered plate preserves original reason and blocks cr
  assert.match(ui,/Esto no confirma su situación en la fecha del hecho/);
  const adminBackend=fs.readFileSync(new URL(
    '../../supabase/functions/parking-notifications/admin-mail-test.ts',import.meta.url),'utf8');
- assert.match(adminBackend,/incident\.state==='Abierta'/);
+ assert.match(adminBackend,/caseRow\.state==='Abierta'/);
+});
+
+test('preview contract rejects a legacy Edge even if variables look valid',()=>{
+ const base={
+  readOnly:true,contractVersion:'mail-release-e1-v1',
+  edgeCapabilities:{compactDwelling:true,requestPreview:true},
+  eventType:'request.created',plate:'1234ABC',dwellingLabel:'Bloque 3, 2 A',
+  dwellingVerified:true,registrationAt:'2026-12-10T10:00:00Z',
+  template:{id:'parking-request-notice',variables:{
+   REFERENCE:'ref',REQUEST_TYPE:'Reemplazo',PLATE:'1234ABC',
+   DWELLING:'Bloque 3, 2 A',CREATED_AT:'10/12/2026, 11:00',
+   CASE_URL:'https://floresderiviera.github.io/parking-comunidad/?openRequest=ref'
+  }}
+ };
+ assert.equal(context.verifyAdminEmailPreviewContract(base),true);
+ assert.equal(context.verifyAdminEmailPreviewContract({...base,contractVersion:'legacy'}),false);
+ assert.equal(context.verifyAdminEmailPreviewContract({...base,edgeCapabilities:{compactDwelling:true,requestPreview:false}}),false);
 });

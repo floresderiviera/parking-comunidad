@@ -1,0 +1,39 @@
+# Entrega 1 — Mail Release & PRE Validation
+
+Base: `supabase-poc@b20f71b` (#113). Estado: candidato; no merge, no deploy Edge, no envío.
+
+Incluye contrato `mail-release-e1-v1`, diff de variables de cinco aliases y preview read-only de los cuatro correos operativos. Las solicitudes reutilizan resolutor y `makeGroupedEmail` reales pero nunca habilitan SEND. Weekly permanece intacto.
+
+Fuera de alcance: SQL/migraciones, Cron, secretos, publicación Resend, recovery, datos reales, editor/unificador ROOT y envíos.
+
+
+## Criterios de RC
+- Frontend rechaza una Edge anterior al contrato `mail-release-e1-v1`.
+- Preflight muestra variables faltantes y sobrantes por alias.
+- `request.created` y `request.resolved` se previsualizan con contrato real, sin habilitar SEND.
+- La resolución de solicitud expone CREATED_AT, RESOLVED_AT y RESULT.
+- Los textos de solicitud no presentan la advertencia histórica específica de incidencias.
+
+- Cada preview exige también `mail-release-e1-v1`; una Edge v70/#112 queda bloqueada aunque devuelva variables con forma válida.
+
+
+## Estado CI del PR #114
+
+- Primera ejecución: database y preview-only correctos; frontend falló en `npm test`.
+- Causa aislada: una aserción de regresión seguía buscando `incident.state==='Abierta'` después del refactor compartido a `caseRow.state==='Abierta'`.
+- Corregido sin cambios de runtime en el commit posterior a `1bbfa23`.
+- Continúan prohibidos merge, deploy Edge, SQL, Cron, secrets, publicación Resend y envíos hasta validación completa.
+
+
+## Estado confirmado — PR #114 CI verde
+
+PR #114 permanece **Draft**, base `supabase-poc@b20f71b`, rama `feat/mail-release-pre-validation-e1-rc3`. En HEAD `37a7d925a08ecf95c1eb0f2d0343ff802dd2d9d3` se confirmó:
+
+- workflow `Parking housing and notifications - isolated validation`: **SUCCESS**;
+- job frontend: npm test, i18n, local gate, build frontend, Vite y Deno check: **SUCCESS**;
+- job database: Supabase aislado + migraciones/RLS: **SUCCESS**;
+- workflow `Apps Script notification templates offline`: **SUCCESS**.
+
+Durante la estabilización se corrigieron únicamente: fixtures/regresiones del nuevo contrato E1, cuatro residuos i18n de la UI, estrechamiento de tipos de `dwellingSource` y tipado estricto de variables JSON de Resend. No se ejecutó SQL remoto, no se desplegó Edge, no se publicó Resend, no se tocó Cron/secrets/colas y no se envió ningún correo.
+
+La Edge remota previamente descargada sigue acreditada como anterior a #113/E1 (v70/#112 con coletilla histórica). El siguiente gate continúa siendo merge autorizado por separado y, después, deploy Edge autorizado por separado con envíos bloqueados.

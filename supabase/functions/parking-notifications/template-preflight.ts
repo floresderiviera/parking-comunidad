@@ -15,7 +15,8 @@ export type PreflightResult={
   ready:boolean;
   templates:Array<{
     event:string;alias:string;published:boolean;variablesMatch:boolean;
-    senderMatches:boolean;error?:string
+    senderMatches:boolean;expectedVariables:string[];actualVariables:string[];
+    missingVariables:string[];extraVariables:string[];error?:string
   }>
 };
 export async function inspectResendTemplates(
@@ -25,7 +26,9 @@ export async function inspectResendTemplates(
   if(!/^re_[a-z0-9_-]{8,}$/i.test(apiKey)){
     return {ready:false,templates:CONTRACT.map(x=>({
       event:x.event,alias:x.alias,published:false,variablesMatch:false,
-      senderMatches:false,error:'Resend API key not configured'
+      senderMatches:false,expectedVariables:[...x.variables],actualVariables:[],
+      missingVariables:[...x.variables],extraVariables:[],
+      error:'Resend API key not configured'
     }))};
   }
   const checks=await Promise.all(CONTRACT.map(async item=>{
@@ -37,17 +40,28 @@ export async function inspectResendTemplates(
       if(!response.ok)throw new Error('HTTP '+response.status);
       const document=await response.json();
       const published=document?.status==='published';
-      const declared=(document?.variables||[]).map((v:any)=>String(v.key||''));
-      const actual=new Set(declared);
+      const rawVariables=Array.isArray(document?.variables)?document.variables:[];
+      const declared:string[]=rawVariables.map((value:unknown)=>{
+        if(!value||typeof value!=='object')return '';
+        const variable=value as Record<string,unknown>;
+        return String(variable.key||'');
+      });
+      const actual=new Set<string>(declared);
       const variablesMatch=actual.size===item.variables.length &&
         item.variables.every(name=>actual.has(name));
       const senderMatches=String(document?.from||'').toLowerCase()
         .includes(expectedSender.toLowerCase());
-      return {event:item.event,alias:item.alias,
-        published,variablesMatch,senderMatches};
+      const expectedVariables:string[]=[...item.variables];
+      const actualVariables:string[]=[...actual].sort();
+      const missingVariables=expectedVariables.filter(name=>!actual.has(name));
+      const extraVariables=actualVariables.filter(name=>!expectedVariables.includes(name));
+      return {event:item.event,alias:item.alias,published,variablesMatch,senderMatches,
+        expectedVariables,actualVariables,missingVariables,extraVariables};
     }catch(error){
       return {event:item.event,alias:item.alias,
         published:false,variablesMatch:false,senderMatches:false,
+        expectedVariables:[...item.variables],actualVariables:[],
+        missingVariables:[...item.variables],extraVariables:[],
         error:String(error).slice(0,100)};
     }
   }));

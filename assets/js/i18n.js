@@ -317,6 +317,24 @@ Object.assign(PARKING_I18N.en,{
 
 
 const PARKING_UI_EN_EXACT={
+  'Previsualización de correos operativos': 'Operational email preview',
+  'Consulta incidencias y solicitudes reales sin crear registros nuevos ni alterar su cola. Las solicitudes se validan solo en modo lectura.': 'Review real incidents and requests without creating records or changing their queue. Requests are validated in read-only mode only.',
+  'Incidencias: la creación muestra foto y el cierre permite verificar el PDF. Solicitudes: se comprueban matrícula, vivienda, fechas y resultado. Los enlaces apuntan a la aplicación principal, NO a PRE.': 'Incidents: creation shows the photo and closure lets you verify the PDF. Requests: plate, property, dates and result are checked. Links point to the main application, NOT PRE.',
+  'Evento que quieres comprobar': 'Event to review',
+  'Cargando eventos…': 'Loading events…',
+  'Selecciona un evento y pulsa «Previsualizar sin enviar».': 'Select an event and choose “Preview without sending”.',
+  'Consultando eventos operativos en modo solo lectura…': 'Loading operational events in read-only mode…',
+  'Solicitud creada': 'Request created',
+  'Solicitud resuelta': 'Request resolved',
+  'Selecciona un evento…': 'Select an event…',
+  'Solo previsualización: los correos de solicitudes no pueden enviarse desde esta entrega.': 'Preview only: request emails cannot be sent from this release.',
+  'Matrícula de la solicitud:': 'Request plate:',
+  'Tipo de solicitud:': 'Request type:',
+  'Fecha y hora de resolución:': 'Resolution date and time:',
+  'Resultado:': 'Result:',
+  'Adjuntos:': 'Attachments:',
+  'No requiere adjunto.': 'No attachment required.',
+
   'Acciones rápidas': 'Quick actions',
   'Vehículo temporal': 'Temporary vehicle',
   'Usá otro vehículo temporalmente sin perder tu QR actual.': 'Use another vehicle temporarily without losing your current QR.',

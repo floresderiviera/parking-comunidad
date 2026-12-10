@@ -3,6 +3,7 @@
 // an exact reviewed dispatch/admin/destination, and a durable one-shot Storage lock.
 import {makeGroupedEmail,resolveGroupedRecipients} from './grouped-mail.ts';
 import {resolveIncidentEmailFields,eventMainPlate} from './incident-email-fields.ts';
+import {resolveRequestEmailFields} from './request-email-fields.ts';
 import {resolveCurrentIncidentDwellingPreview} from './admin-current-dwelling.ts';
 import {eventMembers,incidentPhoto} from './grouped-dispatch-worker.ts';
 import {sendViaResend,validateResendInput} from './resend-mail.ts';
@@ -35,6 +36,7 @@ export function authorizeAdminMailTestAccess(
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const EMAIL=/^[^\s@,;<>\r\n]+@[^\s@,;<>\r\n]+\.[^\s@,;<>\r\n]+$/;
 const reports='parking-private-reports';
+const PREVIEW_EVENTS=['incident.created','incident.closed','request.created','request.resolved'];
 function record<T>(response:{data:T|null;error:any},label:string):T{
   if(response.error)throw new Error(label+': '+String(response.error.message||response.error));
   return response.data as T;
@@ -74,69 +76,85 @@ export async function listAdminMailCandidates(service:any,communityId:string){
   const found=record<Row[]>(await service.from('parking_notification_dispatch')
     .select('id,entity_id,community_id,event_type,event_at,type_label,state_label,origin,release_state,state,event_snapshot')
     .eq('community_id',communityId).eq('origin','live')
-    .in('event_type',['incident.created','incident.closed'])
-    .order('event_at',{ascending:false}).limit(80),'test candidate list')||[];
+    .in('event_type',PREVIEW_EVENTS)
+    .order('event_at',{ascending:false}).limit(120),'test candidate list')||[];
   return found.filter(x=>UUID.test(x.id)&&x.release_state==='approved')
-    .map(x=>({dispatchId:x.id,incidentId:x.entity_id,eventType:x.event_type,
-      date:x.event_at,reason:x.type_label||'',plate:eventMainPlate(x.event_snapshot),
+    .map(x=>({dispatchId:x.id,entityId:x.entity_id,
+      incidentId:x.event_type.startsWith('incident.')?x.entity_id:null,
+      requestId:x.event_type.startsWith('request.')?x.entity_id:null,
+      eventType:x.event_type,date:x.event_at,reason:x.type_label||'',
+      plate:x.event_type.startsWith('incident.')?eventMainPlate(x.event_snapshot):'',
       queueState:x.state}));
 }
 async function build(service:any,communityId:string,dispatchId:string,adminEmail:string,appUrl:string){
   const id=assertId(dispatchId);
   const row=record<Row|null>(await service.from('parking_notification_dispatch').select('*')
     .eq('id',id).eq('community_id',communityId).eq('origin','live')
-    .in('event_type',['incident.created','incident.closed'])
+    .in('event_type',PREVIEW_EVENTS)
     .eq('release_state','approved').maybeSingle(),'test dispatch');
   if(!row)throw new Error('Dispatch not found or ineligible for test');
-  const incident=record<Row|null>(await service.from('incidents')
-    .select('id,community_id,state,photo_url,created_at,dwelling_id,vehicle_id')
-    .eq('id',row.entity_id).eq('community_id',communityId).maybeSingle(),'test incident');
-  if(!incident)throw new Error('Incident not found');
+  const isIncident=row.event_type.startsWith('incident.');
+  const caseRow=isIncident
+    ?record<Row|null>(await service.from('incidents')
+      .select('id,community_id,state,photo_url,created_at,dwelling_id,vehicle_id')
+      .eq('id',row.entity_id).eq('community_id',communityId).maybeSingle(),'test incident')
+    :record<Row|null>(await service.from('requests')
+      .select('id,community_id,state,created_at,requested_at,resolved_at,dwelling_id,origin_plate')
+      .eq('id',row.entity_id).eq('community_id',communityId).maybeSingle(),'test request');
+  if(!caseRow)throw new Error(isIncident?'Incident not found':'Request not found');
   const members=await eventMembers(service,communityId);
   const operationalTo=resolveGroupedRecipients(row.owner_user_id,members,row.community_id).recipient;
-  const fields=await resolveIncidentEmailFields(service,row,members,operationalTo);
+  const fields=isIncident
+    ?await resolveIncidentEmailFields(service,row,members,operationalTo)
+    :await resolveRequestEmailFields(service,row,members,operationalTo);
   const operational=makeGroupedEmail(row as any,members,appUrl,fields);
   const mail:ResendMail={...operational,outboxId:await testUuid(id),
     recipient:adminEmail,cc:[],attachments:[]};
   let photoDataUrl:string|null=null;
   let closedReady=false;
   if(row.event_type==='incident.created'){
-    mail.attachments=await incidentPhoto(service,row,incident);
+    mail.attachments=await incidentPhoto(service,row,caseRow);
     const photo=mail.attachments[0];
     photoDataUrl='data:'+photo.content_type+';base64,'+photo.content;
-  }else{
+  }else if(row.event_type==='incident.closed'){
     closedReady=await closedDocumentReady(service,row);
   }
   const eligible=row.event_type==='incident.created'
-    ?incident.state==='Abierta':incident.state==='Cerrada'&&closedReady;
+    ?caseRow.state==='Abierta'
+    :row.event_type==='incident.closed'?caseRow.state==='Cerrada'&&closedReady:false;
   // Hash all reviewed fields including exact bytes of photo. SEND rebuilds
   // from immutable source and must match this fingerprint before any write.
   const fingerprint=await sha(JSON.stringify({dispatchId:id,communityId,
     adminEmail,originalTo:operational.recipient,originalCc:operational.cc,
-    template:mail.template,attachments:mail.attachments,caseState:incident.state,
+    template:mail.template,attachments:mail.attachments,caseState:caseRow.state,
     fields,closedReady}));
-  return {id,row,incident,mail,operational,photoDataUrl,closedReady,eligible,fields,fingerprint};
+  return {id,row,caseRow,isIncident,mail,operational,photoDataUrl,closedReady,eligible,fields,fingerprint};
 }
 export async function previewAdminMailTest(service:any,args:{
   communityId:string;dispatchId:string;adminEmail:string;appUrl:string
 }){
   if(!EMAIL.test(args.adminEmail))throw new Error('Invalid ADMIN email');
   const x=await build(service,args.communityId,args.dispatchId,args.adminEmail,args.appUrl);
-  const currentDwelling=await resolveCurrentIncidentDwellingPreview(service,x.row,x.incident);
+  const currentDwelling=x.isIncident
+    ?await resolveCurrentIncidentDwellingPreview(service,x.row,x.caseRow)
+    :{label:null,source:null};
   return {
-    readOnly:true,dispatchId:x.id,eventType:x.row.event_type,
+    readOnly:true,contractVersion:'mail-release-e1-v1',
+    edgeCapabilities:{compactDwelling:true,requestPreview:true},
+    dispatchId:x.id,eventType:x.row.event_type,
     reason:x.row.type_label||'',eventAt:x.row.event_at,
     plate:x.fields.plate,observedPlate:x.fields.observedPlate,
     dwellingLabel:x.fields.dwelling,dwellingVerified:x.fields.dwellingVerified,
-    dwellingSource:x.fields.dwellingSource,
+    dwellingSource:x.isIncident&&'dwellingSource' in x.fields
+      ?x.fields.dwellingSource:'request-original',
     currentDwellingLabel:currentDwelling.label,
     currentDwellingSource:currentDwelling.source,
     registrationAt:x.fields.createdAt,
-    currentState:x.incident.state,template:x.mail.template,
+    currentState:x.caseRow.state,template:x.mail.template,
     photoDataUrl:x.photoDataUrl,photoFilename:x.mail.attachments[0]?.filename||null,
     originalTo:x.operational.recipient,originalCc:x.operational.cc,
     testTo:args.adminEmail,testCc:[],closedPdfReady:x.closedReady,
-    eligible:x.eligible,fingerprint:x.fingerprint,
+    eligible:x.eligible,previewOnly:!x.isIncident,fingerprint:x.fingerprint,
     message:'Previsualización únicamente. Ningún correo ha sido enviado.',
     prodLinkWarning:'Los enlaces apuntan a la aplicación principal, no a PRE.'
   };
