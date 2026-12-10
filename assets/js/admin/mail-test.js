@@ -82,11 +82,11 @@ async function adminMailTestView(panel){
     '</section>'+
     '<section class="card">'+
     '<div class="eyebrow">ADMIN · PRUEBAS CONTROLADAS</div>'+
-    '<h2>Previsualización de correos operativos</h2>'+
-    '<p class="muted">Consulta incidencias y solicitudes reales sin crear registros nuevos ni alterar su cola. Las solicitudes se validan solo en modo lectura.</p>'+
-    '<div class="message">Incidencias: la creación muestra foto y el cierre permite verificar el PDF. Solicitudes: se comprueban matrícula, vivienda, fechas y resultado. Los enlaces apuntan a la aplicación principal, NO a PRE.</div>'+
-    '<div class="field"><label for="mail-test-select">Evento que quieres comprobar</label>'+
-    '<select id="mail-test-select"><option value="">Cargando eventos…</option></select></div>'+
+    '<h2>'+esc(uiText('Previsualización de correos operativos'))+'</h2>'+
+    '<p class="muted">'+esc(uiText('Consulta incidencias y solicitudes reales sin crear registros nuevos ni alterar su cola. Las solicitudes se validan solo en modo lectura.'))+'</p>'+
+    '<div class="message">'+esc(uiText('Incidencias: la creación muestra foto y el cierre permite verificar el PDF. Solicitudes: se comprueban matrícula, vivienda, fechas y resultado. Los enlaces apuntan a la aplicación principal, NO a PRE.'))+'</div>'+
+    '<div class="field"><label for="mail-test-select">'+esc(uiText('Evento que quieres comprobar'))+'</label>'+
+    '<select id="mail-test-select"><option value="">'+esc(uiText('Cargando eventos…'))+'</option></select></div>'+
     '<div class="actions"><button type="button" class="secondary" id="mail-test-refresh">Actualizar selección</button>'+
     '<button type="button" id="mail-test-preview" disabled>Previsualizar sin enviar</button></div>'+
     '<div id="mail-test-result" aria-live="polite" class="system-legacy-note">La prueba todavía no se ha iniciado. No se envían correos al previsualizar.</div>'+
@@ -109,24 +109,24 @@ async function adminMailTestView(panel){
   const refreshButton=panel.querySelector('#mail-test-refresh');
   let reviewed=null;
   const clear=()=>{reviewed=null;previewButton.disabled=!select.value;
-    box.textContent='Selecciona un evento y pulsa «Previsualizar sin enviar».';};
+    box.textContent=uiText('Selecciona un evento y pulsa «Previsualizar sin enviar».');};
   async function load(){
     previewButton.disabled=true;refreshButton.disabled=true;reviewed=null;
     select.innerHTML='<option value="">Cargando…</option>';
-    box.textContent='Consultando eventos operativos en modo solo lectura…';
+    box.textContent=uiText('Consultando eventos operativos en modo solo lectura…');
     try{
       const data=await call('adminMailTest',{command:'list'});
       if(!data?.readOnly)throw new Error('Respuesta no confirmada como solo lectura.');
       const rows=Array.isArray(data.candidates)?data.candidates:[];
       const optionsHtml=rows.map(item=>{
         const kinds={'incident.created':uiText('Creación'),'incident.closed':uiText('Cierre'),
-          'request.created':'Solicitud creada','request.resolved':'Solicitud resuelta'};
+          'request.created':uiText('Solicitud creada'),'request.resolved':uiText('Solicitud resuelta')};
         const entity=item.entityId||item.incidentId||item.requestId||'';
         const label=(kinds[item.eventType]||item.eventType)+' · '+String(item.date||'').slice(0,16)+' · '+
           (item.plate?String(item.plate)+' · ':'')+String(item.reason||'')+' · '+String(entity).slice(0,8);
         return '<option value="'+esc(item.dispatchId)+'">'+esc(label)+'</option>';
       }).join('');
-      select.innerHTML='<option value="">Selecciona un evento…</option>'+optionsHtml;
+      select.innerHTML='<option value="">'+esc(uiText('Selecciona un evento…'))+'</option>'+optionsHtml;
       box.textContent=rows.length
         ?'Encontrados '+rows.length+' eventos. Elegir uno NO libera notificaciones pendientes.'
         :'No hay eventos live disponibles para probar.';
@@ -158,19 +158,21 @@ async function adminMailTestView(panel){
         '<div class="diagnostic-row"><b>'+esc(key)+'</b><small>'+esc(String(value))+'</small></div>').join('');
       const eligible=!!result.eligible,enabled=!!result.sendEnabled;
       const sendNote=result.previewOnly
-        ?'Solo previsualización: los correos de solicitudes no pueden enviarse desde esta entrega.'
+        ?uiText('Solo previsualización: los correos de solicitudes no pueden enviarse desde esta entrega.')
         :uiText(enabled&&eligible?
           'Solo después de tu confirmación, sin modificar la cola real.':
           'Envío deshabilitado: requiere lista de eventos, autorización independiente y validación de enlaces.');
-      const eventLabel=({'incident.created':'Creación','incident.closed':'Cierre',
-        'request.created':'Solicitud creada','request.resolved':'Solicitud resuelta'})[result.eventType]||result.eventType;
+      const eventLabel=({'incident.created':uiText('Creación'),'incident.closed':uiText('Cierre'),
+        'request.created':uiText('Solicitud creada'),'request.resolved':uiText('Solicitud resuelta')})[result.eventType]||result.eventType;
       const isRequest=result.eventType.startsWith('request.');
-      const plateLabel=esc(isRequest?'Matrícula de la solicitud:':uiText('Matrícula de la incidencia:'));
+      const plateLabel=esc(uiText(isRequest?'Matrícula de la solicitud:':'Matrícula de la incidencia:'));
       const dwellingLabel=esc(uiText('Vivienda incluida en el correo:'));
-      const originalReasonLabel=esc(isRequest?'Tipo de solicitud:':uiText('Motivo registrado al ocurrir el hecho:'));
+      const originalReasonLabel=esc(uiText(isRequest?'Tipo de solicitud:':'Motivo registrado al ocurrir el hecho:'));
       const currentDwellingHeading=esc(uiText('Vivienda vinculada actualmente (referencia):'));
       const registrationLabel=esc(uiText('Fecha y hora de registro:'));
       const closingLabel=esc(uiText('Fecha y hora de cierre:'));
+      const resolvedAtLabel=esc(uiText('Fecha y hora de resolución:'));
+      const resultLabel=esc(uiText('Resultado:'));
       const currentDwelling=typeof result.currentDwellingLabel==='string'?
         result.currentDwellingLabel.trim():'';
       const historicalNote=esc(uiText(result.dwellingSource==='corroborated'
@@ -191,8 +193,8 @@ async function adminMailTestView(panel){
         (result.eventType==='incident.closed'?
           '<p><b>'+closingLabel+'</b> '+esc(vars.CLOSED_AT||'—')+'</p>':'')+
         (result.eventType==='request.resolved'?
-          '<p><b>Fecha y hora de resolución:</b> '+esc(vars.RESOLVED_AT||'—')+'</p>'+
-          '<p><b>Resultado:</b> '+esc(vars.RESULT||'—')+'</p>':'')+
+          '<p><b>'+resolvedAtLabel+'</b> '+esc(vars.RESOLVED_AT||'—')+'</p>'+
+          '<p><b>'+resultLabel+'</b> '+esc(vars.RESULT||'—')+'</p>':'')+
         '<p><b>Estado actual:</b> '+esc(result.currentState||'')+'</p>'+(result.currentState==='Cerrada'&&result.reason==='Matrícula no registrada'?'<p class="muted">La matrícula figura como no registrada en el motivo original; el vehículo puede tener una vivienda vinculada actualmente. Esto no confirma su situación en la fecha del hecho ni habilita enviar una creación ya cerrada.</p>':'')+
         '<p><b>Destinatario original:</b> '+esc(result.originalTo||'—')+'</p>'+
         '<p><b>CC originales:</b> '+esc((result.originalCc||[]).join(', ')||'—')+'</p>'+
@@ -200,7 +202,9 @@ async function adminMailTestView(panel){
         '<p><b>Plantilla:</b> '+esc(result.template?.id||'')+'</p>'+
         '<div class="incident-dossier-section">'+varsHtml+'</div>'+
         (result.eventType==='incident.created'?photo:
-          '<p><b>PDF oficial de cierre:</b> '+(result.closedPdfReady?'Disponible':'No disponible o no verificado')+'</p>')+
+          result.eventType==='incident.closed'
+            ?'<p><b>'+esc(uiText('PDF oficial de cierre:'))+'</b> '+esc(uiText(result.closedPdfReady?'Disponible':'No disponible o no verificado'))+'</p>'
+            :'<p><b>'+esc(uiText('Adjuntos:'))+'</b> '+esc(uiText('No requiere adjunto.'))+'</p>')+
         '<p class="muted">'+esc(result.prodLinkWarning||'')+'</p>'+
         (isRequest?'':'<p class="muted">'+historicalNote+'</p>')+
         '<p class="muted">La vista previa utiliza las mismas variables y evidencia del envío; no confirma que la aplicación principal esté actualizada.</p>'+

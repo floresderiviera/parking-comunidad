@@ -75,6 +75,9 @@ test('user must click read-only check, no automatic send or worker',()=>{
  assert.match(bundle,/function verifyResendPreflightContract/);
  assert.match(bundle,/id="mail-preflight-check"/);
  assert.match(ui,/Vivienda vinculada actualmente \(referencia\)/);
+ assert.match(ui,/Solicitud creada/);
+ assert.match(ui,/Solicitud resuelta/);
+ assert.match(ui,/No requiere adjunto/);
 });
 test('closed formerly unregistered plate preserves original reason and blocks creation test',()=>{
  assert.match(ui,/Motivo registrado al ocurrir el hecho/);
