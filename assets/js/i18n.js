@@ -317,6 +317,7 @@ Object.assign(PARKING_I18N.en,{
 
 
 const PARKING_UI_EN_EXACT={
+  'ROOT · AUDITORÍA': 'ROOT · AUDIT',
   'Corrección / unificación ROOT': 'ROOT correction / merge',
   'Mantenimiento ROOT de incidencia': 'ROOT incident maintenance',
   'Solo ROOT. Primero previsualiza; aplicar exige el mismo fingerprint y confirmación explícita.': 'ROOT only. Preview first; applying requires the same fingerprint and explicit confirmation.',

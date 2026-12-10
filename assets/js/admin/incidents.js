@@ -342,6 +342,7 @@ async function incidents(openId=''){
       const host=$('#incident-editor');
       const c={
         title:uiText('Mantenimiento ROOT de incidencia'),
+        auditEyebrow:uiText('ROOT · AUDITORÍA'),
         warning:uiText('Solo ROOT. Primero previsualiza; aplicar exige el mismo fingerprint y confirmación explícita.'),
         primary:uiText('Incidencia principal'),
         secondary:uiText('Incidencia secundaria a absorber (opcional)'),
@@ -376,15 +377,16 @@ async function incidents(openId=''){
       const principalDate=Date.parse(r.FechaHora||'')||0;
       const candidates=rows.filter(x=>x.ID_Incidencia!==r.ID_Incidencia&&
         (!principalDate||(Date.parse(x.FechaHora||'')||0)>=principalDate));
-      const option=x=>'<option value="'+esc(x.ID_Incidencia)+'">'+
-        esc(shortDateTime(x.FechaHora))+' · '+esc(incidentPlate(x))+' · '+
-        esc(x.Tipo||'')+' · '+esc(x.Estado||'')+' · '+esc(String(x.ID_Incidencia).slice(0,8))+
-        '</option>';
+      const option=x=>{
+        const label=[shortDateTime(x.FechaHora),incidentPlate(x),x.Tipo||'',x.Estado||'',
+          String(x.ID_Incidencia).slice(0,8)].join(' · ');
+        return '<option value="'+esc(x.ID_Incidencia)+'">'+esc(label)+'</option>';
+      };
       const typeOptions=types.map(x=>'<option value="'+esc(x)+'" '+(x===r.Tipo?'selected':'')+'>'+esc(x)+'</option>').join('');
       const priorityValues=['Normal','Atención','Alta','Crítica'];
       const priorityOptions=priorityValues.map(x=>'<option value="'+esc(x)+'" '+(x===r.Prioridad?'selected':'')+'>'+esc(x)+'</option>').join('');
       host.innerHTML='<section class="card" id="root-incident-maintenance" style="border:2px solid #8a5a00;margin:1rem 0">'+
-        '<div class="head"><div><div class="eyebrow">ROOT · AUDITORÍA</div><h3>'+esc(c.title)+'</h3>'+
+        '<div class="head"><div><div class="eyebrow">'+esc(c.auditEyebrow)+'</div><h3>'+esc(c.title)+'</h3>'+
         '<p class="muted">'+esc(c.warning)+'</p></div><button type="button" class="secondary" id="root-maint-cancel">'+esc(c.cancel)+'</button></div>'+
         '<div class="message">'+esc(c.sealed)+'</div>'+
         '<form class="form" id="root-maint-form">'+
