@@ -64,6 +64,7 @@ function fixture({dispatch={},incident={},request={},vehicles=[],additionalDispa
     constructor(name){this.name=name;this.pred=[];this.n=Infinity;}
     select(){return this;}
     eq(key,value){this.pred.push(x=>x[key]===value);return this;}
+    neq(key,value){this.pred.push(x=>x[key]!==value);return this;}
     in(key,values){this.pred.push(x=>values.includes(x[key]));return this;}
     is(key,value){this.pred.push(x=>x[key]===value);return this;}
     order(){return this;}
@@ -424,6 +425,15 @@ test('uncertain provider response remains reserved, no automatic retry',async()=
   await assert.rejects(sendAdminMailTest(f.service,args,{send:f.send}),/already reserved/);
   assert.equal(f.sends.length,0);
 });
+test('obsolete dispatches are excluded from list and preview',async()=>{
+  const f=fixture({dispatch:{state:'obsolete'}});
+  const candidates=await listAdminMailCandidates(f.service,cid);
+  assert.equal(candidates.length,0);
+  await assert.rejects(previewAdminMailTest(f.service,f.common),/Dispatch not found or ineligible/);
+  assert.equal(f.mutations.length,0);
+  assert.equal(f.sends.length,0);
+});
+
 test('recovery/held and cross-community events are denied',async()=>{
   for(const override of [{origin:'recovery'},{release_state:'held'},{community_id:uuid(99)}]){
     const f=fixture({dispatch:override});
