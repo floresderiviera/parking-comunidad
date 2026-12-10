@@ -173,3 +173,13 @@ El usuario mostró las incidencias cerradas 0GCHRIS y 8638GVT: la UI de prueba s
 
 ## PR #112 — diagnóstico CI, 10/12/2026
 Tras aplicar el fallback prudente de vivienda actual en variable `DWELLING`, se corrigió `Unmocked vehicles` en la prueba aislada de notificaciones. El frontend completo pasó en commit `04e4183e`. El otro trabajo `database` falla en la acción heredada `supabase/setup-cli@v1` al instalar `latest` (CLI v3), antes de ejecutar SQL. Se ajusta únicamente el workflow para `supabase/setup-cli@v3`, Node 24, CLI v2.122.1 fijo y verificación de versión, manteniendo el entorno aislado. Requiere CI verde nuevo; PR Draft sin desplegar. No fusionar hasta comprobar. Sin cambios en datos, destinatarios, flags, Cron, Resend o envíos.
+
+## Estado vigente 10/12/2026 — formato compacto de viviendas en correos (posterior a PR #112)
+
+**Decisión final del usuario:** mostrar la vivienda en el correo como `Bloque 7, 1 A` o `Bloque 7, Ático A`, sin la coletilla `(vivienda vinculada actualmente; sin constancia histórica)`. Aplicar formato `Bloque {bloque}, {planta} {puerta}` tanto en incidencias (creadas/cerradas, fuentes `sealed` / `corroborated` / `current`) como en solicitudes (creadas/resueltas), usando columnas estructuradas; si faltan, se conserva la etiqueta legible validada. **La variable efectiva `DWELLING` de Resend solo contendrá el nombre corto.** Si no hay asociación segura se mantiene `No identificada`.
+
+No eliminar controles: `dwellingSource='current'` y `dwellingVerified=false` siguen disponibles en el objeto de previsualización, no cambian destinatarios ni inferencia de titularidad original, ni alteran los sellos/documentos. El texto explicativo de incertidumbre permanece en pantalla de administración, **no en DWELLING**. Los grupos con viviendas ambiguas o ajenas a la comunidad siguen bloqueados.
+
+**Confirmaciones:** PR #112 fusionado (merge `8faeeaf7`), CLI usuario confirmó deploy Edge `parking-notifications` **v70 ACTIVE** el 10/12/2026 (captura) y vista previa del cierre `8638GVT` con vivienda actual correcta `Bloque 7 · Planta 1 · Puerta A` pero coletilla demasiado extensa. Este nuevo cambio es un **PR separado**; no se ha fusionado ni desplegado su formato compacto. Correos y Cron permanecen desactivados, recuperaciones retenidas no liberadas.
+
+**Pendiente independiente:** editor/unificador de incidencias exclusivo ROOT, no ADMIN, para corregir `NH269WD` → `HM269WD`, expediente principal 09/12 y seguimiento 10/12, conservar evidencia; sin tocar registros hasta implementar operación auditada. Ver [contrato actual de viviendas en mail](MAIL_DWELLING_CURRENT_FALLBACK_2026-12-10.md).

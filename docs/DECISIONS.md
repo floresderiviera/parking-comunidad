@@ -45,3 +45,11 @@ Se corrige el supuesto de que «propietario con una sola vivienda» implica igua
 
 ## ADR-18 — 2026-12-10: propietario actual como cartera de viviendas (rectificación ADR-17)
 La aclaración funcional establece que la puntuación del propietario se deriva de **todas sus viviendas actuales**, y no se limita a hechos con propietario históricamente probado. Una sola vivienda implica igualdad estricta de puntuaciones. Dos o más viviendas implican combinar incidencias únicas en el motor de scoring una vez; no media de puntuaciones. Los casos de vehículos registrados posteriormente que pasan a una vivienda se incluyen automáticamente en el índice de esa vivienda y del propietario actual. No modificar `responsible_at_event_user_id`: la responsabilidad al hecho no es el índice de cartera. Los casos sin coincidencia única de matrícula permanecen no atribuidos hasta revisión. Esta decisión **supersede la interpretación inicial de ADR-17**, conserva la fórmula de scoring y no autoriza SQL/backfill/deploy.
+
+## ADR-19 — 2026-12-10: formato corto de vivienda en emails sin sufijos históricos
+
+**Decisión del usuario:** en la variable `DWELLING` de las cuatro plantillas de incidencias y solicitudes debe aparecer solo `Bloque 7, 1 A` (patrón `Bloque {bloque}, {planta} {puerta}`), nunca `Bloque 7 · Planta 1 · Puerta A` ni el sufijo `(vivienda vinculada actualmente; sin constancia histórica)`. Para Ático se mantiene el valor real de `floor`: `Bloque 7, Ático A`.
+
+**Razonamiento:** el mensaje al destinatario es más legible. Se mantiene la distinción de procedencia `dwellingSource` y la marca `dwellingVerified`, sin propagar propietario actual como propietario histórico; la incertidumbre se expone en **previsualización ADMIN**, no concatenada al nombre de la vivienda en el correo. Las comprobaciones de sellos históricos, pertenencia a comunidad, matrícula única, propietario/destinatario y bloqueo de reenvíos históricos siguen intactas. Si no hay asociación segura, `DWELLING='No identificada'`. Este ADR **sustituye solamente el formato visual** definido en la implementación #112; no cambia los ADR 14/16/18 sobre trazabilidad o puntuaciones.
+
+**Estado:** PR separado pendiente de CI/merge/deploy; Edge v70 del PR #112 confirmada por captura de operador; no modificaciones de datos ni activación de correos.

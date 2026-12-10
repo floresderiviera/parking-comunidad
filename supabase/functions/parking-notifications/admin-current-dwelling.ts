@@ -28,7 +28,7 @@ function safeLabel(home:Row|null):string|null{
   const floor=String(home.floor||'').trim();
   const apartment=String(home.apartment||'').trim();
   const full=block&&floor&&apartment
-    ?'Bloque '+block+' · Planta '+floor+' · Puerta '+apartment
+    ?'Bloque '+block+', '+floor+' '+apartment
     :String(home.display_name||'').trim();
   return full&&full.length<=160&&!/[<>\r\n]/.test(full)?full:null;
 }
