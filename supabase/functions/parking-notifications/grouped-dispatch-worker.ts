@@ -1,7 +1,9 @@
 // GROUPED dispatch only: one provider request per event, no legacy outbox sends.
 // Every send requires three independent gates: kill switch OFF, explicit grouped
 // opt-in ON, and a valid UTC quarantine cutoff. No provider retry on ambiguity.
-import {makeGroupedEmail} from './grouped-mail.ts';
+import {makeGroupedEmail,resolveGroupedRecipients} from './grouped-mail.ts';
+import {resolveIncidentEmailFields} from './incident-email-fields.ts';
+import {resolveRequestEmailFields} from './request-email-fields.ts';
 import {sendViaResend} from './resend-mail.ts';
 import type {ResendMail,ResendConfig} from './resend-mail.ts';
 
@@ -251,7 +253,17 @@ export async function processGroupedDispatch(
         throw new Error('Case not found for closure or resolution notice');
       }
       const members=await eventMembers(service,row.community_id);
-      const envelope=makeGroupedEmail(row as any,members,appUrl);
+      const caseEvent=row.event_type.startsWith('incident.')||
+        row.event_type.startsWith('request.');
+      const initialTo=caseEvent
+        ?resolveGroupedRecipients(row.owner_user_id,members,row.community_id).recipient
+        :null;
+      const fields=initialTo
+        ?row.event_type.startsWith('incident.')
+          ?await resolveIncidentEmailFields(service,row,members,initialTo)
+          :await resolveRequestEmailFields(service,row,members,initialTo)
+        :undefined;
+      const envelope=makeGroupedEmail(row as any,members,appUrl,fields);
       if(row.event_type==='incident.created')
         envelope.attachments=await incidentPhoto(service,row,caseRow);
       else if(row.event_type==='incident.closed'){

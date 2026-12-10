@@ -16,10 +16,10 @@ const DISPLAY='Parking Comunidad · No responder';
 // Contracts correspond to the five published dashboard template designs. Values
 // must come from the trusted worker, never from browser-submitted email fields.
 const REQUIRED_TEMPLATE_VARIABLES:Record<NotificationEvent['eventType'],string[]>={
-  'incident.created':['REFERENCE','INCIDENT_TYPE','CREATED_AT','CASE_URL'],
-  'incident.closed':['REFERENCE','INCIDENT_TYPE','CLOSED_AT','CASE_URL','PDF_URL'],
-  'request.created':['REFERENCE','REQUEST_TYPE','CREATED_AT','CASE_URL'],
-  'request.resolved':['REFERENCE','REQUEST_TYPE','RESOLVED_AT','RESULT','CASE_URL'],
+  'incident.created':['REFERENCE','INCIDENT_TYPE','PLATE','DWELLING','CREATED_AT','CASE_URL'],
+  'incident.closed':['REFERENCE','INCIDENT_TYPE','PLATE','DWELLING','CREATED_AT','CLOSED_AT','CASE_URL','PDF_URL'],
+  'request.created':['REFERENCE','REQUEST_TYPE','PLATE','DWELLING','CREATED_AT','CASE_URL'],
+  'request.resolved':['REFERENCE','REQUEST_TYPE','PLATE','DWELLING','CREATED_AT','RESOLVED_AT','RESULT','CASE_URL'],
   'weekly.report':['WEEK_START','WEEK_END','APP_URL']
 };
 // Public Pages path derived from the GitHub project and deployment structure.

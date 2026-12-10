@@ -1,13 +1,13 @@
 // Read-only Resend preflight. This module NEVER sends an email.
 const CONTRACT=[
   {event:'incident.created',alias:'incident-notification',
-    variables:['REFERENCE','INCIDENT_TYPE','CREATED_AT','CASE_URL']},
+    variables:['REFERENCE','INCIDENT_TYPE','PLATE','DWELLING','CREATED_AT','CASE_URL']},
   {event:'incident.closed',alias:'incidencia-cerrada',
-    variables:['REFERENCE','INCIDENT_TYPE','CLOSED_AT','CASE_URL','PDF_URL']},
+    variables:['REFERENCE','INCIDENT_TYPE','PLATE','DWELLING','CREATED_AT','CLOSED_AT','CASE_URL','PDF_URL']},
   {event:'request.created',alias:'parking-request-notice',
-    variables:['REFERENCE','REQUEST_TYPE','CREATED_AT','CASE_URL']},
+    variables:['REFERENCE','REQUEST_TYPE','PLATE','DWELLING','CREATED_AT','CASE_URL']},
   {event:'request.resolved',alias:'solicitud-resuelta',
-    variables:['REFERENCE','REQUEST_TYPE','RESOLVED_AT','RESULT','CASE_URL']},
+    variables:['REFERENCE','REQUEST_TYPE','PLATE','DWELLING','CREATED_AT','RESOLVED_AT','RESULT','CASE_URL']},
   {event:'weekly.report',alias:'weekly-incident-report',
     variables:['WEEK_START','WEEK_END','APP_URL']}
 ] as const;

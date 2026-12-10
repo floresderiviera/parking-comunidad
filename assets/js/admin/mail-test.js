@@ -31,6 +31,7 @@ async function adminMailTestView(panel){
       const optionsHtml=rows.map(item=>{
         const kind=item.eventType==='incident.created'?uiText('Creación'):uiText('Cierre');
         const label=kind+' · '+String(item.date||'').slice(0,16)+' · '+
+          (item.plate?String(item.plate)+' · ':'')+
           String(item.reason||'')+' · '+String(item.incidentId||'').slice(0,8);
         return '<option value="'+esc(item.dispatchId)+'">'+esc(label)+'</option>';
       }).join('');
@@ -70,6 +71,11 @@ async function adminMailTestView(panel){
       box.innerHTML='<div class="card" style="margin-top:1rem">'+
         '<h3>Vista previa: '+eventLabel+' (sin envío)</h3>'+
         '<p><b>Motivo:</b> '+esc(result.reason||'')+'</p>'+
+        '<p><b>'+esc(uiText('Matrícula de la incidencia:'))+'</b> '+esc(result.plate||'No consta')+'</p>'+
+        '<p><b>'+esc(uiText('Vivienda del destinatario:'))+'</b> '+esc(result.dwellingLabel||'No identificada')+'</p>'+
+        '<p><b>'+esc(uiText('Fecha y hora de registro:'))+'</b> '+esc(vars.CREATED_AT||'—')+'</p>'+
+        (result.eventType==='incident.closed'?
+          '<p><b>'+esc(uiText('Fecha y hora de cierre:'))+'</b> '+esc(vars.CLOSED_AT||'—')+'</p>':'')+
         '<p><b>Estado actual:</b> '+esc(result.currentState||'')+'</p>'+
         '<p><b>Destinatario original:</b> '+esc(result.originalTo||'—')+'</p>'+
         '<p><b>CC originales:</b> '+esc((result.originalCc||[]).join(', ')||'—')+'</p>'+
@@ -79,6 +85,7 @@ async function adminMailTestView(panel){
         (result.eventType==='incident.created'?photo:
           '<p><b>PDF oficial de cierre:</b> '+(result.closedPdfReady?'Disponible':'No disponible o no verificado')+'</p>')+
         '<p class="muted">'+esc(result.prodLinkWarning||'')+'</p>'+
+        '<p class="muted">'+esc(uiText('La matrícula procede del evento original; la vivienda solo se identifica con vinculación histórica verificada.'))+'</p>'+
         '<p class="muted">La vista previa utiliza las mismas variables y evidencia del envío; no confirma que la aplicación principal esté actualizada.</p>'+
         '<button type="button" class="secondary" id="mail-test-send" '+
         (eligible&&enabled?'':'disabled')+'>Enviar UNA prueba a mi correo verificado</button>'+
