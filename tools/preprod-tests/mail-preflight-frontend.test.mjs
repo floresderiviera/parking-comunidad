@@ -48,7 +48,7 @@ test('preflight flags and identities render without injecting provider text',()=
  assert.match(normal,/Envíos bloqueados según flags consultados/);
  assert.match(normal,/NO valida el diseño HTML/);
  const unsafe=context.formatResendPreflight(result({gates:{
-   killSwitchDisabled:true,groupedEnabled:true,dryRun:false
+   killSwitchDisabled:true,groupedEnabled:true,dryRun:false,testMailEnabled:true
  }}));
  assert.match(unsafe,/la configuración no coincide con el modo seguro/);
  assert.match(unsafe,/PARKING_TEST_MAIL_ENABLED=true/);
