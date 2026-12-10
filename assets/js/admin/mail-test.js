@@ -68,14 +68,21 @@ async function adminMailTestView(panel){
         'Solo después de tu confirmación, sin modificar la cola real.':
         'Envío deshabilitado: requiere lista de eventos, autorización independiente y validación de enlaces.');
       const eventLabel=result.eventType==='incident.created'?'Creación':'Cierre';
+      const plateLabel=esc(uiText('Matrícula de la incidencia:'));
+      const dwellingLabel=esc(uiText('Vivienda del destinatario:'));
+      const registrationLabel=esc(uiText('Fecha y hora de registro:'));
+      const closingLabel=esc(uiText('Fecha y hora de cierre:'));
+      const historicalNote=esc(uiText(
+        'La matrícula procede del evento original; la vivienda solo se identifica con vinculación histórica verificada.'
+      ));
       box.innerHTML='<div class="card" style="margin-top:1rem">'+
         '<h3>Vista previa: '+eventLabel+' (sin envío)</h3>'+
         '<p><b>Motivo:</b> '+esc(result.reason||'')+'</p>'+
-        '<p><b>'+esc(uiText('Matrícula de la incidencia:'))+'</b> '+esc(result.plate||'No consta')+'</p>'+
-        '<p><b>'+esc(uiText('Vivienda del destinatario:'))+'</b> '+esc(result.dwellingLabel||'No identificada')+'</p>'+
-        '<p><b>'+esc(uiText('Fecha y hora de registro:'))+'</b> '+esc(vars.CREATED_AT||'—')+'</p>'+
+        '<p><b>'+plateLabel+'</b> '+esc(result.plate||'No consta')+'</p>'+
+        '<p><b>'+dwellingLabel+'</b> '+esc(result.dwellingLabel||'No identificada')+'</p>'+
+        '<p><b>'+registrationLabel+'</b> '+esc(vars.CREATED_AT||'—')+'</p>'+
         (result.eventType==='incident.closed'?
-          '<p><b>'+esc(uiText('Fecha y hora de cierre:'))+'</b> '+esc(vars.CLOSED_AT||'—')+'</p>':'')+
+          '<p><b>'+closingLabel+'</b> '+esc(vars.CLOSED_AT||'—')+'</p>':'')+
         '<p><b>Estado actual:</b> '+esc(result.currentState||'')+'</p>'+
         '<p><b>Destinatario original:</b> '+esc(result.originalTo||'—')+'</p>'+
         '<p><b>CC originales:</b> '+esc((result.originalCc||[]).join(', ')||'—')+'</p>'+
@@ -85,7 +92,7 @@ async function adminMailTestView(panel){
         (result.eventType==='incident.created'?photo:
           '<p><b>PDF oficial de cierre:</b> '+(result.closedPdfReady?'Disponible':'No disponible o no verificado')+'</p>')+
         '<p class="muted">'+esc(result.prodLinkWarning||'')+'</p>'+
-        '<p class="muted">'+esc(uiText('La matrícula procede del evento original; la vivienda solo se identifica con vinculación histórica verificada.'))+'</p>'+
+        '<p class="muted">'+historicalNote+'</p>'+
         '<p class="muted">La vista previa utiliza las mismas variables y evidencia del envío; no confirma que la aplicación principal esté actualizada.</p>'+
         '<button type="button" class="secondary" id="mail-test-send" '+
         (eligible&&enabled?'':'disabled')+'>Enviar UNA prueba a mi correo verificado</button>'+
