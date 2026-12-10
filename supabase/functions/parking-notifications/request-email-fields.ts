@@ -45,7 +45,7 @@ export async function resolveRequestEmailFields(service:any,row:Row,members:Memb
   const floor=String(target.floor||'').trim();
   const apartment=String(target.apartment||'').trim();
   const dwelling=block&&floor&&apartment
-    ?'Bloque '+block+' · Planta '+floor+' · Puerta '+apartment
+    ?'Bloque '+block+', '+floor+' '+apartment
     :String(target.display_name||'').trim();
   if(!dwelling||dwelling.length>160||/[<>\r\n]/.test(dwelling))
     throw new Error('REQUEST_EMAIL_HISTORIC_DWELLING_INVALID');

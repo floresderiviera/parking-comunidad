@@ -208,7 +208,7 @@ test('requests use existing links; weekly still sends stored XLSX',async()=>{
     assert.match(f.sends[0].template.variables.CASE_URL,/openRequest=/);
     assert.equal(f.sends[0].template.variables.PLATE,'1234ABC');
     assert.equal(f.sends[0].template.variables.DWELLING,
-      'Bloque 3 · Planta 2 · Puerta A');
+      'Bloque 3, 2 A');
   }
   const weekly=fixture({event_type:'weekly.report',owner_user_id:null,
     type_label:'Informe semanal',period_start:'2026-12-07',

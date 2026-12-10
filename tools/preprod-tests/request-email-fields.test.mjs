@@ -37,7 +37,7 @@ test('request creation: plate and dwelling mandatory, no current vehicle lookup'
   const f=fixture();
   const result=await resolveRequestEmailFields(f.service,dispatch,members,'owner@example.invalid');
   assert.equal(result.plate,'1234ABC');
-  assert.equal(result.dwelling,'Bloque 3 · Planta 2 · Puerta A');
+  assert.equal(result.dwelling,'Bloque 3, 2 A');
   assert.equal(result.dwellingVerified,true);
   assert.equal(result.createdAt,'2026-12-09T12:30:00Z');
   assert.deepEqual(f.events,['requests','dwellings']);
@@ -47,7 +47,7 @@ test('resolution retains original request plate and original registration timest
   const row={...dispatch,event_type:'request.resolved',event_at:'2026-12-10T09:00:00Z'};
   const result=await resolveRequestEmailFields(f.service,row,members,'admin@example.invalid');
   assert.equal(result.plate,'1234ABC');
-  assert.equal(result.dwelling,'Bloque 3 · Planta 2 · Puerta A');
+  assert.equal(result.dwelling,'Bloque 3, 2 A');
   assert.equal(result.createdAt,'2026-12-09T12:30:00Z');
 });
 test('request with missing plate or dwelling blocks sending, no placeholder permitted',async()=>{

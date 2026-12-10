@@ -13,7 +13,7 @@ const {listAdminMailCandidates,previewAdminMailTest,sendAdminMailTest,
 const uuid=n=>String(n).padStart(8,'0')+'-0000-4000-8000-000000000001';
 const cid=uuid(11),eid=uuid(12),did=uuid(10),owner=uuid(1),admin=uuid(2),other=uuid(3);
 const eventAt='2026-12-09T12:00:00.000Z',photoPath=cid+'/pending/initial-photo.jpg';
-const currentHome='Bloque 3 · Planta 2 · Puerta A (vivienda vinculada actualmente; sin constancia histórica)';
+const currentHome='Bloque 3, 2 A';
 const bytes=new Uint8Array([255,216,255,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]);
 const row={id:did,entity_id:eid,community_id:cid,owner_user_id:owner,
   event_type:'incident.created',event_at:eventAt,created_at:'2026-12-09T12:00:02.000Z',
@@ -145,7 +145,7 @@ test('candidate list and preview are read-only and preserve real To/CC',async()=
   assert.equal(p.dwellingLabel,currentHome);
   assert.equal(p.dwellingVerified,false);
   assert.equal(p.dwellingSource,'current');
-  assert.equal(p.currentDwellingLabel,'Bloque 3 · Planta 2 · Puerta A');
+  assert.equal(p.currentDwellingLabel,'Bloque 3, 2 A');
   assert.equal(p.currentDwellingSource,'incident-link');
   assert.equal(p.template.variables.PLATE,'1234ABC');
   assert.equal(p.template.variables.DWELLING,currentHome);
@@ -168,7 +168,7 @@ test('closed case with registered plate shows current housing without claiming p
   const preview=await previewAdminMailTest(f.service,f.common);
   assert.equal(preview.currentState,'Cerrada');
   assert.equal(preview.currentDwellingSource,'unique-current-plate');
-  assert.equal(preview.currentDwellingLabel,'Bloque 3 · Planta 2 · Puerta A');
+  assert.equal(preview.currentDwellingLabel,'Bloque 3, 2 A');
   assert.equal(preview.dwellingLabel,currentHome);
   assert.equal(preview.dwellingSource,'current');
   assert.equal(preview.dwellingVerified,false);
@@ -204,7 +204,7 @@ test('current label is never disclosed to an unrelated original OWNER',async()=>
     vehicles:[{id:uuid(71),community_id:cid,normalized_habitual_plate:'1234ABC',dwelling_id:uuid(20)}]});
   f.tables.dwellings[0].responsible_user_id=other;
   const p=await previewAdminMailTest(f.service,f.common);
-  assert.equal(p.currentDwellingLabel,'Bloque 3 · Planta 2 · Puerta A',
+  assert.equal(p.currentDwellingLabel,'Bloque 3, 2 A',
     'ADMIN can review the current association');
   assert.equal(p.dwellingLabel,'No identificada','the original owner does not receive someone else’s home');
   assert.equal(p.dwellingSource,'unknown');
@@ -237,7 +237,7 @@ test('sealed original dwelling survives later ownership and incidence changes',a
   const sealed={...row.event_snapshot,official_document:frozen};
   const f=fixture({dispatch:{event_snapshot:sealed}});
   const p=await previewAdminMailTest(f.service,f.common);
-  assert.equal(p.dwellingLabel,'Bloque 3 · Planta 2 · Puerta A');
+  assert.equal(p.dwellingLabel,'Bloque 3, 2 A');
   assert.equal(p.dwellingVerified,true);
   assert.equal(p.dwellingSource,'sealed');
   assert.equal(p.template.variables.DWELLING,p.dwellingLabel);
@@ -247,7 +247,7 @@ test('sealed original dwelling survives later ownership and incidence changes',a
   assert.equal(f.mutations.length,0);
   const old=fixture({incident:{responsible_at_event_user_id:owner}});
   const previous=await previewAdminMailTest(old.service,old.common);
-  assert.equal(previous.dwellingLabel,'Bloque 3 · Planta 2 · Puerta A');
+  assert.equal(previous.dwellingLabel,'Bloque 3, 2 A');
   assert.equal(previous.dwellingVerified,false,
     'corroborated legacy dwelling is NOT a certified historical seal');
   assert.equal(previous.dwellingSource,'corroborated');
@@ -263,7 +263,7 @@ test('sealed original dwelling survives later ownership and incidence changes',a
   changedOwner.tables.dwellings[0].responsible_user_id=admin;
   changedOwner.tables.incidents[0].dwelling_id=uuid(99);
   const x=await previewAdminMailTest(changedOwner.service,changedOwner.common);
-  assert.equal(x.dwellingLabel,'Bloque 3 · Planta 2 · Puerta A');
+  assert.equal(x.dwellingLabel,'Bloque 3, 2 A');
   assert.equal(x.currentDwellingLabel,null,
     'sealed history must not be overwritten when the current incident link no longer resolves');
   const forged=fixture({dispatch:{event_snapshot:{...row.event_snapshot,
@@ -317,7 +317,7 @@ test('closure legacy dwelling requires consistent original opening dispatch',asy
   const f=fixture({dispatch,incident:{state:'Cerrada',
     responsible_at_event_user_id:owner},additionalDispatches:[opening]});
   const p=await previewAdminMailTest(f.service,f.common);
-  assert.equal(p.dwellingLabel,'Bloque 3 · Planta 2 · Puerta A');
+  assert.equal(p.dwellingLabel,'Bloque 3, 2 A');
   assert.equal(p.dwellingSource,'corroborated');
   assert.equal(p.dwellingVerified,false);
   const mismatch=fixture({dispatch,incident:{state:'Cerrada',

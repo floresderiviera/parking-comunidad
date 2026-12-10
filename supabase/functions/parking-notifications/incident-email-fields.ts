@@ -46,7 +46,7 @@ function dwellingLabel(blockValue:unknown,floorValue:unknown,apartmentValue:unkn
   const floor=String(floorValue||'').trim();
   const apartment=String(apartmentValue||'').trim();
   const label=block&&floor&&apartment
-    ?'Bloque '+block+' · Planta '+floor+' · Puerta '+apartment
+    ?'Bloque '+block+', '+floor+' '+apartment
     :String(fallback||'').trim();
   return !label||label.length>160||/[<>\r\n]/.test(label)||
     /^(sin vivienda atribuida|no identificada)$/i.test(label)?null:label;
@@ -159,7 +159,7 @@ export async function resolveIncidentEmailFields(service:any,row:Row,members:Mem
     }
     if(current.label&&!conflict&&!inconsistentOpening&&(ownerAllowed||adminOnlyAllowed)){
       residence={
-        label:current.label+' (vivienda vinculada actualmente; sin constancia histórica)',
+        label:current.label,
         source:'current',verified:false
       };
     }
