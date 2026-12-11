@@ -95,6 +95,10 @@ jobs:
           cp pre-src/docs/user-manual/manual.html _site/docs/user-manual/manual.html
           cp pre-src/docs/user-manual/Manual_Usuario_Parking_Comunidad_ES.md _site/docs/user-manual/Manual_Usuario_Parking_Comunidad_ES.md
           cp pre-src/docs/user-manual/Community_Parking_User_Manual_EN.md _site/docs/user-manual/Community_Parking_User_Manual_EN.md
+          # Illustration assets are required by the shared Markdown viewer.
+          cp -R pre-src/docs/user-manual/media _site/docs/user-manual/media
+          test -s _site/docs/user-manual/media/inicio-es.svg
+          test -s _site/docs/user-manual/media/control-es.svg
           test -s _site/docs/user-manual/manual.html
           test -s _site/docs/user-manual/Manual_Usuario_Parking_Comunidad_ES.md
           test -s _site/docs/user-manual/Community_Parking_User_Manual_EN.md
