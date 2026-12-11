@@ -104,3 +104,5 @@ Se añade una acción **«Intercambiar vehículos» dentro de cada tarjeta de vi
 6. Verificar en «Mis vehículos» los nuevos estados y, en CONTROL, que el coche que quedó Desasignado no está autorizado.
 
 **No es un reemplazo de vehículo ni una baja.** No genera QR, no envía correos y no añade una RPC nueva. La mejora está en PR de PRE pendiente de validación, no debe darse por disponible hasta su merge y despliegue. Esta prueba, si se ejecuta con coches reales, **cambia los slots de verdad**.
+
+**Temporales y estados:** desde «Mis vehículos» la acción «Temporales» se ofrece exclusivamente para vehículos **Activos**. En Baja, Suspendido y Desasignado no se pueden crear períodos nuevos; sus períodos anteriores, si existen, deben conservarse para auditoría y revisión administrativa. Una matrícula ya registrada como habitual en cualquier estado **nunca** se admite como matrícula temporal de otro coche. Las filas históricas creadas antes de la validación requieren revisión; no se borran vehículos como solución.

@@ -39,3 +39,5 @@ assert.ok(!section.includes('owner-home-global-qr'));
 assert.match(css,/@media\(max-width:720px\)/);
 assert.match(css,/\.owner-home-quick-grid\{grid-template-columns:1fr\}/);
 console.log('Owner home dashboard structure, conditional actions, existing flows and mobile layout: OK');
+assert.ok(src.includes("v.Estado==='Activo'? `<button class=\"secondary owner-periods\""));
+assert.ok(src.includes("v.Tipo==='Moto'?'No aplica':(v.QR_Estado||'—')"));

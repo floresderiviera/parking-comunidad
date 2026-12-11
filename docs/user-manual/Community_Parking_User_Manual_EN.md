@@ -84,3 +84,5 @@ A **Swap vehicles** button is shown within each active property card on the **Ho
 6. Check the vehicle states and verify that an Unassigned car is **not permitted to park**, despite retaining its QR.
 
 This is **not** replacement, deactivation or a temporary registration. It does not generate a QR or change email/cron configuration. This Home shortcut is in an **unmerged PRE feature branch**, pending CI and user acceptance. Executing a real swap changes the live shared database.
+
+**Temporary plates and states:** the Temporaries action is only available for **Active** regular vehicles. Deactivated, Suspended and Unassigned cars cannot create new temporary periods. Existing historical periods remain available for administrative review. A plate already registered as a regular vehicle in any state **must never** be accepted as temporary for another car. Historical invalid periods should be reviewed; deleting car records is not a valid fix.
