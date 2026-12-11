@@ -30,6 +30,16 @@ const depsDefault:GroupedWorkerDependencies={send:sendViaResend};
 const bucket='parking-private-reports';
 const RE=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const NEW_EVENT_TYPES=['incident.created','incident.closed','request.created','request.resolved'];
+function dispatchErrorMessage(error:unknown):string{
+  if(error instanceof Error)return error.message;
+  if(error&&typeof error==='object'){
+    const details=error as Record<string,unknown>;
+    const code=typeof details.code==='string'?details.code:'';
+    const message=typeof details.message==='string'?details.message:'';
+    if(message)return (code?code+': ':'')+message;
+  }
+  return String(error);
+}
 function read<T>(result:{data:T|null;error:any},label:string):T{
   if(result.error)throw new Error(label+': '+String(result.error.message||result.error));
   return result.data as T;
@@ -439,10 +449,12 @@ export async function processGroupedDispatch(
       // until parity is proven; never drop recipients or risk double-send.
       const id=await injected.send(envelope,settings.resend);
       const saved=await service.from('parking_notification_dispatch').update({
+        // Keep the 2099 reservation timestamp. The dispatch table declares
+        // next_attempt_at NOT NULL; clearing it made accepted emails look failed.
         state:'sent',provider_message_id:id,locked_until:null,
-        next_attempt_at:null,sent_at:new Date().toISOString(),last_error:null
+        sent_at:new Date().toISOString(),last_error:null
       }).eq('id',row.id).eq('state','sending');
-      if(saved.error)throw saved.error;
+      if(saved.error)throw new Error('GROUPED_SENT_PERSIST_FAILED: '+dispatchErrorMessage(saved.error));
       sent++;
     }catch(error){
       const hold='2099-12-31T00:00:00.000Z';
@@ -451,7 +463,7 @@ export async function processGroupedDispatch(
       const failedSave=await service.from('parking_notification_dispatch').update({
         state:'failed',locked_until:null,next_attempt_at:delay,
         last_error:(sendAttempted?'MANUAL_RECONCILIATION_REQUIRED: ':'')+
-          String(error).slice(0,400)
+          dispatchErrorMessage(error).slice(0,400)
       }).eq('id',row.id).eq('state','sending');
       if(failedSave.error)console.error('Grouped dispatch failure state write error');
       failed++;
