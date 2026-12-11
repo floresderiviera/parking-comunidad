@@ -27,6 +27,23 @@ assert.match(src,/current\.Estado!==v\.Estado/);
 const i18n=fs.readFileSync('assets/js/i18n.js','utf8');
 assert.match(i18n,/PARKING_I18N\.es\.ownerSwap=/);
 assert.match(i18n,/PARKING_I18N\.en\.ownerSwap=/);
+const swapSource=src+i18n;
+const usedSwapKeys=[...new Set([...swapSource.matchAll(/t\(['"]ownerSwap\.([A-Za-z][A-Za-z0-9]*)['"]/g)].map(m=>m[1]))];
+for(const language of ['es','en']){
+  const beginning='PARKING_I18N.'+language+'.ownerSwap={';
+  const start=i18n.indexOf(beginning);
+  assert.ok(start>=0,'Falta bloque ownerSwap en '+language);
+  const end=i18n.indexOf('};',start);
+  assert.ok(end>start,'Bloque ownerSwap incompleto: '+language);
+  const block=i18n.slice(start,end);
+  for(const key of usedSwapKeys){
+    assert.ok(block.split('\n').some(line=>line.trimStart().startsWith(key+':')),'Falta ownerSwap.'+key+' en '+language);
+  }
+  assert.match(block,/reserveOne:/);
+  assert.match(block,/reserveCount:'\{count\}/);
+}
+assert.match(section,/reserve\.length===1\?t\('ownerSwap\.reserveOne'\):t\('ownerSwap\.reserveCount'/);
+
 assert.match(section,/QR_Estado==='Activo'&&v.QR_Token/);
 assert.match(section,/v.Estado==='Activo'&&v.Tipo!=='Moto'/);
 assert.match(section,/if\(v.Estado==='Baja'\|\|v.Estado==='Suspendido'\)/);

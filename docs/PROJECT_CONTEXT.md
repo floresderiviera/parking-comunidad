@@ -255,3 +255,7 @@ Prueba ROOT de `1321LBC` recibida y permisos temporales revocados; no equivale a
 ## Continuidad 11/12/2026 - PR #139 y CI incompleto
 
 La preparación del asistente de cambio de coche desde Inicio quedó en el PR #139 (Draft). La primera ejecución `48890771950` muestra frontend **success** y database **failure** al iniciar el Supabase local del runner. No se ejecutó el paso SQL/RLS; no hay evidencia E2E con coches. Esta actualización documental se publica en la **misma rama del PR** para una nueva ejecución CI; no altera aplicación, backend remoto, notificaciones ni `main`. Registrar el resultado siguiente antes de aceptar el flujo.
+
+## Continuidad 11/12/2026 - corrección de etiqueta de reserva tras #139
+
+Tras merge #139, frontend y DB CI finalizaron correctamente (`48891258352`), la publicación Pages `48891601551` y Smoke `48891705142` finalizaron con éxito. En PRE, el usuario confirmó que la experiencia del cambio de coche es correcta, pero adjuntó una captura con la etiqueta `ownerSwap.reserveCount` visible bajo los slots. Se verificó que faltaba esa clave en `PARKING_I18N` ES/EN; la UI mostraba el identificador de traducción sin resolver. Reparación preparada limitada a presentación del recuento y prueba preventiva; pendiente de CI, merge y verificación visual posterior. No hay modificación backend, correo, QR ni PRO. La aceptación E2E de integridad/permiso de estacionamiento sigue separada de la aceptación visual.

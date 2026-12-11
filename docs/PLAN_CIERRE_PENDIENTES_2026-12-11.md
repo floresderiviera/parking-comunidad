@@ -383,3 +383,10 @@ Esta seccion refleja el estado **posterior** a los apartados historicos anterior
 - Job frontend: **verde** para commit `99b699d7`, incluyendo pruebas de aplicación, i18n, build y Deno.
 - Job database: **rojo durante `supabase start`**, antes de ejecutar la validación de migraciones/RLS (run `48890771950`). Causa exacta de arranque sin verificar; no declarar fallo funcional ni validación de base de datos superada.
 - Siguiente comprobación: nueva ejecución al actualizar esta continuidad. Si vuelve a fallar el inicio, consultar el primer error de dicho paso en GitHub Actions antes de cambiar el código del repositorio. Q-01 sigue abierto.
+
+## Q-01 - Incidencia de texto en Inicio (11/12/2026)
+
+- **Hecho:** screenshot real de propietario en PRE tras publicación de #139: el pie de Mis viviendas muestra `ownerSwap.reserveCount` en lugar de recuento en lenguaje natural. El resto del asistente ha recibido valoración funcional positiva del operador.
+- **Diagnóstico:** clave ausente en ES y EN; en `t()`, la falta de traducción muestra el nombre técnico. No se ha observado problema de transferencia de plaza o QR por este hecho.
+- **Corrección preparada:** nuevas cadenas singular/plural, ajuste exclusivamente de visualización y test de correspondencia exhaustiva de claves `ownerSwap` utilizadas en pantalla contra traducciones de ambos idiomas.
+- **Próximo cierre:** CI verde, merge autorizado, Pages+Smoke correctos y comprobación visual de «1 coche en reserva» / plural sin claves sin traducir. Mantener el E2E de seguridad (QR inalterado, Control rechaza reserva, distintas viviendas) como validación independiente. No tocar Supabase ni correo por esta incidencia.

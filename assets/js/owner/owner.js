@@ -330,7 +330,7 @@ async function ownerHome(){
               <b>${activeMotos.length}</b>
               moto${activeMotos.length===1?'':'s'} activa${activeMotos.length===1?'':'s'}
             </span>
-            ${reserve.length? `<span>${esc(t('ownerSwap.reserveCount',{count:reserve.length}))}</span>`:''}
+            ${reserve.length? `<span>${esc(reserve.length===1?t('ownerSwap.reserveOne'):t('ownerSwap.reserveCount',{count:reserve.length}))}</span>`:''}
             ${h.Estado==='Activa'&&!reserve.length?`<span>${esc(t('ownerSwap.noReserveHelp'))}</span>`:''}
           </div>
           <div class="owner-home-exchange-panel" data-house-id="${esc(h.ID_Vivienda)}" hidden></div>

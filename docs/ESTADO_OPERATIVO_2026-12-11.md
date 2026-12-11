@@ -288,3 +288,13 @@ Sin SQL, Edge, Cron, mail, migraciones, ni cambios en `main`. El frontend y los 
 - Ejecución `48890771950`: job **frontend success** (npm test, i18n, build, Deno); job **database failure** en el paso `Start isolated Supabase`, **antes** del paso de comprobación SQL/RLS. El mensaje exacto de arranque no está disponible en la lectura API consultada; no atribuirlo a migraciones ni a infraestructura sin log.
 - Se actualiza documentación del mismo PR para registrar el fallo, generar nueva revisión CI y observar si el problema se repite **sin tocar SQL, código funcional ni Supabase remoto**.
 - Q-01 continúa pendiente de CI completo, QA visual y prueba E2E explícitamente autorizada con los perfiles correspondientes. No modificar el flujo de notificaciones por este fallo del CI.
+
+## UI Inicio propietarios - etiqueta visible sin traducir (11/12/2026)
+
+**Observación real del usuario en PRE:** tras fusionar PR #139, en la tarjeta de «Mis viviendas» bajo las plazas aparece literalmente `ownerSwap.reserveCount` junto a los recuentos de vehículos. El usuario indica que el asistente de «Cambiar coche de plaza» funciona correctamente. No se ha recibido evidencia de invariancia de QR o autorización de Control tras un intercambio real, por lo que la aceptación E2E completa sigue pendiente.
+
+**Causa comprobada en código:** al reorganizar las cadenas de `PARKING_I18N.es.ownerSwap` / `.en.ownerSwap`, se omitió `reserveCount`, mientras el pie de la vivienda seguía invocando `t('ownerSwap.reserveCount',{count:reserve.length})`. El helper `t()` devuelve la clave literal cuando no existe traducción. No es un fallo de la RPC ni de base de datos.
+
+**Corrección mínima propuesta:** permitir singular/plural `1 coche en reserva` / `N coches en reserva` (y sus equivalentes en inglés), mantener el bundle sincronizado y añadir una prueba que compara todas las claves `ownerSwap.*` consumidas con ambas traducciones. Sin alterar selección, slots, QR, registros reales, SQL, mails, documentos oficiales o PRO.
+
+**Estado remoto confirmado:** PR #139 fusionado en `supabase-poc`; validación CI `48891258352` success, Pages `48891601551` success, Smoke `48891705142` success. Esta corrección de etiquetas es un avance separado **aún no fusionado ni publicado**; no afirmar que el texto de la web ya está corregido.
