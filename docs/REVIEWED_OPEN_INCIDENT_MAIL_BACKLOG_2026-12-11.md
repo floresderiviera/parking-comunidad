@@ -73,3 +73,10 @@ En el último Cron observado: `documents.mode=DISABLED`. El procedimiento **no**
 
 ## Actualización 11/12/2026 — alcance de 54 incidencias actualmente abiertas
 La recuperación solicitada cubre todas las **54** incidencias en estado `Abierta`, sin fecha mínima (14 live approved pending, 6 recovery held pending, 34 sin dispatch). La vía reviewed del PR #128 sólo procesa IDs de dispatch **ya existentes**. No sirve directamente para los 34 sin evento. Mantener los seis `held` sin liberación automática y validar los casos con matrícula o tipo cambiados. Conservar fecha original, deduplicación, destinatario y foto; no retroceder cutoff automático. Cualquier envío operativo requiere aprobación del lote exacto. [Estado vigente](ESTADO_OPERATIVO_2026-12-11.md).
+
+
+## Actualización posterior — política de único ADMIN y recuperación real (11/12/2026)
+
+La cabecera y el contrato antiguo de esta página son una **fotografía previa**: las vías `reviewed_open` y `reviewed_correction` se implementaron y se usaron. A las ~19:29 se habían procesado y aceptado 20/54 eventos (12 `live`, 6 `recovery`, 2 `reviewed_correction`); 34 `reviewed_open` siguen pendientes y aprobados. Se confirmó plan Resend Free, 82/100 destinatarios diarios y 91/3000 mensuales. El lote histórico de 10 estaba configurado sin envíos habilitados.
+
+El operador cambió la decisión de destinatarios: **un único buzón ADMIN empresarial**, `info@serviciosintegralescymagest.com`, propietario autorizado en Para cuando corresponda y solo ese ADMIN en CC, otros ADMIN conservan permisos sin notificaciones, semanal solo ADMIN. Nueva secret `PARKING_GROUPED_ADMIN_EMAIL` y cambio de código **pendientes de PR/deploy**. No usar la instrucción anterior de «ADMIN activos» como difusión a los tres. Leer la [política operativa y estado completo](MAIL_ADMIN_RECIPIENT_POLICY_2026-12-11.md) y el [estado vigente](ESTADO_OPERATIVO_2026-12-11.md) antes de manipular las 34 restantes.

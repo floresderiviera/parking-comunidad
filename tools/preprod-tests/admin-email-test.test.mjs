@@ -36,6 +36,7 @@ const app='https://floresderiviera.github.io/parking-comunidad/index.html';
 const safeEnv={
   PARKING_TEST_MAIL_ENABLED:'true',OPERATIONAL_EMAILS_DISABLED:'true',
   PARKING_EMAIL_DRY_RUN:'true',PARKING_GROUPED_EMAIL_ENABLED:'false',
+  PARKING_GROUPED_ADMIN_EMAIL:'admin@example.invalid',
   PARKING_TEST_MAIL_LINKS_VERIFIED:'true',PARKING_TEST_MAIL_ALLOWED_ROOT_ID:admin,
   PARKING_TEST_MAIL_ALLOWED_EMAIL:'admin@example.invalid',
   PARKING_TEST_MAIL_ALLOWED_DISPATCH_IDS:did
@@ -98,7 +99,8 @@ function fixture({dispatch={},incident={},request={},vehicles=[],additionalDispa
       }
     })}
   };
-  const common={communityId:cid,dispatchId:did,adminEmail:'admin@example.invalid',isRoot:true,appUrl:app};
+  const common={communityId:cid,dispatchId:did,adminEmail:'admin@example.invalid',
+    designatedAdminEmail:'admin@example.invalid',isRoot:true,appUrl:app};
   const send=(mail,_config)=>{sends.push(mail);return Promise.resolve('resend-synthetic-accepted')};
   return {service,tables,assets,mutations,reads,sends,common,send};
 }
@@ -146,7 +148,7 @@ test('candidate list and preview are read-only and preserve real To/CC',async()=
   assert.equal(p.testTo,'admin@example.invalid');
   assert.deepEqual(p.testCc,[]);
   assert.equal(p.originalTo,'owner@example.invalid');
-  assert.deepEqual(p.originalCc,['admin@example.invalid','another-admin@example.invalid']);
+  assert.deepEqual(p.originalCc,['admin@example.invalid']);
   assert.equal(p.template.id,'incident-notification');
   assert.equal(p.template.variables.INCIDENT_TYPE,'QR no presentado');
   assert.equal(p.plate,'1234ABC');
