@@ -64,3 +64,54 @@ La ausencia de clave de cuota o de habilitación del guard en automático devuel
 - Actualizar los archivos `ESTADO_OPERATIVO_2026-12-11.md`, `PLAN_CIERRE_PENDIENTES_2026-12-11.md`, `REVIEWED_OPEN_INCIDENT_MAIL_BACKLOG_2026-12-11.md` y el documento de ADMIN con estado de PR, merge, código y resultado remoto. Nunca reflejar activación no observada.
 
 **Rollback:** activar gates de bloqueo con CLI, sin borrar secretos ni cambiar estados. Cualquier envío con ID Resend o recepción ambigua se concilia antes de considerarlo pendiente. `20261209183000` sigue sin aplicación; no modificar.
+
+## 6. Receta de configuración única, después de CI verde/merge/deploy
+
+**No aplicar hasta que se verifique el acceso a Usage API y estén guardados los 28 `sent` anteriores.** Esta configuración *no* exige trabajo diario; únicamente se aplica una vez.
+
+**Primero:** con todos los envíos bloqueados, crear en Resend una nueva API key **Full Access** dedicada a consulta de cuota y guardarla, **sin pegarla en chats ni repositorios**, como secret `PARKING_RESEND_USAGE_API_KEY` desde Supabase Dashboard > Edge Functions > Secrets. La clave actual de envío Resend se conserva y no se reutiliza. No guardar la clave en scripts ni en historial de terminal.
+
+**Después:** preparar el mecanismo, todavía sin enviar:
+
+```bash
+supabase secrets set \
+  OPERATIONAL_EMAILS_DISABLED=true \
+  PARKING_EMAIL_DRY_RUN=true \
+  PARKING_GROUPED_EMAIL_ENABLED=false \
+  PARKING_GROUPED_NEW_EVENTS_ENABLED=false \
+  PARKING_GROUPED_WEEKLY_AUTO_ENABLED=false \
+  PARKING_RESEND_QUOTA_GUARD_ENABLED=true \
+  PARKING_RESEND_USAGE_PREFLIGHT_ENABLED=true \
+  PARKING_REVIEWED_OPEN_INCIDENT_BACKLOG_ENABLED=true \
+  PARKING_REVIEWED_OPEN_INCIDENT_AUTO_DRAIN_ENABLED=true \
+  PARKING_REVIEWED_OPEN_INCIDENT_AUTO_COMMUNITY_ID=0068edd8-0a83-4579-a9c1-1a3e099c8512 \
+  --remote=tefnzjvylcvffnorgzls
+```
+
+El preflight se ejecuta en el **próximo tick** sin enviar mensajes mientras `OPERATIONAL_EMAILS_DISABLED=true`. Para comprobarlo en SQL Editor:
+
+```sql
+SELECT created AT TIME ZONE 'Europe/Madrid' AS fecha,
+       status_code,
+       content::jsonb -> 'quotaPreflight' AS cuota
+FROM net._http_response
+WHERE status_code=200 AND content LIKE '%"quotaPreflight"%'
+ORDER BY created DESC LIMIT 3;
+```
+
+Si `cuota.reason` es `QUOTA_OK` o `RESEND_DAILY_QUOTA` / `RESEND_MONTHLY_QUOTA`, la Usage API está accesible. Si `RESEND_USAGE_HTTP_403`, `RESEND_USAGE_UNAVAILABLE`, `RESEND_USAGE_KEY_MISSING` o falta respuesta, **no desbloquear correos**: revisar permiso/disponibilidad del endpoint Resend. Algunos documentos lo describen como API beta limitada.
+
+**Solo cuando el PR ya esté integrado/desplegado y el preflight sea satisfactorio**, se hayan reconfirmado los 26 `approved/pending` y exista autorización operativa, activar UNA VEZ:
+
+```bash
+supabase secrets set \
+  PARKING_RESEND_USAGE_PREFLIGHT_ENABLED=false \
+  OPERATIONAL_EMAILS_DISABLED=false \
+  PARKING_EMAIL_DRY_RUN=false \
+  PARKING_GROUPED_EMAIL_ENABLED=true \
+  --remote=tefnzjvylcvffnorgzls
+```
+
+El Cron existente (cada 15 min) recorrerá automáticamente los `reviewed_open` aprobados pendientes; sin capacidad, serán diferidos al `resets_at` que indique Resend y enviados en futuras ejecuciones. **No volver a hacer `secrets set` cada día**, no ejecutar SQL manual de Cron, no reintroducir una lista de IDs. Para el eventual funcionamiento automático de **nuevas** incidencias/cierres/solicitudes se debe validar, por separado, un `PARKING_GROUPED_NEW_EVENTS_NOT_BEFORE` futuro y activar `PARKING_GROUPED_NEW_EVENTS_ENABLED=true`. Mantener el informe semanal desactivado hasta QA de XLSX. Los 28 enviados no se reenvían.
+
+Para detener la automatización sin perder la cola: poner `OPERATIONAL_EMAILS_DISABLED=true`, `PARKING_EMAIL_DRY_RUN=true`, `PARKING_GROUPED_EMAIL_ENABLED=false`, sin editar estados. Las respuestas HTTP del cron y la tabla `parking_notification_dispatch` proporcionan trazabilidad; `provider_message_id` no acredita `delivered` final.
