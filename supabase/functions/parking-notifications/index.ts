@@ -907,7 +907,8 @@ Deno.serve(async (req:Request)=>{
       const dispatchId=String(body.dispatch_id||'');
       // Only an exact server-side allowlist can override the ROOT login's
       // address. Without it, previews remain read-only and show no test target.
-      const common={communityId,dispatchId,adminEmail:testRecipient||email,appUrl};
+      const common={communityId,dispatchId,adminEmail:testRecipient||email,appUrl,
+        designatedAdminEmail:Deno.env.get('PARKING_GROUPED_ADMIN_EMAIL')};
       if(command==='preview'){
         const preview=await previewAdminMailTest(service,common);
         const permitted=isRoot&&!!testRecipient&&Deno.env.get('PARKING_TEST_MAIL_ENABLED')==='true'&&
@@ -937,7 +938,8 @@ Deno.serve(async (req:Request)=>{
             PARKING_TEST_MAIL_LINKS_VERIFIED:Deno.env.get('PARKING_TEST_MAIL_LINKS_VERIFIED'),
             PARKING_TEST_MAIL_ALLOWED_ROOT_ID:Deno.env.get('PARKING_TEST_MAIL_ALLOWED_ROOT_ID'),
             PARKING_TEST_MAIL_ALLOWED_EMAIL:Deno.env.get('PARKING_TEST_MAIL_ALLOWED_EMAIL'),
-            PARKING_TEST_MAIL_ALLOWED_DISPATCH_IDS:Deno.env.get('PARKING_TEST_MAIL_ALLOWED_DISPATCH_IDS')
+            PARKING_TEST_MAIL_ALLOWED_DISPATCH_IDS:Deno.env.get('PARKING_TEST_MAIL_ALLOWED_DISPATCH_IDS'),
+            PARKING_GROUPED_ADMIN_EMAIL:Deno.env.get('PARKING_GROUPED_ADMIN_EMAIL')
           },
           resend:{apiKey:Deno.env.get('RESEND_API_KEY')||'',
             from:Deno.env.get('RESEND_FROM_EMAIL')||''}

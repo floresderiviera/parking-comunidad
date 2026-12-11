@@ -92,7 +92,7 @@ export async function listAdminMailCandidates(service:any,communityId:string){
       plate:x.event_type.startsWith('incident.')?eventMainPlate(x.event_snapshot):'',
       queueState:x.state}));
 }
-async function build(service:any,communityId:string,dispatchId:string,adminEmail:string,appUrl:string){
+async function build(service:any,communityId:string,dispatchId:string,adminEmail:string,appUrl:string,designatedAdminEmail:string|null|undefined){
   const id=assertId(dispatchId);
   const row=record<Row|null>(await service.from('parking_notification_dispatch').select('*')
     .eq('id',id).eq('community_id',communityId).eq('origin','live')
@@ -110,11 +110,11 @@ async function build(service:any,communityId:string,dispatchId:string,adminEmail
   if(!caseRow)throw new Error(isIncident?'Incident not found':'Request not found');
   const consistency=isIncident?incidentDispatchConsistency(row,caseRow):{consistent:true,reason:null};
   const members=await eventMembers(service,communityId);
-  const operationalTo=resolveGroupedRecipients(row.owner_user_id,members,row.community_id).recipient;
+  const operationalTo=resolveGroupedRecipients(row.owner_user_id,members,row.community_id,designatedAdminEmail).recipient;
   const fields=isIncident
     ?await resolveIncidentEmailFields(service,row,members,operationalTo)
     :await resolveRequestEmailFields(service,row,members,operationalTo);
-  const operational=makeGroupedEmail(row as any,members,appUrl,fields);
+  const operational=makeGroupedEmail(row as any,members,appUrl,fields,designatedAdminEmail);
   const mail:ResendMail={...operational,outboxId:await testUuid(id),
     recipient:adminEmail,cc:[],attachments:[]};
   let photoDataUrl:string|null=null;
@@ -138,10 +138,12 @@ async function build(service:any,communityId:string,dispatchId:string,adminEmail
   return {id,row,caseRow,isIncident,mail,operational,photoDataUrl,closedReady,eligible,consistency,fields,fingerprint};
 }
 export async function previewAdminMailTest(service:any,args:{
-  communityId:string;dispatchId:string;adminEmail:string;appUrl:string
+  communityId:string;dispatchId:string;adminEmail:string;appUrl:string;
+  designatedAdminEmail?:string|null
 }){
   if(!EMAIL.test(args.adminEmail))throw new Error('Invalid ADMIN email');
-  const x=await build(service,args.communityId,args.dispatchId,args.adminEmail,args.appUrl);
+  const x=await build(service,args.communityId,args.dispatchId,args.adminEmail,args.appUrl,
+    args.designatedAdminEmail);
   const currentDwelling=x.isIncident
     ?await resolveCurrentIncidentDwellingPreview(service,x.row,x.caseRow)
     :{label:null,source:null};
@@ -197,7 +199,7 @@ export function previewSyntheticRequestEmail(scenario:string,appUrl:string){
   ];
   const fields={plate:'1234ABC',dwelling:'Bloque 3, 2 A',createdAt,
     observedPlate:null,dwellingVerified:true};
-  const mail=makeGroupedEmail(row,members,appUrl,fields);
+  const mail=makeGroupedEmail(row,members,appUrl,fields,'admin@example.invalid');
   return {
     readOnly:true,synthetic:true,contractVersion:'mail-release-e1-v1',
     edgeCapabilities:{compactDwelling:true,requestPreview:true},
@@ -247,7 +249,7 @@ export function previewSyntheticIncidentEmail(scenario:string,appUrl:string){
     plate:'1234ABC',observedPlate:'1234ABC',dwelling:'Bloque 3, 2 A',
     createdAt,dwellingVerified:true, dwellingSource:'sealed' as const
   };
-  const mail=makeGroupedEmail(row,members,appUrl,fields);
+  const mail=makeGroupedEmail(row,members,appUrl,fields,'admin@example.invalid');
   return {
     readOnly:true,synthetic:true,contractVersion:'mail-release-e1-v1',
     edgeCapabilities:{compactDwelling:true,requestPreview:true},
@@ -287,7 +289,8 @@ export async function sendAdminMailTest(service:any,args:{
      args.confirmedRecipient?.toLowerCase()!==args.adminEmail.toLowerCase()||
      !/^[a-f0-9]{64}$/.test(args.reviewedFingerprint||''))
     throw new Error('Explicit confirmation and reviewed preview are required');
-  const x=await build(service,args.communityId,id,args.adminEmail,args.appUrl);
+  const x=await build(service,args.communityId,id,args.adminEmail,args.appUrl,
+    env.PARKING_GROUPED_ADMIN_EMAIL);
   if(!x.eligible)throw new Error('The incident is no longer eligible for a test');
   if(x.fingerprint!==args.reviewedFingerprint)
     throw new Error('Content or recipients changed: preview again');
