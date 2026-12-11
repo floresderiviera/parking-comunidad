@@ -105,3 +105,57 @@ Si la dirección del propietario coincide con Administración, enviar una sola v
 **Causa explicada por el código:** la función `private.parking_emit_grouped_request()`, incluida en `supabase/migrations/20261209003000_grouped_dispatch_producers_recovery.sql`, sale sin crear dispatch para eventos anteriores a **`2026-12-08T19:27:09.000Z`**. Tanto las creaciones como las resoluciones anteriores ocurrieron antes de esa frontera. El operador comprobó `parking_grouped_request_events` activo en remoto. Por tanto **cero eventos agrupados para estas dos solicitudes es coherente con la cuarentena histórica**, no prueba un defecto del productor. Los 5+5 registros de outbox legacy para estos IDs son auditoría; no reactivar la cola vieja. La consulta total previa dio 15 registros legacy de solicitudes en toda la comunidad, mientras estos dos IDs relacionan 10; los otros 5 requieren identificación solo si se audita legado, sin necesidad de enviar correo.
 
 **Pendiente de cierre operacional:** una prueba controlada con solicitud futura, una apertura/cierre de incidencia futura y un informe semanal con XLSX real, sin reutilizar ni alterar eventos antiguos. Fijar corte futuro estricto y mantener `PARKING_GROUPED_NEW_EVENTS_ENABLED=false` y `PARKING_GROUPED_WEEKLY_AUTO_ENABLED=false` hasta validar sus circuitos de forma independiente. La recuperación de las 26 incidencias históricas sigue en modo automático bajo control de cuotas; la última respuesta verificada del tick a las 20:45 Madrid mostró `quotaDeferred=1`, sin envío/error.
+
+
+## Activación sin eventos ficticios — diagnóstico de dependencias (11/12/2026)
+
+**Objetivo confirmado del operador:** dejar las notificaciones de nuevas incidencias, cierres, solicitudes y XLSX semanal listas para funcionamiento futuro **sin crear ni modificar incidencias o solicitudes de prueba**. Mantener el auto-drain de las 26 `reviewed_open` sin pausarlo ni volver a enviar los 28 avisos previamente aceptados. La política ADMIN única permanece: `info@serviciosintegralescymagest.com`; semanal ADMIN Para, sin CC.
+
+**Inspección de código en `supabase-poc`:** la selección `newEventsEnabled` admite solo `origin=live`, `release_state=approved`, `state=pending`, y exige **ambos** `created_at` y `event_at` posteriores a una frontera UTC estricta y **nueva**. Esto aísla los **17 `incident.closed`** y **1 `incident.created`** pendientes observados previamente, y las solicitudes antiguas. El informe semanal se habilita aparte mediante `PARKING_GROUPED_WEEKLY_AUTO_ENABLED=true` y viaja como XLSX privado validado a un solo ADMIN. Su producción está en `tick` los lunes desde las 08:00 hora Madrid y usa la semana inmediatamente anterior; no hay necesidad de generar un informe artificial.
+
+**Dependencia bloqueante para declarar los cinco envíos completos:** el mensaje `incident.closed` exige comprobar en Storage la existencia del PDF oficial canónico `<community>/incidents/<incident>/informe-oficial.pdf`, o exige un snapshot sellado `event_snapshot.official_document.schema='parking-official-document-v1'` con preparación documental habilitada. La migración `supabase/migrations/20261209183000_official_document_event_seal.sql` permanecía **sin aplicar** en la última comprobación del operador; el sistema vigente tenía `PARKING_DOCUMENT_PREPARATION_ENABLED=false`. Si sigue así, activar indiscriminadamente los cuatro avisos permite el envío de aperturas y solicitudes, pero algunos cierres futuros acabarían en `failed` con `OFFICIAL_CLOSING_PDF_NOT_READY_FOR_LINK`. **No afirmar que el circuito de cierres está completo sin resolver esta dependencia.** La migración es prospectiva, no reescribe snapshots de eventos históricos, y solo debe instalarse tras revisión y autorización de cambio en el Supabase compartido. **No ejecutar `supabase db push` ni aplicar otras migraciones.** El frontend actual `assets/js/supabase/evidence.js` calcula SHA-256 y registra `metadata.expected_count` para evidencias nuevas; la migración requiere ambas y el preparador verifica los bytes privados y digest antes de generar el PDF.
+
+### Una consulta SQL de preflight, sin escrituras
+
+```sql
+SELECT
+  EXISTS (SELECT 1 FROM pg_trigger
+    WHERE tgrelid='public.incidents'::regclass
+      AND tgname='parking_grouped_incident_events'
+      AND tgenabled IN ('O','A')) AS trigger_incidentes,
+  EXISTS (SELECT 1 FROM pg_trigger
+    WHERE tgrelid='public.requests'::regclass
+      AND tgname='parking_grouped_request_events'
+      AND tgenabled IN ('O','A')) AS trigger_solicitudes,
+  EXISTS (SELECT 1 FROM pg_trigger
+    WHERE tgrelid='public.parking_weekly_reports'::regclass
+      AND tgname='parking_grouped_weekly_events'
+      AND tgenabled IN ('O','A')) AS trigger_semanal,
+  to_regclass('private.parking_official_document_cutover') IS NOT NULL
+    AND to_regprocedure('private.parking_official_seal_opening(uuid)') IS NOT NULL
+    AND to_regprocedure('private.parking_official_seal_closing(uuid)') IS NOT NULL
+    AS sellado_documental_instalado,
+  (SELECT COUNT(*) FROM public.file_objects f
+   WHERE f.community_id='0068edd8-0a83-4579-a9c1-1a3e099c8512'::uuid
+     AND f.created_at>=now()-interval '30 days'
+     AND f.sha256 ~ '^[0-9a-f]{64}$'
+     AND (f.metadata->>'expected_count') ~ '^[1-5]$')
+     AS evidencias_con_hash_y_conteo,
+  (SELECT COUNT(*) FROM public.parking_weekly_reports w
+   WHERE w.community_id='0068edd8-0a83-4579-a9c1-1a3e099c8512'::uuid
+     AND w.state='ready') AS informes_semanales_listos,
+  (SELECT COUNT(*) FROM public.parking_weekly_reports w
+   WHERE w.community_id='0068edd8-0a83-4579-a9c1-1a3e099c8512'::uuid
+     AND w.state='ready' AND EXISTS (
+       SELECT 1 FROM storage.objects o
+       WHERE o.bucket_id='parking-private-reports' AND o.name=w.attachment_path
+     )) AS informes_semanales_con_archivo,
+  (SELECT COUNT(*) FROM public.parking_notification_dispatch d
+   WHERE d.community_id='0068edd8-0a83-4579-a9c1-1a3e099c8512'::uuid
+     AND d.origin='live' AND d.event_type='incident.closed'
+     AND d.state='pending') AS cierres_antiguos_pendientes;
+```
+
+**Ruta operativa posterior a preflight:** (1) confirmar activación de productores y XLSX listo y accesible; (2) si sellado documental no instalado, revisar/aplicar **exclusivamente** `20261209183000` en SQL Editor tras aprobación específica y validar funciones/trigger de sellado, sin liberar históricos; (3) activar `PARKING_DOCUMENT_PREPARATION_ENABLED=true` **solo si** la migración está instalada y el renderer está validado; (4) registrar un corte UTC generado **en el momento de activación**, nunca reciclar `2026-12-11T11:53:35.246Z`; (5) configurar `PARKING_GROUPED_NEW_EVENTS_NOT_BEFORE=<corte>`, `PARKING_GROUPED_NEW_EVENTS_ENABLED=true`, `PARKING_GROUPED_WEEKLY_AUTO_ENABLED=true` manteniendo `PARKING_RESEND_QUOTA_GUARD_ENABLED=true`, `PARKING_GROUPED_ALLOWED_DISPATCH_IDS=none` y sin tocar los tres gates globales, que ya están ON para la recuperación histórica. (6) observar `outbox`, `reports` y `reviewedBacklog` del próximo Cron; futuros envíos reales no pueden darse por entregados hasta existir eventos reales y conciliación con Resend. Si hay errores de documento o aceptación ambigua, no reintentar a ciegas; rollback de los dos opt-ins de eventos futuros sin pausar automáticamente la vía histórica.
+
+**Nota de honestidad:** sin nuevos casos reales no hay E2E de recepción comprobable; las pruebas de código y el preflight remoto permiten dejar el automatismo configurado pero no afirmar entrega futura garantizada.
