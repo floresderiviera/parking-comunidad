@@ -427,3 +427,9 @@ El SQL de la consulta marcó los tres como `Aplazado`. Esto indica que, **en el 
 **Verificación posterior, solo lectura:** volver a ejecutar SQL de estado por estos IDs, revisar cambios a `sent` con `provider_message_id` y contrastar Cron y Resend `delivered`. No forzar `next_attempt_at`, liberar filas `held`, alterar cutoffs o repetir mensajes.
 
 **Estado de release documental:** PR #143 fusionado en PRE; CI `48896000784` success y Pages `48896925122` success. Esta observación es posterior a #143 y debe mantenerse como seguimiento documental independiente; sin cambios de backend, mail, PRO o usuarios reales.
+
+## Inventario funcional PRE → PRO verificado — 12/12/2026
+
+La comparación de código con refs `main@20a1be955b921c59cc87b4e3b90bc28abe9e2cbe` y `supabase-poc@14c24524fdce9fabdb0cc79815e9e671638a7f13` identifica brechas de frontend concretas (intercambio guiado por vivienda, mantenimiento ROOT, último QR/última búsqueda, integridad evidencias, manual HTML y diagnóstico mail ROOT). PRO ya incluye escáner/Control con blobs idénticos, Excel descargable actual y enlace PDF autenticado.
+
+**Bloqueo alto para R-01:** main contiene generación y subida automática del PDF oficial desde cierre, pero PRE suprimió la subida al cerrar y el preparador del servidor estaba deshabilitado según último reporte. Requiere diseñar la integración sin perder el PDF oficial; no presupone que los cierres de PRE funcionen si PDF no está preparado. Diferenciar backend compartido ya desplegado de código de Edge versionado en git. Detalle y plan sin efectos: [`docs/releases/GAP_PRE_PRO_2026-12-12.md`](releases/GAP_PRE_PRO_2026-12-12.md). No se ha modificado la aplicación ni PRO.
