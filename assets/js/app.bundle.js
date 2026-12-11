@@ -317,6 +317,69 @@ Object.assign(PARKING_I18N.en,{
 
 
 const PARKING_UI_EN_EXACT={
+  'ROOT · AUDITORÍA': 'ROOT · AUDIT',
+  'Corrección / unificación ROOT': 'ROOT correction / merge',
+  'Mantenimiento ROOT de incidencia': 'ROOT incident maintenance',
+  'Solo ROOT. Primero previsualiza; aplicar exige el mismo fingerprint y confirmación explícita.': 'ROOT only. Preview first; applying requires the same fingerprint and explicit confirmation.',
+  'Incidencia principal': 'Primary incident',
+  'Incidencia secundaria a absorber (opcional)': 'Secondary incident to absorb (optional)',
+  'No unificar; solo corregir': 'Do not merge; correction only',
+  'Matrícula observada': 'Observed plate',
+  'Matrícula infracción': 'Infraction plate',
+  'Matrícula autorizada / QR': 'Authorized / QR plate',
+  'Matrícula relacionada': 'Related plate',
+  'Situación': 'Situation',
+  'Causa': 'Cause',
+  'Descripción': 'Description',
+  'Prioridad': 'Priority',
+  'Motivo de corrección / unificación': 'Correction / merge reason',
+  'Explica por qué se corrige o unifica. Quedará en auditoría.': 'Explain why this is being corrected or merged. It will remain in the audit trail.',
+  'Previsualizar cambios': 'Preview changes',
+  'Aplicar cambios ROOT': 'Apply ROOT changes',
+  'Plan ROOT revisado': 'Reviewed ROOT plan',
+  'Intentos finales': 'Final attempts',
+  'Notificaciones pendientes/fallidas que quedarán obsoletas': 'Pending/failed notifications that will become obsolete',
+  'Notificaciones ya enviadas preservadas': 'Already sent notifications preserved',
+  'Los PDF y snapshots históricos ya sellados se conservan y no se regeneran.': 'Existing sealed historical PDFs and snapshots are preserved and are not regenerated.',
+  'Debes introducir una corrección o seleccionar una incidencia secundaria.': 'Enter a correction or select a secondary incident.',
+  'El motivo ROOT debe tener al menos 8 caracteres.': 'The ROOT reason must contain at least 8 characters.',
+  'La previsualización ROOT no devolvió un fingerprint válido.': 'The ROOT preview did not return a valid fingerprint.',
+  'Previsualiza de nuevo antes de aplicar.': 'Preview again before applying.',
+  'Vas a aplicar una corrección ROOT auditada. Los artefactos históricos sellados no se reescriben. ¿Continuar?': 'You are about to apply an audited ROOT correction. Sealed historical artifacts will not be rewritten. Continue?',
+  'Escribe exactamente APLICAR ROOT para confirmar.': 'Type APLICAR ROOT exactly to confirm.',
+  'Corrección / unificación ROOT aplicada.': 'ROOT correction / merge applied.',
+
+  'Previsualización de correos operativos': 'Operational email preview',
+  'HTML SHA-256: no disponible': 'HTML SHA-256: unavailable',
+  'Variables declaradas sin uso:': 'Declared variables not used:',
+  'Hay cambios en borrador no publicados': 'There are unpublished draft changes',
+  'Esto verifica publicación, variables, remitente y huella SHA-256 del HTML disponible. NO valida el diseño HTML frente al original, la fotografía CID, los enlaces finales ni autoriza enviar.': 'This verifies publication, variables, sender and SHA-256 fingerprint of available HTML. It does NOT validate the HTML design against the original, CID photo, final links or authorize sending.',
+  'Consulta eventos reales sin alterar su cola o utiliza ejemplos sintéticos de incidencias y solicitudes, sin escribir registros ni enviar correos.': 'Review real events without changing their queue, or use synthetic incident and request examples without writing records or sending emails.',
+  'Ejemplo sintético · Solicitud creada': 'Synthetic example · Request created',
+  'Ejemplo sintético · Solicitud aprobada': 'Synthetic example · Request approved',
+  'Ejemplo sintético · Solicitud rechazada': 'Synthetic example · Request rejected',
+  'Ejemplo sintético · Incidencia creada': 'Synthetic example · Incident created',
+  'Ejemplo sintético · Incidencia cerrada': 'Synthetic example · Incident closed',
+  'No hay eventos live disponibles. Puedes probar los cinco ejemplos sintéticos.': 'No live events are available. You can try the five synthetic examples.',
+  'EJEMPLO SINTÉTICO — sin datos ni destinatarios reales. No existe un expediente en Supabase; las fotos y PDFs no son pruebas reales.': 'SYNTHETIC EXAMPLE — no real records or recipients. No case exists in Supabase; photos and PDFs are not real evidence.',
+  'Ejemplo ficticio: nunca se puede enviar ni convertir en expediente real.': 'Fictitious example: it cannot be sent or converted into a real case.',
+  'Consulta incidencias y solicitudes reales sin crear registros nuevos ni alterar su cola. Las solicitudes se validan solo en modo lectura.': 'Review real incidents and requests without creating records or changing their queue. Requests are validated in read-only mode only.',
+  'Incidencias: la creación muestra foto y el cierre permite verificar el PDF. Solicitudes: se comprueban matrícula, vivienda, fechas y resultado. Los enlaces apuntan a la aplicación principal, NO a PRE.': 'Incidents: creation shows the photo and closure lets you verify the PDF. Requests: plate, property, dates and result are checked. Links point to the main application, NOT PRE.',
+  'Evento que quieres comprobar': 'Event to review',
+  'Cargando eventos…': 'Loading events…',
+  'Selecciona un evento y pulsa «Previsualizar sin enviar».': 'Select an event and choose “Preview without sending”.',
+  'Consultando eventos operativos en modo solo lectura…': 'Loading operational events in read-only mode…',
+  'Solicitud creada': 'Request created',
+  'Solicitud resuelta': 'Request resolved',
+  'Selecciona un evento…': 'Select an event…',
+  'Solo previsualización: los correos de solicitudes no pueden enviarse desde esta entrega.': 'Preview only: request emails cannot be sent from this release.',
+  'Matrícula de la solicitud:': 'Request plate:',
+  'Tipo de solicitud:': 'Request type:',
+  'Fecha y hora de resolución:': 'Resolution date and time:',
+  'Resultado:': 'Result:',
+  'Adjuntos:': 'Attachments:',
+  'No requiere adjunto.': 'No attachment required.',
+
   'Acciones rápidas': 'Quick actions',
   'Vehículo temporal': 'Temporary vehicle',
   'Usá otro vehículo temporalmente sin perder tu QR actual.': 'Use another vehicle temporarily without losing your current QR.',
@@ -6933,9 +6996,18 @@ function formatResendPreflight(result){
     ];
     const diff=[t.missingVariables?.length?'Faltan: '+t.missingVariables.join(', '):'',
       t.extraVariables?.length?'Sobran: '+t.extraVariables.join(', '):''].filter(Boolean).join(' · ');
+    const htmlHash=typeof t.htmlSha256==='string'&&/^[a-f0-9]{64}$/.test(t.htmlSha256)
+      ?'HTML SHA-256: '+t.htmlSha256:uiText('HTML SHA-256: no disponible');
+    const unused=Array.isArray(t.unusedDeclaredVariables)&&t.unusedDeclaredVariables.length
+      ?uiText('Variables declaradas sin uso:')+' '+t.unusedDeclaredVariables.join(', '):'';
+    const draft=t.hasUnpublishedVersions===true
+      ?uiText('Hay cambios en borrador no publicados'):'';
+
     return '<div class="diagnostic-row"><b>'+esc(t.alias)+'</b>'+
       '<small>'+esc(t.event)+' · '+esc(label)+' · '+esc(flags.join(' · '))+
-      (diff?' · '+esc(diff):'')+(t.error?' · '+esc(t.error):'')+'</small></div>';
+      (diff?' · '+esc(diff):'')+' · '+esc(htmlHash)+
+      (unused?' · '+esc(unused):'')+(draft?' · '+esc(draft):'')+
+      (t.error?' · '+esc(t.error):'')+'</small></div>';
   };
   const gates=result.gates||{};
   const safe=gates.killSwitchDisabled===false&&
@@ -6956,7 +7028,7 @@ function formatResendPreflight(result){
     '<p class="muted">Cola (solo lectura): '+esc(result.queueAvailable?
       String(Number(counts.pending||0))+' pendientes · '+
       String(Number(counts.held||0))+' retenidos':'No disponible')+'</p>'+
-    '<p class="muted">Esto verifica publicación, nombres de variables y remitente. NO valida el diseño HTML, la fotografía CID, los enlaces finales ni autoriza enviar.</p>';
+    '<p class="muted">Esto verifica publicación, variables, remitente y huella SHA-256 del HTML disponible. NO valida el diseño HTML frente al original, la fotografía CID, los enlaces finales ni autoriza enviar.</p>';
 }
 // Manual Resend test UX: ADMIN/Sistema only. Loading and preview are read-only.
 // Sending is separately gated in the Edge; disabled until explicit approval.
@@ -6985,7 +7057,7 @@ function verifyAdminEmailPreviewContract(result){
 async function adminMailTestView(panel){
   const copy={
     previewTitle:esc(uiText('Previsualización de correos operativos')),
-    previewIntro:esc(uiText('Consulta incidencias y solicitudes reales sin crear registros nuevos ni alterar su cola. Las solicitudes se validan solo en modo lectura.')),
+    previewIntro:esc(uiText('Consulta eventos reales sin alterar su cola o utiliza ejemplos sintéticos de incidencias y solicitudes, sin escribir registros ni enviar correos.')),
     previewMessage:esc(uiText('Incidencias: la creación muestra foto y el cierre permite verificar el PDF. Solicitudes: se comprueban matrícula, vivienda, fechas y resultado. Los enlaces apuntan a la aplicación principal, NO a PRE.')),
     eventLabel:esc(uiText('Evento que quieres comprobar')),
     loadingEvents:esc(uiText('Cargando eventos…')),
@@ -7029,6 +7101,15 @@ async function adminMailTestView(panel){
   let reviewed=null;
   const clear=()=>{reviewed=null;previewButton.disabled=!select.value;
     box.textContent=uiText('Selecciona un evento y pulsa «Previsualizar sin enviar».');};
+  // Always offer offline examples, even if the live dispatch list cannot load.
+  // The actual preview still requires the Edge to authorize the caller.
+  const syntheticOptions=[
+    ['synthetic:created','Ejemplo sintético · Solicitud creada'],
+    ['synthetic:approved','Ejemplo sintético · Solicitud aprobada'],
+    ['synthetic:rejected','Ejemplo sintético · Solicitud rechazada'],
+    ['synthetic:incident-created','Ejemplo sintético · Incidencia creada'],
+    ['synthetic:incident-closed','Ejemplo sintético · Incidencia cerrada']
+  ].map(([value,label])=>'<option value="'+esc(value)+'">'+esc(label)+'</option>').join('');
   async function load(){
     previewButton.disabled=true;refreshButton.disabled=true;reviewed=null;
     select.innerHTML='<option value="">Cargando…</option>';
@@ -7045,28 +7126,36 @@ async function adminMailTestView(panel){
           (item.plate?String(item.plate)+' · ':'')+String(item.reason||'')+' · '+String(entity).slice(0,8);
         return '<option value="'+esc(item.dispatchId)+'">'+esc(label)+'</option>';
       }).join('');
-      select.innerHTML='<option value="">'+copy.selectEvent+'</option>'+optionsHtml;
+      select.innerHTML='<option value="">'+copy.selectEvent+'</option>'+syntheticOptions+optionsHtml;
       box.textContent=rows.length
         ?'Encontrados '+rows.length+' eventos. Elegir uno NO libera notificaciones pendientes.'
-        :'No hay eventos live disponibles para probar.';
+        :'No hay eventos live disponibles. Puedes probar los cinco ejemplos sintéticos.';
     }catch(error){
       box.innerHTML='<div class="message bad">'+esc(error.message||String(error))+'</div>';
-      select.innerHTML='<option value="">No se pudieron cargar las incidencias</option>';
+      select.innerHTML='<option value="">No se pudieron cargar las incidencias</option>'+syntheticOptions;
     }finally{refreshButton.disabled=false}
   }
   select.onchange=clear;
   refreshButton.onclick=load;
   previewButton.onclick=async()=>{
     if(!select.value)return;
+    const synthetic=select.value.startsWith('synthetic:');
     previewButton.disabled=true;
     box.textContent='Preparando vista previa privada. No se enviará correo…';
     try{
-      const result=await call('adminMailTest',{command:'preview',dispatchId:select.value});
-      if(!result?.readOnly||result.dispatchId!==select.value||!result.fingerprint)
+      const result=synthetic
+        ?await call('adminMailTest',{command:'preview-synthetic',
+          scenario:select.value.slice('synthetic:'.length)})
+        :await call('adminMailTest',{command:'preview',dispatchId:select.value});
+      if(!result?.readOnly||result.dispatchId!==select.value||
+        (synthetic
+          ?result.synthetic!==true||result.previewOnly!==true||
+            result.sendEnabled!==false||result.eligible!==false||result.fingerprint!==null
+          :!result.fingerprint||result.synthetic===true))
         throw new Error('La previsualización no pasó la validación.');
       if(!verifyAdminEmailPreviewContract(result))
         throw new Error(uiText('Backend de correo desactualizado o contrato incompleto. La previsualización y el envío permanecen bloqueados.'));
-      reviewed=result;
+      reviewed=synthetic?null:result;
       const vars=result.template.variables;
       const photoFileLabel=esc(result.photoFilename||uiText('Fotografía original'));
       const photo=typeof result.photoDataUrl==='string'&&
@@ -7075,8 +7164,10 @@ async function adminMailTestView(panel){
         :'<p class="muted">Sin imagen incrustada para este evento.</p>';
       const varsHtml=Object.entries(vars).map(([key,value])=>
         '<div class="diagnostic-row"><b>'+esc(key)+'</b><small>'+esc(String(value))+'</small></div>').join('');
-      const eligible=!!result.eligible,enabled=!!result.sendEnabled;
-      const sendNote=result.previewOnly
+      const eligible=!synthetic&&!!result.eligible,enabled=!synthetic&&!!result.sendEnabled;
+      const sendNote=synthetic
+        ?uiText('Ejemplo ficticio: nunca se puede enviar ni convertir en expediente real.')
+        :result.previewOnly
         ?uiText('Solo previsualización: los correos de solicitudes no pueden enviarse desde esta entrega.')
         :uiText(enabled&&eligible?
           'Solo después de tu confirmación, sin modificar la cola real.':
@@ -7103,7 +7194,8 @@ async function adminMailTestView(panel){
             :'La matrícula procede del evento original; la vivienda solo se identifica con vinculación histórica verificada.'
       ));
       box.innerHTML='<div class="card" style="margin-top:1rem">'+
-        '<h3>Vista previa: '+eventLabel+' (sin envío)</h3>'+
+        '<h3>Vista previa: '+eventLabel+' (sin envío)</h3>'+ 
+        (synthetic?'<div class="message">EJEMPLO SINTÉTICO — sin datos ni destinatarios reales. No existe un expediente en Supabase; las fotos y PDFs no son pruebas reales.</div>':'')+
         '<p><b>'+originalReasonLabel+'</b> '+esc(result.reason||'')+'</p>'+
         '<p><b>'+plateLabel+'</b> '+esc(result.plate||'No consta')+'</p>'+
         '<p><b>'+dwellingLabel+'</b> '+esc(result.dwellingLabel||'No identificada')+'</p>'+ 
@@ -7133,7 +7225,7 @@ async function adminMailTestView(panel){
         '<div id="mail-test-send-result" aria-live="polite"></div></div>';
       const send=box.querySelector('#mail-test-send');
       send.onclick=async()=>{
-        if(!reviewed||!reviewed.sendEnabled||!reviewed.eligible||reviewed.dispatchId!==select.value)return;
+        if(!reviewed||reviewed.synthetic||!reviewed.sendEnabled||!reviewed.eligible||reviewed.dispatchId!==select.value)return;
         const to=reviewed.testTo;
         if(!confirm('Revisa el correo de prueba: '+to+' (sin CC), incidencia '+reviewed.dispatchId+
           '. Se enviará exactamente UN intento. ¿Continuar?'))return;

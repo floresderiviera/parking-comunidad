@@ -399,14 +399,28 @@ export function createRouter({
             .eq('slug','parking-comunidad').limit(1);
           if(community.error||!community.data?.length)
             throw new Error('No se encontró la comunidad.');
-          if(!['list','preview','send'].includes(payload.command))
+          if(!['list','preview','preview-synthetic','send'].includes(payload.command))
             throw new Error('Comando de prueba no autorizado.');
+          if(payload.command==='send'&&
+            !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+              .test(String(payload.dispatchId||'')))
+            throw new Error('Solo se puede probar un evento real verificado.');
           const response=await sb.functions.invoke('parking-notifications',{
             body:{
               action:'admin-email-test',
               community_id:community.data[0].id,
               command:payload.command,
-              ...(payload.dispatchId?{dispatch_id:payload.dispatchId}:{}),
+              ...(payload.command==='preview-synthetic'?{
+                scenario:(()=>{
+                  const allowed=['created','approved','rejected',
+                    'incident-created','incident-closed'];
+                  if(!allowed.includes(payload.scenario))
+                    throw new Error('Escenario sintético no permitido.');
+                  return payload.scenario;
+                })()
+              }:{}),
+              ...(['preview','send'].includes(payload.command)&&payload.dispatchId
+                ?{dispatch_id:payload.dispatchId}:{}),
               ...(payload.command==='send'?{
                 reviewed_fingerprint:payload.reviewedFingerprint,
                 confirmed_recipient:payload.confirmedRecipient,

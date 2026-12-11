@@ -681,3 +681,32 @@ test('scanner standalone respeta parking_language y cambia en caliente', async (
   await expect(page.getByRole('heading', { name: 'Escanear QR' })).toBeVisible();
   await expect(page.locator('#fallback')).toHaveText('▣ ABRIR CÁMARA');
 });
+
+test('EN traduce los cinco escenarios sintéticos de correo en DOM sin cambiar sus values', async ({ page }) => {
+  await mount(page,'en');
+  await page.evaluate(() => {
+    document.querySelector('#fixture').innerHTML = `
+      <section>
+        <p>Consulta eventos reales sin alterar su cola o utiliza ejemplos sintéticos de incidencias y solicitudes, sin escribir registros ni enviar correos.</p>
+        <select id="synthetic-events">
+          <option value="synthetic:created">Ejemplo sintético · Solicitud creada</option>
+          <option value="synthetic:approved">Ejemplo sintético · Solicitud aprobada</option>
+          <option value="synthetic:rejected">Ejemplo sintético · Solicitud rechazada</option>
+          <option value="synthetic:incident-created">Ejemplo sintético · Incidencia creada</option>
+          <option value="synthetic:incident-closed">Ejemplo sintético · Incidencia cerrada</option>
+        </select>
+        <p>No hay eventos live disponibles. Puedes probar los cinco ejemplos sintéticos.</p>
+      </section>
+    `;
+  });
+  await expect(page.getByText('Review real events without changing their queue, or use synthetic incident and request examples without writing records or sending emails.')).toBeVisible();
+  const options=page.locator('#synthetic-events option');
+  const expected=['Synthetic example · Request created','Synthetic example · Request approved',
+    'Synthetic example · Request rejected','Synthetic example · Incident created',
+    'Synthetic example · Incident closed'];
+  for(let i=0;i<expected.length;i++){
+    await expect(options.nth(i)).toHaveText(expected[i]);
+  }
+  expect(await options.nth(4).getAttribute('value')).toBe('synthetic:incident-closed');
+  await expect(page.getByText('No live events are available. You can try the five synthetic examples.')).toBeVisible();
+});
