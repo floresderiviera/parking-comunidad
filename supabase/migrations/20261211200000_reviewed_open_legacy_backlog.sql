@@ -143,3 +143,54 @@ revoke all on function private.parking_approve_reviewed_open(uuid,uuid[])
 grant execute on function private.parking_approve_reviewed_open(uuid,uuid[]) to service_role;
 comment on function private.parking_approve_reviewed_open(uuid,uuid[]) is
   'Explicit exact-ID administrative release of HELD reviewed-open. Not an email send; still gated.';
+
+-- Separate safer approval of Dec 7-8 recovery: exact IDs, not the legacy
+-- approve-by-count function. No mail is sent by this operation.
+create or replace function private.parking_approve_recovery_ids(
+  target_community uuid,reviewed_dispatch_ids uuid[]
+) returns integer language plpgsql security definer set search_path=''
+as $$
+declare expected integer; eligible integer; approved integer;
+begin
+  expected:=cardinality(reviewed_dispatch_ids);
+  if expected is null or expected<1 or expected>50 or
+     exists(select 1 from unnest(reviewed_dispatch_ids) u(id) where u.id is null) or
+     (select count(distinct id) from unnest(reviewed_dispatch_ids) u(id))<>expected
+    then raise exception 'Recovery dispatch UUID allowlist invalid';
+  end if;
+  select count(*) into eligible
+  from public.parking_notification_dispatch d
+  join public.incidents i on i.community_id=d.community_id and i.id=d.entity_id
+  join private.parking_recovery_candidates(target_community) c on c.incident_id=i.id
+  where d.community_id=target_community and d.id=any(reviewed_dispatch_ids)
+    and d.origin='recovery' and d.event_type='incident.created'
+    and d.release_state='held' and d.state='pending' and d.attempts=0
+    and d.event_at=i.created_at
+    and i.merged_into_incident_id is null
+    and d.type_label is not distinct from i.type
+    and d.owner_user_id is not distinct from i.responsible_at_event_user_id
+    and (d.event_snapshot->>'observed_plate') is not distinct from i.observed_plate
+    and (d.event_snapshot->>'infraction_plate') is not distinct from i.infraction_plate
+    and i.photo_url like 'storage:%';
+  if eligible<>expected then
+    raise exception 'Reviewed recovery IDs changed or invalid: selected %, eligible %',
+      expected,eligible;
+  end if;
+  update public.parking_notification_dispatch d
+     set release_state='approved'
+   where d.community_id=target_community and d.id=any(reviewed_dispatch_ids)
+     and d.origin='recovery' and d.event_type='incident.created'
+     and d.release_state='held' and d.state='pending' and d.attempts=0;
+  get diagnostics approved=row_count;
+  if approved<>expected then
+    raise exception 'Recovery approval changed concurrently: selected %, updated %',
+      expected,approved;
+  end if;
+  return approved;
+end;
+$$;
+revoke all on function private.parking_approve_recovery_ids(uuid,uuid[])
+  from public,anon,authenticated;
+grant execute on function private.parking_approve_recovery_ids(uuid,uuid[]) to service_role;
+comment on function private.parking_approve_recovery_ids(uuid,uuid[]) is
+  'Exact-ID only approval of original recovery HELD, still no sending.';
