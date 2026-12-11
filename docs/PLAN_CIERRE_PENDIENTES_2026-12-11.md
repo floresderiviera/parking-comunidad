@@ -81,3 +81,15 @@ Se incorporó al mismo PR #129 una herramienta offline para clasificar el JSON e
 - tools/notification-review/README.md: instrucciones y límites.
 
 Con el inventario del operador del 11/12 se comprobaron **54** registros, **34 sin dispatch / 6 held / 14 live approved pending**; ninguna fila se autoriza para envío. **N-01 permanece EN REVISIÓN** hasta cruzar foto real, identidad, destinatarios, reservas y entregas externas. No se ha implementado todavía el mecanismo de envío de N-02; no declarar cerrado N-05. Las matrículas reales y el CSV generado NO se han añadido al repositorio.
+
+## N-02 — propuesta tecnica en el mismo PR (NO desplegada)
+
+Nueva migracion versionada `20261211200000_reviewed_open_legacy_backlog.sql` y seleccion protegida de `origin=reviewed_open` en worker:
+- Exclusivamente incidencias Abiertas **anteriores al 07/12 00:00 Madrid** y sin grouped dispatch ni legacy \`sent\`, seleccionadas por UUID individual.
+- La preparacion usa el **estado actual observado** con marcador \`review_source=current_open_reconciliation\`: NO pretende convertirlo en snapshot original inmutable.
+- Los nuevos dispatches se crean **held**. La aprobacion es por IDs de dispatch exactos y no envia correos.
+- Worker solo acepta esta via cuando se especifica origen exacto \`reviewed_open\`, lista de IDs, cuts validados, kill switch off, opt-in on y dry-run off; NO entra en NEW_EVENTS ni en los 6 recovery/held.
+- El worker comprueba de nuevo que continua Abierta, tipo/matricula no cambiaron, foto original registrable y envio legacy no realizado; incidencias inconsistentes quedan bloqueadas.
+- Esta implementacion es CANDIDATA: requiere pruebas completas de SQL y worker, revision de responsable, evidencia historica y destinatarios, y autorizacion de migracion separada. No ejecutar DB push indiscriminado (existe otra migracion documental pendiente). Ningun correo se ha enviado por este cambio.
+
+**Estado N-02: implementacion propuesta en PR, NO OPERATIVA y NO CERRADA.**
