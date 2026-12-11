@@ -20,7 +20,7 @@ const route=vm.runInNewContext(
 const communityId='00000000-0000-4000-8000-000000000101';
 const dispatchId='00000000-0000-4000-8000-000000000105';
 
-function harness({root=false,roles=['ADMIN'],failQuery=false}={}){
+function harness({root=true,roles=['ADMIN'],failQuery=false}={}){
   const invoked=[];
   const sb={
     from(table){
@@ -67,7 +67,7 @@ test('all five synthetic previews reach the Edge unchanged, without dispatch or 
     assert.equal(body.community_id,communityId);
   }
 });
-test('synthetic previews require ADMIN or ROOT and only allow enumerated scenarios',async()=>{
+test('synthetic previews require ROOT and only allow enumerated scenarios',async()=>{
   for(const scenario of ['send','undefined','',null,'created?dispatch_id=evil',
     '../incident-created',42]){
     const h=harness();
@@ -75,10 +75,13 @@ test('synthetic previews require ADMIN or ROOT and only allow enumerated scenari
       /Escenario sintético no permitido/);
     assert.equal(h.invoked.length,0);
   }
-  const guest=harness({roles:[]});
+  const guest=harness({root:false,roles:[]});
   await assert.rejects(guest.call({command:'preview-synthetic',scenario:'created'}),
-    /ADMIN requerido/);
+    /ROOT requerido/);
   assert.equal(guest.invoked.length,0);
+  const adminOnly=harness({root:false,roles:['ADMIN']});
+  await assert.rejects(adminOnly.call({command:'preview-synthetic',scenario:'created'}),/ROOT requerido/);
+  assert.equal(adminOnly.invoked.length,0);
   const root=harness({root:true,roles:[]});
   await root.call({command:'preview-synthetic',scenario:'approved'});
   assert.equal(root.invoked.length,1);
@@ -105,4 +108,16 @@ test('real preview and SEND remain separate from synthetic route',async()=>{
   const unsupported=harness();
   await assert.rejects(unsupported.call({command:'queue-release'}),/Comando de prueba no autorizado/);
   assert.equal(unsupported.invoked.length,0);
+});
+
+test('non-ROOT ADMIN cannot list, preview or send using the private mail router',async()=>{
+  for(const payload of [
+    {command:'list'}, {command:'preview',dispatchId},
+    {command:'send',dispatchId,reviewedFingerprint:'f'.repeat(64),
+      confirmedRecipient:'attacker@example.invalid',confirmation:'ENVIAR PRUEBA'}
+  ]){
+    const h=harness({root:false,roles:['ADMIN']});
+    await assert.rejects(h.call(payload),/ROOT requerido/);
+    assert.deepEqual(h.invoked,[]);
+  }
 });

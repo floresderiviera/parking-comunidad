@@ -1214,7 +1214,7 @@ Object.assign(PARKING_UI_EN_EXACT,{
   "Disponible": "Available",
   "No disponible o no verificado": "Unavailable or unverified",
   "La vista previa utiliza las mismas variables y evidencia del envío; no confirma que la aplicación principal esté actualizada.": "The preview uses the same variables and evidence as sending; it does not confirm the main app is updated.",
-  "Enviar UNA prueba a mi correo verificado": "Send ONE test to my verified email",
+  "Enviar UNA prueba al destinatario autorizado": "Send ONE test to the authorized recipient",
   "Solo después de tu confirmación, sin modificar la cola real.": "Only after your confirmation, without modifying the live queue.",
   "Envío deshabilitado: requiere lista de eventos, autorización independiente y validación de enlaces.": "Sending disabled: an event allowlist, independent approval and verified links are required.",
   "No reintentar: una respuesta incierta exige conciliación manual.": "Do not retry: an uncertain response needs manual reconciliation.",
@@ -4365,9 +4365,11 @@ async function configurationView(initialTab='identity'){
   try{
     const editable=canConfigure();
     const systemAccess=canViewSystem();
+    // Operational mail testing is ROOT-only; an ADMIN cannot access this tab.
+    const mailTestAccess=state.user?.IsRoot===true&&systemAccess;
     if(!editable)initialTab='data';
     if(initialTab==='system'&&!systemAccess)initialTab=editable?'identity':'data';
-    if(initialTab==='mail-test'&&!systemAccess)initialTab=editable?'identity':'data';
+    if(initialTab==='mail-test'&&!mailTestAccess)initialTab=editable?'identity':'data';
     if(initialTab==='compliance'&&!editable)initialTab='data';
     const s=editable?await call('getSettings'):appSettings();
     $('#main').innerHTML=`<div class="head"><div><div class="eyebrow">CONFIGURACIÓN</div><h1>Configuración</h1><div class="muted">${systemAccess?'Identidad, carga inicial de datos y estado técnico del sistema.':editable?'Identidad y carga inicial de viviendas y propietarios.':'Carga inicial de viviendas y propietarios.'}</div></div></div>
@@ -4376,7 +4378,7 @@ async function configurationView(initialTab='identity'){
         ${editable?'<button type="button" class="config-tab" data-config-tab="compliance">Índice de Cumplimiento</button>':''}
         <button type="button" class="config-tab" data-config-tab="data">Datos</button>
         ${systemAccess?'<button type="button" class="config-tab" data-config-tab="system">Sistema</button>':''}
-        ${systemAccess?'<button type="button" class="config-tab" data-config-tab="mail-test">Pruebas de correo</button>':''}
+        ${mailTestAccess?'<button type="button" class="config-tab" data-config-tab="mail-test">Pruebas de correo</button>':''}
       </div>
       <div id="config-panel"></div>`;
     const panel=$('#config-panel'),tabs=[...document.querySelectorAll('[data-config-tab]')];
@@ -4445,7 +4447,7 @@ async function configurationView(initialTab='identity'){
     }
 
     async function renderMailTest(){
-      if(!systemAccess)return editable?renderIdentity():renderData();
+      if(!mailTestAccess)return editable?renderIdentity():renderData();
       setActive('mail-test');
       await adminMailTestView(panel);
     }
@@ -7188,7 +7190,7 @@ async function adminMailTestView(panel){
     '<div id="mail-preflight-result" aria-live="polite" class="system-legacy-note">Comprobación pendiente.</div>'+
     '</section>'+
     '<section class="card">'+
-    '<div class="eyebrow">ADMIN · PRUEBAS CONTROLADAS</div>'+
+    '<div class="eyebrow">ROOT · PRUEBAS CONTROLADAS</div>'+
     '<h2>'+copy.previewTitle+'</h2>'+
     '<p class="muted">'+copy.previewIntro+'</p>'+
     '<div class="message">'+copy.previewMessage+'</div>'+
@@ -7336,7 +7338,7 @@ async function adminMailTestView(panel){
         (isRequest?'':'<p class="muted">'+historicalNote+'</p>')+
         '<p class="muted">La vista previa utiliza las mismas variables y evidencia del envío; no confirma que la aplicación principal esté actualizada.</p>'+
         '<button type="button" class="secondary" id="mail-test-send" '+
-        (eligible&&enabled&&!result.previewOnly?'':'disabled')+'>Enviar UNA prueba a mi correo verificado</button>'+
+        (eligible&&enabled&&!result.previewOnly?'':'disabled')+'>'+esc(uiText('Enviar UNA prueba al destinatario autorizado'))+'</button>'+
         '<p class="muted">'+esc(sendNote)+'</p>'+
         '<div id="mail-test-send-result" aria-live="polite"></div></div>';
       const send=box.querySelector('#mail-test-send');

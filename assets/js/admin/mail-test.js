@@ -105,7 +105,7 @@ async function adminMailTestView(panel){
     '<div id="mail-preflight-result" aria-live="polite" class="system-legacy-note">Comprobación pendiente.</div>'+
     '</section>'+
     '<section class="card">'+
-    '<div class="eyebrow">ADMIN · PRUEBAS CONTROLADAS</div>'+
+    '<div class="eyebrow">ROOT · PRUEBAS CONTROLADAS</div>'+
     '<h2>'+copy.previewTitle+'</h2>'+
     '<p class="muted">'+copy.previewIntro+'</p>'+
     '<div class="message">'+copy.previewMessage+'</div>'+
@@ -253,7 +253,7 @@ async function adminMailTestView(panel){
         (isRequest?'':'<p class="muted">'+historicalNote+'</p>')+
         '<p class="muted">La vista previa utiliza las mismas variables y evidencia del envío; no confirma que la aplicación principal esté actualizada.</p>'+
         '<button type="button" class="secondary" id="mail-test-send" '+
-        (eligible&&enabled&&!result.previewOnly?'':'disabled')+'>Enviar UNA prueba a mi correo verificado</button>'+
+        (eligible&&enabled&&!result.previewOnly?'':'disabled')+'>'+esc(uiText('Enviar UNA prueba al destinatario autorizado'))+'</button>'+
         '<p class="muted">'+esc(sendNote)+'</p>'+
         '<div id="mail-test-send-result" aria-live="polite"></div></div>';
       const send=box.querySelector('#mail-test-send');
