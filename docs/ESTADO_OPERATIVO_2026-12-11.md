@@ -411,3 +411,19 @@ ORDER BY d.next_attempt_at,d.id;
 ```
 
 **Mantenimiento:** este nuevo corte documental prevalece sobre fotografias anteriores del mismo archivo. No reabrir Q-01; PRO #125 sigue separado.
+
+## Seguimiento de tres cierres automáticos aplazados — datos del operador (12/12/2026)
+
+**Fuente de evidencia:** consulta de solo lectura ejecutada por el operador en Supabase SQL Editor y compartida en conversación; la hora exacta de ejecución no se facilitó. Estado en ese momento:
+
+| dispatch_id | state | attempts | next_attempt_at (Madrid) | last_error | provider_message_id |
+|---|---|---:|---|---|---|
+| `4bb709b5-5658-4225-a9a0-61c848773f91` | pending | 0 | 2026-12-12 00:59:59.999 | NULL | NULL |
+| `b156bd95-10b0-4a81-bcec-aa114bc3b260` | pending | 0 | 2026-12-12 00:59:59.999 | NULL | NULL |
+| `f3fd416b-24c3-472d-a5d4-78001ed0f0e0` | pending | 0 | 2026-12-12 00:59:59.999 | NULL | NULL |
+
+El SQL de la consulta marcó los tres como `Aplazado`. Esto indica que, **en el momento de la consulta**, `next_attempt_at > now()`. `attempts=0`, `last_error=NULL` e ID Resend ausente son compatibles con aplazamiento **antes de enviar**, como hace el guard de cuota. No se puede determinar la razón exacta sin `GET /usage`/logs. El vencimiento registrado coincide con 00:00 UTC = 01:00 hora peninsular; pasada esa fecha el Cron (cada 15 minutos según la última evidencia) puede volver a seleccionarlos **solo si** cuota diaria y mensual, gates, condición del expediente y cola siguen correctos. No implica entrega o envío garantizado.
+
+**Verificación posterior, solo lectura:** volver a ejecutar SQL de estado por estos IDs, revisar cambios a `sent` con `provider_message_id` y contrastar Cron y Resend `delivered`. No forzar `next_attempt_at`, liberar filas `held`, alterar cutoffs o repetir mensajes.
+
+**Estado de release documental:** PR #143 fusionado en PRE; CI `48896000784` success y Pages `48896925122` success. Esta observación es posterior a #143 y debe mantenerse como seguimiento documental independiente; sin cambios de backend, mail, PRO o usuarios reales.
