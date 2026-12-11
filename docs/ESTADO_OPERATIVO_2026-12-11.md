@@ -75,3 +75,7 @@ La consulta SQL actual confirmó que la migración `20261209183000_official_docu
 - [Checklist](NOTIFICATIONS_ACTIVATION_CHECKLIST.md)
 - [Manual ES](user-manual/Manual_Usuario_Parking_Comunidad_ES.md) · [Manual EN](user-manual/Community_Parking_User_Manual_EN.md)
 - [Decisiones](DECISIONS.md) · [Contexto](PROJECT_CONTEXT.md) · [Migraciones](MIGRATION_STATUS.md)
+
+## Seguimiento de pendientes
+
+[Registro único de prioridades, estados y criterios de cierre](PLAN_CIERRE_PENDIENTES_2026-12-11.md). Mantener este registro sincronizado antes de marcar un tema como finalizado.

@@ -34,3 +34,7 @@ Documentos actualizados en este mismo trabajo: [manual ES](docs/user-manual/Manu
 ## Actualizacion operativa 11/12/2026
 
 La prueba ROOT de `1321LBC` llego al buzon tecnico y sus permisos temporales se revocaron. Objetivo de recuperacion: las 54 incidencias que siguen `Abierta`, sin fecha minima (14 live approved pending, 6 recovery held pending, 34 sin dispatch). No se autorizo envio general. PR #127 fusionado en PRE; PR #125 hacia PRO sigue abierto con conflictos. Los PDF/DOCX de manuales siguen historicos. [Estado vigente](docs/ESTADO_OPERATIVO_2026-12-11.md).
+
+## Lista de cierre y seguimiento
+
+[Plan único de pendientes, prioridades y criterios de cierre (11/12/2026)](docs/PLAN_CIERRE_PENDIENTES_2026-12-11.md). Las notificaciones históricas de 54 incidencias Abiertas y la automatización futura son la prioridad P0. El plan evita reabrir pruebas y trabajos ya completados.

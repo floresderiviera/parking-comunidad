@@ -47,3 +47,6 @@ No reabrir filas históricas; no realizar envíos duplicados por Resend y Apps S
 - [ ] Aprobar envío operativo de la lista exacta y conciliar aceptación/recepción.
 - [ ] Activar por separado 4 eventos futuros y Weekly con XLSX.
 [Estado vigente](ESTADO_OPERATIVO_2026-12-11.md).
+
+
+**Control de cierres:** usar el [plan único de pendientes](PLAN_CIERRE_PENDIENTES_2026-12-11.md) para aprobar e identificar la secuencia N-01 a N-07, sin repetir la prueba ROOT.
