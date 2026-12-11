@@ -96,24 +96,28 @@ Cada vivienda dispone de **dos plazas simultáneas para coches**. Puedes tener m
 
 Cada coche tiene **su propio QR**, que no debes intercambiar con otro. Si cambias la plaza entre dos coches registrados, **ambos conservan su QR original**. Si un vehículo se suspende o da de baja, su QR anterior deja de ser válido. **Las motos no utilizan QR.**
 
-## 6. Asignar, cambiar o liberar una plaza
+## 6. Cambiar qué coche aparca desde Inicio
 
-Si tienes un coche **Desasignado** y quieres utilizarlo:
+Si tienes un coche registrado **sin plaza**, puedes ponerlo a aparcar desde **Inicio → Mis viviendas**, sin darlo de baja ni introducirlo como temporal.
 
-1. Abre **Mis vehículos**, busca ese coche y pulsa **Asignar slot**.
-2. Elige **Slot 1** o **Slot 2**.
-3. Comprueba si la plaza está libre o si la ocupa otra matrícula.
-4. Si ya hay otro coche, lee el aviso y confirma expresamente qué vehículo dejará de ocuparla.
-5. Comprueba los estados: el coche entrante queda **Activo** con plaza y el saliente queda **Desasignado**, sin plaza. **Sus QR no cambian.**
+1. Abre **Inicio** y busca la tarjeta de **tu vivienda**.
+2. Pulsa **Cambiar coche de plaza**. Si el botón está desactivado, primero registra el otro coche en esa vivienda.
+3. En **1. ¿Qué coche quieres que aparque?**, selecciona la matrícula del coche que está **en reserva**.
+4. En **2. ¿En qué plaza va a aparcar?**, elige **Slot 1** o **Slot 2**. La aplicación muestra si está libre o qué coche la ocupa.
+5. Comprueba el cuadro **Antes / Después**. Verás exactamente qué coche ocupará cada plaza y cuál pasará a reserva.
+6. Marca la casilla de confirmación **solo cuando hayas comprobado ambas matrículas**. Hasta entonces el botón de guardar permanece desactivado.
+7. Pulsa **Confirmar cambio de coche** o **Confirmar asignación de plaza**. Espera al resultado; la aplicación vuelve a mostrar Inicio actualizado.
 
 ![Ejemplo de asignación de plaza e intercambio de coches](media/plazas-es.svg)
-*Antes de confirmar, comprueba cuidadosamente ambas matrículas.*
+*Ejemplo orientativo: comprueba las matrículas de tu vivienda en la aplicación.*
 
-Cuando la opción **Intercambiar vehículos** esté visible en **Inicio → Mis viviendas**, puedes empezar desde esa tarjeta eligiendo el coche en reserva. Si no aparece, utiliza las operaciones disponibles en **Mis vehículos**.
+**Qué cambia:** si la plaza elegida estaba ocupada, el coche saliente queda **Desasignado** y **no podrá aparcar** hasta recuperar una plaza. El coche entrante queda Activo con esa plaza. Si estaba libre, no se retira ningún coche.
 
-Para dejar una plaza libre sin cambiar de coche, abre **Acciones → Liberar slot** y confirma. El vehículo conservará su QR, pero **no podrá aparcar hasta tener una plaza asignada**.
+**Qué no cambia:** cada coche conserva su **QR propio**. No intercambies físicamente los códigos y no utilices una matrícula temporal para cambiar entre coches ya registrados.
 
-No uses una matrícula temporal para intercambiar coches que ya están registrados como habituales.
+Si otra persona modifica las plazas mientras preparas la operación, el sistema te pedirá volver a revisar los datos. **Si aparece un error después de confirmar, consulta Inicio antes de repetir**; no pulses varias veces para forzar el cambio.
+
+También puedes usar **Mis vehículos → Acciones → Asignar slot** cuando necesites gestionar las plazas desde la lista. Para dejar una plaza libre, utiliza **Liberar slot**; el coche conservará su QR, pero dejará de estar autorizado para aparcar.
 
 ## 7. Utilizar una matrícula temporal
 
