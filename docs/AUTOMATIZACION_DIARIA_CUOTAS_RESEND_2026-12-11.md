@@ -122,3 +122,62 @@ Para detener la automatización sin perder la cola: poner `OPERATIONAL_EMAILS_DI
 - Tras comparar la implementación de `resend-quota.ts` con [el contrato público de Resend](https://resend.com/changelog/account-usage-api) y [OpenAPI oficial](https://github.com/resend/resend-openapi/blob/main/resend.yaml), detectamos que el primer PR #133 validaba `generated_at`, **propiedad que no forma parte de `GET /usage`**. La validación rechazaría incluso respuestas correctas. **No desplegar ni activar el primer worker del PR #133 hasta integrar la corrección.**
 - Corrección propuesta: eliminar esa exigencia, seguir validando tipos `used/limit`, ventanas futuras `resets_at`, enviar petición de lectura con `cache:'no-store'`, y reforzar test con respuesta realista **sin `generated_at`** y casos de `resets_at` caducado o datos malformados. Esta corrección no cambia estados ni envía correos.
 - **Siguiente paso:** fusionar corrección solo tras CI verde; desplegar worker desde `supabase-poc` **con gates cerrados**; habilitar `PARKING_RESEND_USAGE_PREFLIGHT_ENABLED=true` con `PARKING_RESEND_QUOTA_GUARD_ENABLED=true`, verificar `quotaPreflight.reason` antes de abrir envíos. No hace falta crear una nueva clave.
+
+
+## 8. Preflight confirmado y habilitación por única vez — 11/12/2026, 20:30 Madrid
+
+El operador confirmó que v126 de `parking-notifications` estaba activa y que el Cron #1 había ejecutado a las 20:30 Madrid con HTTP 200, `quotaPreflight.reason=QUOTA_OK`, `quotaPreflight.allowed=true`, `dryRun=true` y `reviewedBacklog.mode=REVIEWED_BACKLOG_DISABLED`. Esto **valida la Usage API real sin enviar mensajes**. El `retryAt=2026-12-11T19:45:05.758Z` es el próximo intervalo de comprobación de la API, **no el momento de renovación de cuota** ni un permiso para los históricos. El último saldo de Resend era 95/100 diarios; con reserva histórica de 10, el sistema **no debería enviar hoy** salvo que la cuota se haya renovado.
+
+**Comprobación de inventario, solo lectura, antes de abrir gates:**
+
+```sql
+SELECT
+  COUNT(*) AS total_historicos,
+  COUNT(*) FILTER (
+    WHERE release_state='approved' AND state='pending'
+      AND event_type='incident.created'
+      AND event_snapshot->>'review_source'='current_open_reconciliation'
+  ) AS pendientes_aprobados,
+  COUNT(*) FILTER (
+    WHERE state='sent' AND provider_message_id IS NOT NULL
+  ) AS enviados_con_id_resend
+FROM public.parking_notification_dispatch
+WHERE origin='reviewed_open'
+  AND community_id='0068edd8-0a83-4579-a9c1-1a3e099c8512'::uuid;
+```
+
+Resultado esperado por último corte: **34, 26, 8**, respectivamente; si difiere, inspeccionar antes de abrir envío real.
+
+**Preparación (todos los envíos siguen bloqueados):**
+
+```bash
+supabase secrets set \
+  OPERATIONAL_EMAILS_DISABLED=true \
+  PARKING_EMAIL_DRY_RUN=true \
+  PARKING_GROUPED_EMAIL_ENABLED=false \
+  PARKING_GROUPED_NEW_EVENTS_ENABLED=false \
+  PARKING_GROUPED_WEEKLY_AUTO_ENABLED=false \
+  PARKING_GROUPED_ALLOWED_DISPATCH_IDS=none \
+  PARKING_RESEND_QUOTA_GUARD_ENABLED=true \
+  PARKING_RESEND_USAGE_PREFLIGHT_ENABLED=false \
+  PARKING_REVIEWED_OPEN_INCIDENT_BACKLOG_ENABLED=true \
+  PARKING_REVIEWED_OPEN_INCIDENT_AUTO_DRAIN_ENABLED=true \
+  PARKING_REVIEWED_OPEN_INCIDENT_AUTO_COMMUNITY_ID=0068edd8-0a83-4579-a9c1-1a3e099c8512 \
+  --remote=tefnzjvylcvffnorgzls
+```
+
+Se usa el valor no válido `none` como **inhabilitación intencional de la lista manual del outbox**: `releaseIds('none')` produce lista vacía, evitando que aprobaciones antiguas ajenas al histórico salgan accidentalmente en la vía manual cuando abramos los gates. En modo `reviewed_open` auto, la lista de IDs históricos no se usa; solo se seleccionan filas aprobadas aún pendientes de esta comunidad.
+
+**Activación de recuperación histórica, una sola vez (es una acción externa de envío real):**
+
+```bash
+supabase secrets set \
+  OPERATIONAL_EMAILS_DISABLED=false \
+  PARKING_EMAIL_DRY_RUN=false \
+  PARKING_GROUPED_EMAIL_ENABLED=true \
+  --remote=tefnzjvylcvffnorgzls
+```
+
+La siguiente ejecución del Cron consultará los destinatarios reales y la cuota **por cada aviso**. Con 95/100 y una reserva de diez para operativa futura, se espera `reviewedBacklog.quotaDeferred=1`, sin envío histórico, hasta que la API declare nueva cuota; `next_attempt_at` queda guardado y se reintenta en las próximas ejecuciones del Cron. No repetir comandos diarios ni volver a seleccionar IDs. Tras la primera ejecución comprobar `reviewedBacklog` y el desglose de dispatches para descubrir cualquier rechazo, error o bloqueo. Si existe aceptación ambigua en Resend, poner los gates en OFF y conciliar antes de reintentar.
+
+**Alcance:** se automatiza la recuperación de los 26 históricos solamente. La activación permanente de incidentes y solicitudes **nuevos** requiere su propio QA, cutoff y bandera `PARKING_GROUPED_NEW_EVENTS_ENABLED`; el semanal requiere verificación individual. No confundir la prueba `QUOTA_OK` de un destinatario de preflight con autorización de envío de todo el histórico.
