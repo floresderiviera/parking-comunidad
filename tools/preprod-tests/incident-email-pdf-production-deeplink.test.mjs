@@ -16,7 +16,7 @@ const appUrl='https://floresderiviera.github.io/parking-comunidad/index.html';
 const pdf=new Blob([new TextEncoder().encode('%PDF-1.7\nexample\n%%EOF')],{type:'application/pdf'});
 const html=new Blob(['<html>not a PDF</html>'],{type:'text/html'});
 
-const start=admin.indexOf('async function downloadIncidentPdfFromEmailLink(');
+const start=admin.indexOf('function incidentPdfFilename(');
 const finish=admin.indexOf('async function generateIncidentPdf(',start);
 assert.ok(start>0&&finish>start,'Expected direct email download helper');
 const isolated=admin.slice(start,finish);
@@ -25,8 +25,10 @@ const authEnd=auth.indexOf('async function init()',authStart);
 assert.ok(authStart>0&&authEnd>authStart,'Expected direct PDF auth handler');
 const isolatedAuth=auth.slice(authStart,authEnd);
 
-function fixture({url=signed,received=pdf,missing=false,status=200,query='?openIncident='+id+'&viewPdf=1'}={}){
+function fixture({url=signed,received=pdf,missing=false,status=200,query='?openIncident='+id+'&viewPdf=1',roles=['ADMIN'],caseState='Cerrada'}={}){
   const events=[];
+  const row={ID_Incidencia:id,Estado:caseState,Bloque:'7',Planta:'1',Apartamento:'A',
+    MatriculaObservada:'8638GVT'};
   class TestURL extends URL {
     static createObjectURL(){events.push('object-created');return 'blob:test-pdf';}
     static revokeObjectURL(){events.push('object-revoked');}
@@ -47,7 +49,7 @@ function fixture({url=signed,received=pdf,missing=false,status=200,query='?openI
   const location={href:appUrl+query,search:query,assign(p){events.push('navigate:'+p);}};
   const context=vm.createContext({
     URL:TestURL,URLSearchParams,location,
-    window:{parkingSupabase:{supabaseUrl:api}},
+    window:{parkingSupabase:{supabaseUrl:api}},state:{user:{IsRoot:false}},userRoles:()=>roles,
     document:{body:{appendChild(){events.push('append');}},
       createElement(tag){assert.equal(tag,'a');return link;}},
     Blob,TextEncoder,setTimeout:()=>0,
@@ -56,6 +58,8 @@ function fixture({url=signed,received=pdf,missing=false,status=200,query='?openI
     t:(key)=>key,esc:(value)=>String(value),
     call:async(action,args)=>{
       events.push('call:'+action);
+      if(action==='listIncidentsPayload')return {rows:[row]};
+      if(action==='ownerBundle')return {incidents:[row]};
       assert.equal(action,'downloadIncidentPdf');
       assert.equal(args.id,id);
       return missing?{missing:true}:{url};
@@ -76,12 +80,19 @@ test('PDF_URL downloads the private authenticated PDF without incident navigatio
   assert.equal(await f.context.handle(),true);
   assert.ok(f.events.includes('call:downloadIncidentPdf'));
   assert.ok(f.events.includes('fetch:'+signed));
-  assert.ok(f.events.includes('download:Informe_Incidencia_'+id+'.pdf'));
+  assert.ok(f.events.includes('download:Informe_Bloque_7_1A_8638GVT_'+id.toUpperCase()+'.pdf'));
   assert.ok(f.events.some(x=>x.startsWith('clean:')&&!x.includes('viewPdf')&&!x.includes('openIncident')));
   assert.ok(f.app.innerHTML.includes('mailPdf.title'));
   assert.equal(f.statusElement.textContent,'mailPdf.started');
   assert.equal(f.retry.hidden,false,'manual fallback stays available if browser blocks automatic download');
   assert.equal(f.events.some(x=>x.startsWith('navigate:')),false);
+});
+test('owner uses same historical filename contract without ADMIN list',async()=>{
+  const f=fixture({roles:['PROPIETARIO']});
+  assert.equal(await f.context.handle(),true);
+  assert.ok(f.events.includes('call:ownerBundle'));
+  assert.ok(f.events.includes('download:Informe_Bloque_7_1A_8638GVT_'+id.toUpperCase()+'.pdf'));
+  assert.equal(f.events.includes('call:listIncidentsPayload'),false);
 });
 test('CASE_URL and invalid PDF links do not initiate download',async()=>{
   for(const query of ['?openIncident='+id,
@@ -119,6 +130,8 @@ test('authenticated session and post-login call the direct handler before shell 
 });
 test('signed URL is requested through authorized route, not embedded in email or public HTML',()=>{
   assert.match(admin,/await call\('downloadIncidentPdf',\{id\}\)/);
+  assert.match(admin,/return incidentPdfFilename\(row\)/);
+  assert.match(admin,/anchor\.download=filename/);
   assert.match(admin,/signed\.origin!==new URL\(apiUrl\)\.origin/);
   assert.match(admin,/blob\.slice\(0,5\)\.text\(\)/);
   assert.doesNotMatch(isolated,/sendViaResend|processGroupedDispatch/);
