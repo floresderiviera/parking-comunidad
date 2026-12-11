@@ -60,3 +60,13 @@ Pendiente derivado (si procede):
 - [Manual de email ROOT](MAIL_ROOT_ONE_SHOT_TEST_2026-12-11.md)
 - [Checklist de activación](NOTIFICATIONS_ACTIVATION_CHECKLIST.md)
 - [PDF/manuales de usuario](user-manual/README.md)
+
+## Estrategia de entrega integral acordada — 11/12/2026
+
+**No abrir PR independientes** para resolver los puntos N-01 a N-08, D-01/D-02 y Q-01. Reutilizar [PR #129](https://github.com/floresderiviera/parking-comunidad/pull/129) como rama única de integración de la entrega; al momento de esta decisión es Draft y solo contiene documentación. La publicación y el envío real siguen sin autorizarse. Cuando haya código probado, actualizar título y descripción del PR de documentación a release integral antes de revisión; no presentarlo como release terminado.
+
+**Orden de cierre:** (1) resolver recuperación de todas las incidencias Abiertas elegibles, incluidas 34 sin dispatch y 6 held, sin envíos hasta aprobación del lote; (2) activar y validar cuatro tipos futuros y weekly XLSX; (3) comprobar por E2E el intercambio desde Inicio de propietarios del PR #127 **ya fusionado en PRE**, sin rehacerlo; (4) regenerar manuales DOCX/PDF ES/EN que realmente abre la app desde `assets/js/auth-navigation.js`; (5) aceptación integral y CI verde; (6) una promoción controlada a PRO.
+
+**Aclaración técnica:** un solo PR de integración y un paquete de release **no** implica una sola operación técnica. Frontend Pages, Edge, SQL pendiente y secretos son superficies independientes en backend compartido: cambios autorizados, con rollback y pruebas de aceptación. No ejecutar migración documental sin demostrar necesidad. Para PRO, **reutilizar/actualizar PR #125** existente solo en fase de promoción, sin abrir un PR nuevo por cada tarea; su estado Draft conflictivo requiere reconciliación previa. Ni PR #41 de backups ni PR #10 de cumplimiento v2 se fusionan por arrastre en esta entrega sin evaluación y aprobación separadas.
+
+**No cerrar Q-01 por merge de #127:** la función está en PRE pero falta aceptación E2E y comprobación PRO. La primera prioridad operativa continúa siendo cerrar las notificaciones, no añadir nuevas funcionalidades.
