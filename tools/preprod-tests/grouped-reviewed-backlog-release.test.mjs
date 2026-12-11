@@ -28,6 +28,7 @@ function fixture(rows,settings={}){
     in(k,v){queries.push(['in',k,[...v]]);this.pred.push(x=>v.includes(x[k]));return this;}
     gte(k,v){queries.push(['gte',k,v]);this.pred.push(x=>String(x[k]??'')>=v);return this;}
     lt(k,v){queries.push(['lt',k,v]);this.pred.push(x=>String(x[k]??'')<v);return this;}
+    contains(k,v){queries.push(['contains',k,v]);this.pred.push(x=>x[k]&&Object.entries(v).every(([p,w])=>x[k][p]===w));return this;}
     order(){return this;}
     limit(n){this.limitN=n;return this;}
     update(patch){mutations.push(patch);return this;}
@@ -102,5 +103,46 @@ test('no reviewed candidates cannot send even with dryRun=false',async()=>{
   const f=fixture([row(1,{release_state:'held'}),row(2,{state:'sent'})],{dryRun:false});
   const out=await run(f);
   assert.deepEqual(out,{mode:'GROUPED',sent:0,failed:0,blocked:0});
+  assert.equal(f.sends,0);assert.equal(f.mutations.length,0);
+});
+
+const beforeRecovery='2026-12-02T09:00:00.000Z';
+const preparedAfterFutureCutoff='2026-12-11T15:00:00.000Z';
+const frozen={review_source:'current_open_reconciliation'};
+test('reviewed_open is exact-ID, marker-only and pre-Dec7 despite a later queue timestamp',async()=>{
+  const valid=row(1,{origin:'reviewed_open',event_at:beforeRecovery,
+    created_at:preparedAfterFutureCutoff,event_snapshot:frozen});
+  const f=fixture([
+    valid,
+    row(2,{origin:'reviewed_open',release_state:'held',event_at:beforeRecovery,
+      created_at:preparedAfterFutureCutoff,event_snapshot:frozen}),
+    row(3,{origin:'reviewed_open',event_at:beforeRecovery,
+      created_at:preparedAfterFutureCutoff,event_snapshot:{}}),
+    row(4,{origin:'reviewed_open',event_at:old,
+      created_at:preparedAfterFutureCutoff,event_snapshot:frozen}),
+    row(5,{origin:'reviewed_open',event_at:beforeRecovery,
+      created_at:old,event_snapshot:frozen}),
+    row(6,{origin:'live',event_at:beforeRecovery,
+      created_at:preparedAfterFutureCutoff,event_snapshot:frozen}),
+    row(7,{origin:'reviewed_open',event_type:'request.created',event_at:beforeRecovery,
+      created_at:preparedAfterFutureCutoff,event_snapshot:frozen})
+  ],{reviewedOpenIncidentOrigin:'reviewed_open'});
+  const out=await run(f);
+  assert.deepEqual(out,{mode:'DRY_RUN_REVIEWED_BACKLOG',sent:0,failed:0,blocked:1});
+  assert.equal(f.sends,0);assert.equal(f.mutations.length,0);
+  assert.ok(f.queries.some(q=>q[0]==='contains'&&q[1]==='event_snapshot'&&
+    q[2].review_source==='current_open_reconciliation'));
+  assert.ok(f.queries.some(q=>q[0]==='lt'&&q[1]==='event_at'&&
+    q[2]==='2026-12-06T23:00:00.000Z'));
+  assert.equal(f.queries.some(q=>q[0]==='lt'&&q[1]==='created_at'),false);
+});
+test('reviewed_open without approved provenance never reaches send, even live mode',async()=>{
+  const f=fixture([
+    row(1,{origin:'reviewed_open',created_at:preparedAfterFutureCutoff,
+      event_at:beforeRecovery,event_snapshot:{}}),
+    row(2,{origin:'reviewed_open',release_state:'held',
+      created_at:preparedAfterFutureCutoff,event_at:beforeRecovery,event_snapshot:frozen})
+  ],{reviewedOpenIncidentOrigin:'reviewed_open',dryRun:false});
+  assert.deepEqual(await run(f),{mode:'GROUPED',sent:0,failed:0,blocked:0});
   assert.equal(f.sends,0);assert.equal(f.mutations.length,0);
 });
