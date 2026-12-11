@@ -159,3 +159,17 @@ PRE confirmó después del deploy:
 La migración de datos y el backend JIT fueron validados en **staging** según `docs/FINAL_MIGRATION_VALIDATION.md` y `docs/AUTH_JIT_MIGRATION.md`; **la aplicación no tiene paridad funcional productiva acreditada y NO hubo cutover**. El importador reproducible está en `tools/sheet-import`: modo predeterminado dry-run; `--apply` exige credenciales de servidor, checksum exacto del XLSX revisado y autorización independiente.
 
 Leer para esa línea de trabajo: `docs/SHEET_DATA_PROFILE.md`, `docs/SUPABASE_DATA_MODEL.md`, `docs/AUTH_JIT_MIGRATION.md`, `docs/IMPORT_RUNBOOK.md`, `docs/RECONCILIATION_REPORT.md`, `docs/FINAL_MIGRATION_VALIDATION.md` y **`MIGRATION_STATUS.md` de la raíz**. Diferenciarlo de `docs/MIGRATION_STATUS.md`, que trata rollout/notificaciones. Los recuentos del histórico de octubre deben releerse según fecha. Antes de cutover: XLSX fresco, checksum, dry-run, reconciliación, cierre E2E y aprobación específica. No modificar Apps Script/Sheet productivos, `main`, URL /exec, TinyURL, QR impresos ni credenciales legacy por #115.
+
+## Anexo de continuidad — funcionalidad QR y documentación posterior a #115 (11/12/2026)
+
+Este documento conserva el **corte histórico del rollout #115**. Los estados de Edge, secrets, cron y correos de aquel corte no deben interpretarse como actuales; validar cada uno antes de operar.
+
+La integración PRE avanzó con PRs #116–#124. **PR #125** prepara por separado la promoción `supabase-poc → main`, todavía **Draft** y no fusionable por diferencias entre ramas. **PR #126** incorpora la regla de QR permanente y slots, también **Draft** y sin aplicar SQL.
+
+Contrato de negocio confirmado: un propietario puede registrar más coches que plazas; cada coche Activo o Desasignado conserva su QR individual, los Desasignados **no pueden estacionar**, el intercambio conserva el token de ambos. Suspendido y Baja invalidan el QR y requieren autorización administrativa y token nuevo para reactivar. Temporales rechaza toda matrícula ya registrada en la comunidad, sin excepciones por estado.
+
+Referencias de continuidad y manual:
+- [Manual de usuario ES](user-manual/Manual_Usuario_Parking_Comunidad_ES.md) · [EN](user-manual/Community_Parking_User_Manual_EN.md).
+- [Contrato de QR, Slot y revocación](VEHICLE_QR_SLOT_EXCHANGE_2026-12-11.md) · [Regla de temporales](TEMPORARY_PLATE_REGISTERED_GUARD_2026-12-11.md).
+- [Contexto actualizado](PROJECT_CONTEXT.md) · [ADR-22 y 23](DECISIONS.md).
+- **No desplegar** #126 ni ejecutar `db push` por este anexo. Manuales binarios PDF/DOCX requieren regeneración antes de darse por sincronizados.

@@ -138,3 +138,17 @@ Cambio únicamente de **presentación** y contrato de variable. No retroalimenta
 ## Estado de despliegue — 11/12/2026
 
 El SQL ROOT `20261210204000` está aplicado y protegido en la base compartida; la documental `20261209183000` sigue sin aplicar. Edge `parking-notifications` v74 ACTIVE y Pages PRE en `957913e`. Gates de correo y Cron permanecen bloqueados. No confundir estos despliegues con la integración productiva de Sheet/Apps Script: staging/JIT se validaron históricamente, pero el cutover continúa bloqueado. Ver [continuidad](CONTINUIDAD_QR_PARKING_2026-12-11_POST_ROLLOUT_PR115.md) y [estado de cutover](../MIGRATION_STATUS.md).
+
+## Anexo 11/12/2026 — identidad QR y autorización de estacionamiento (PR #126, sin desplegar)
+
+La identidad QR pertenece al **vehículo** (`vehicles.qr_token`), no al Slot ni a la vivienda. `Activo` + Slot 1/2 + QR vigente, sujeto a la vivienda, es la condición para que el escaneo pueda devolver `AUTORIZADO`. El coche `Desasignado` conserva el token para futuras reasignaciones, pero el scanner devuelve **`VEHICULO DESASIGNADO`**. La mera lectura de un QR nunca concede autorización.
+
+Las operaciones `public.assign_vehicle_slot` / `public.release_vehicle_slot` preservan los tokens al intercambiar o liberar plazas y deben ser **atómicas**, restringidas a vehículos de la misma vivienda y a estados Activo/Desasignado. El coche saliente libera Slot y conserva QR individual. Suspendido/Baja invalidan el token, no pueden cambiar Slot como si fueran reservas y necesitan reactivación administrativa con **token nuevo**. Una sustitución física nunca hereda el QR del anterior.
+
+El guard `public.validate_temporary_period()` rechaza como Temporal cualquier placa ya registrada como habitual en la misma comunidad (PR #123, migración remota comprobada); no mezclar Temporal e intercambio entre coches propios. Restricciones de temporal por fechas y solapamientos intactas.
+
+**Límites de arquitectura:** código propuesto en [PR #126](https://github.com/floresderiviera/parking-comunidad/pull/126), migración `20261211143000` aún sin aplicar. No modifica Edge, Resend, Cron, colas ni corte Sheet → Supabase. Guías: [manual ES](user-manual/Manual_Usuario_Parking_Comunidad_ES.md), [EN](user-manual/Community_Parking_User_Manual_EN.md), [modelo](SUPABASE_DATA_MODEL.md), [ADR-22](DECISIONS.md).
+
+### Evitar doble normalización QR (PR #126, 11/12/2026)
+
+La migración actualizada retira `vehicles_normalize_state_fields`, trigger previo a las actualizaciones que borraba el token de Desasignados **después** de que lo conservara `trg_vehicle_authorization_rules`. La función única `public.apply_vehicle_authorization_rules()` mantiene los controles de Moto, reservas, suspensión y baja. El registro de auditoría no cambia. Contrato y prueba: [QR/slots](VEHICLE_QR_SLOT_EXCHANGE_2026-12-11.md), `supabase/tests/038_qr_retention_slot_exchange.sql`.

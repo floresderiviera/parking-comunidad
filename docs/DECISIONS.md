@@ -61,3 +61,17 @@ El rollout #115 se cierra técnicamente sólo respecto de los componentes compro
 ## ADR-21 — 11/12/2026: staging Sheet/JIT no implica cutover
 
 La importación Sheet→Supabase y Auth JIT están validados históricamente en staging, pero sin paridad funcional productiva acreditada. `tools/sheet-import` usa dry-run por defecto y exige credenciales y checksum XLSX para APPLY. Mantener Apps Script/Sheet productivos, `main`, QR/URL históricos y credenciales legacy hasta completar E2E y los bloqueos del [estado de migración raíz](../MIGRATION_STATUS.md), reconciliación de XLSX fresco y autorización separada.
+
+## ADR-22 — 11/12/2026: QR individual persistente y autorización por plaza
+
+**Decisión funcional:** tres coches pueden estar registrados en una vivienda con solo dos plazas. El coche Desasignado **conserva su QR individual**, sin autorización para estacionar. El propietario puede liberar e intercambiar Slot 1/2 entre coches Activo/Desasignado de **la misma vivienda**, sin transferir ni regenerar el token de ninguno. Solo el coche Activo, con Slot 1/2 y credencial QR válida, está autorizado. El QR de reserva no es autorización.
+
+**Sanciones y bajas:** al pasar a Suspendido o Baja se libera plaza y se invalida el QR anterior de forma definitiva. El vehículo no puede intercambiar plaza ni recuperar el QR anterior. La reactivación requiere solicitud y aprobación ADMIN; una vez aprobada se genera un **token nuevo**, aunque el estado posterior sea Desasignado. Moto conserva el circuito sin QR ni plaza. La sustitución física de coche **no transfiere el QR** del coche sustituido.
+
+**Temporales:** es obligatorio rechazar cualquier matrícula habitual ya registrada de la misma comunidad, cualquiera que sea su estado (Activo/Desasignado/Suspendido/Baja). No se crea un temporal para intercambiar coches propios. Esta decisión **confirma** la restricción del PR #123, ya aplicada remotamente según comprobación del operador.
+
+**Implementación/estado:** [PR #126](https://github.com/floresderiviera/parking-comunidad/pull/126) en Draft; migración `20261211143000_vehicle_qr_permanent_slot_exchange.sql` y pruebas `038_qr_retention_slot_exchange.sql`. **Sin apply remoto, merge ni despliegue**; CI de BD pendiente de aprobar. Manuales operativos [ES](user-manual/Manual_Usuario_Parking_Comunidad_ES.md), [EN](user-manual/Community_Parking_User_Manual_EN.md); contrato técnico [QR/slots](VEHICLE_QR_SLOT_EXCHANGE_2026-12-11.md). No altera envío de correos, cron, recuperación histórica ni migración Sheet → Supabase.
+
+## ADR-23 — 11/12/2026: documentación obligatoria en el mismo PR
+
+Cada cambio funcional debe actualizar el manual **en español e inglés** y los Markdown pertinentes: contexto, decisión ADR, modelo/arquitectura si procede, runbook, pruebas y despliegue. El estado `código en PR`, `CI`, `merge`, `migración aplicada` y `funcionalidad disponible` se documenta por separado. Los PDF/DOCX del manual requieren regeneración y verificación visual cuando cambia el Markdown; mientras no se actualicen deben indicarse como históricos, para evitar instrucciones contradictorias.

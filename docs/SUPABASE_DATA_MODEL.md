@@ -52,3 +52,23 @@ Las pruebas pgTAP de permisos están en `supabase/tests/002_migration_security.s
 ## Índices principales
 
 Se indexan email sin distinguir mayúsculas, IDs legacy, matrículas normalizadas, QR, vivienda, vehículo, incidencia, comunidad, estado y fecha. Las restricciones parciales impiden matrícula o QR duplicados por comunidad y un Slot 1/2 duplicado por vivienda.
+
+## Contrato de estados, slot y QR — candidato PR #126 (11/12/2026)
+
+Esta sección describe el **modelo propuesto en código**, no una migración aplicada:
+
+| `vehicles.state` | `vehicles.slot` | QR del vehículo | Autorización |
+|---|---|---|---|
+| `Activo` (coche) | `1` o `2` | Token individual vigente (`qr_state=Activo`) | Permitida si vivienda válida |
+| `Desasignado` | `NULL` | Mismo token individual, salvo revocación previa | **No** autoriza estacionar |
+| `Suspendido` | `NULL` | Token anterior invalidado; `qr_state=Revocado` | Denegada |
+| `Baja` | `NULL` | Token anterior invalidado; `qr_state=Revocado` | Denegada |
+| `Activo` (moto) | `NULL` | No tiene QR | Se controla por matrícula bajo su propia regla |
+
+- **No equiparar existencia de QR con permiso**. El scanner debe evaluar estado, Slot, vivienda y revocación. En reserva puede mostrarse el QR, pero el resultado debe ser `VEHICULO DESASIGNADO`.
+- `assign_vehicle_slot(uuid,integer,boolean)` y `release_vehicle_slot(uuid)` son las operaciones previstas para intercambiar o liberar la plaza dentro de la vivienda, conservando el `qr_token`. La unicidad por vivienda/Slot sigue vigente.
+- `reactivate_vehicle(uuid)` requiere ADMIN y aprobación del circuito de solicitudes. Desde Suspendido/Baja crea **token nuevo** para coche Desasignado; el token previo no se reutiliza. No crear un trigger que reactive tokens revocados mediante cambios de slot.
+- La migración `20261211143000_vehicle_qr_permanent_slot_exchange.sql` incorpora un backfill prospectivo **solo para Desasignados sin QR no revocado**. Es una operación de datos a revisar de forma aislada y autorizar expresamente.
+- `temporary_periods` se reserva para matrículas **no registradas en la comunidad**. `validate_temporary_period()` rechaza toda coincidencia con `vehicles.normalized_habitual_plate` en cualquier estado, y conserva las comprobaciones de comunidad, fecha y solapamientos.
+
+Referencias: [contrato detallado](VEHICLE_QR_SLOT_EXCHANGE_2026-12-11.md), [temporal registrado](TEMPORARY_PLATE_REGISTERED_GUARD_2026-12-11.md), [manual ES](user-manual/Manual_Usuario_Parking_Comunidad_ES.md), [ADR-22](DECISIONS.md#adr-22--11122026-qr-individual-persistente-y-autorización-por-plaza).
