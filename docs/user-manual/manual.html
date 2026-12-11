@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manual de usuario · Parking Comunidad</title>
+  <style>
+    :root{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;color:#173b37;background:#f3f7f5}
+    *{box-sizing:border-box}body{margin:0}header{background:#154944;color:#fff;padding:18px max(22px,calc((100vw - 940px)/2));font-weight:750}
+    nav{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;max-width:950px;padding:20px;margin:auto}
+    a{color:#17665b}nav .langs{display:flex;gap:10px}nav .langs a{border:1px solid #b4d7ca;padding:4px 12px;border-radius:20px;text-decoration:none}
+    nav a[aria-current="page"]{background:#d9ede6;font-weight:700}
+    main{background:#fff;max-width:940px;padding:34px 42px;margin:0 auto 60px;box-shadow:0 6px 25px #123e3412;border-radius:14px}
+    h1{font-size:clamp(1.7rem,3vw,2.2rem);line-height:1.2;color:#144d46}
+    h2{color:#14544c;border-top:1px solid #e6eeea;padding-top:20px;margin-top:30px}
+    h3{color:#225d54}li{margin:5px 0}
+    p,li{overflow-wrap:break-word}table{width:100%;border-collapse:collapse;font-size:.94rem;margin:16px 0}
+    th,td{border:1px solid #cadbd4;padding:9px 10px;text-align:left;vertical-align:top}
+    th{background:#e8f4ef}tr:nth-child(even) td{background:#f8fbf9}
+    blockquote{margin:14px 0;padding:8px 18px;border-left:4px solid #72b6a2;background:#f5faf7}
+    code{background:#edf3f0;padding:2px 4px;border-radius:3px}pre{overflow:auto;background:#edf3f0;padding:16px}
+    img{max-width:100%}.table-scroll{overflow:auto}
+    footer{max-width:940px;margin:0 auto 32px;padding:0 20px;font-size:.85rem;color:#507068}
+    @media(max-width:650px){header{padding:16px 20px}main{border-radius:0;padding:20px}table{font-size:.84rem}th,td{padding:6px}}
+    @media print{body{background:#fff}header,nav,footer{display:none}main{box-shadow:none;padding:0}}
+  </style>
+  <script defer src="https://cdn.jsdelivr.net/npm/markdown-it@14.1.0/dist/markdown-it.min.js"></script>
+</head>
+<body>
+  <header>Urbanización Flores de Riviera · Parking Comunidad</header>
+  <nav aria-label="Manual">
+    <a id="back" href="../../index.html">← Volver al parking</a>
+    <div class="langs"><a id="es" href="?lang=es">Español</a><a id="en" href="?lang=en">English</a></div>
+  </nav>
+  <main id="manual" aria-live="polite" aria-busy="true"><p>Cargando manual…</p></main>
+  <footer><span id="footnote"></span> · <a id="fallback" target="_blank" rel="noopener noreferrer" href="#">Ver fuente en GitHub</a></footer>
+  <script>
+    document.addEventListener('DOMContentLoaded',async function(){
+      'use strict';
+      const lang=new URLSearchParams(location.search).get('lang')==='en'?'en':'es';
+      const isEn=lang==='en';
+      const filename=isEn?'Community_Parking_User_Manual_EN.md':'Manual_Usuario_Parking_Comunidad_ES.md';
+      const source='https://github.com/floresderiviera/parking-comunidad/blob/supabase-poc/docs/user-manual/'+filename;
+      document.documentElement.lang=lang;
+      document.title=(isEn?'User manual':'Manual de usuario')+' · Parking Comunidad';
+      document.getElementById(lang).setAttribute('aria-current','page');
+      document.getElementById('back').textContent=isEn?'← Back to parking':'← Volver al parking';
+      document.getElementById('footnote').textContent=isEn?'Shared manual for PRE and PRO, maintained in GitHub.':'Manual compartido para PRE y PRO, mantenido en GitHub.';
+      const fallback=document.getElementById('fallback');
+      fallback.href=source;
+      fallback.textContent=isEn?'View source in GitHub':'Ver fuente en GitHub';
+      const manual=document.getElementById('manual');
+      try{
+        const response=await fetch(new URL(filename,location.href),{credentials:'omit',cache:'no-store'});
+        if(!response.ok)throw new Error('HTTP '+response.status);
+        if(typeof window.markdownit!=='function')throw new Error('Markdown renderer unavailable');
+        const renderer=window.markdownit({html:false,linkify:false,typographer:true});
+        manual.innerHTML=renderer.render(await response.text());
+        manual.querySelectorAll('table').forEach(t=>{
+          const wrapper=document.createElement('div');wrapper.className='table-scroll';
+          t.parentNode.insertBefore(wrapper,t);wrapper.appendChild(t);
+        });
+        manual.querySelectorAll('a[href]').forEach(a=>{
+          const href=new URL(a.getAttribute('href'),location.href);
+          if(href.origin!==location.origin){a.target='_blank';a.rel='noopener noreferrer';}
+        });
+      }catch(error){
+        console.error('Unable to render manual',error);
+        manual.textContent=isEn?'Manual temporarily unavailable. Use the GitHub source link below.':'El manual no está disponible temporalmente. Utiliza el enlace de GitHub de abajo.';
+      }finally{manual.setAttribute('aria-busy','false');}
+    });
+  </script>
+</body>
+</html>

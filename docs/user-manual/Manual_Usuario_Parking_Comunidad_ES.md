@@ -1,11 +1,10 @@
-> **Vigencia 11/12/2026:** El estado historico de este documento puede estar superado. [Estado actual](../ESTADO_OPERATIVO_2026-12-11.md).
+# Manual de usuario — Parking Comunidad
 
-# Manual de usuario — Parking Comunidad (actualización funcional)
+**Edición compartida para PRE y PRO · Español · Actualización: 11/12/2026**
 
-**Idioma:** Español · **Fecha editorial:** 11 de diciembre de 2026  
-**Estado actualizado:** el PR #126 ya está fusionado en `supabase-poc` y la migración `20261211143000` figura aplicada y registrada en el Supabase compartido. **Acceso desde Inicio:** PR #127 fusionado en PRE; validación E2E y publicación PRO independientes. La operación real aún debe validarse de extremo a extremo desde la interfaz.
+Este manual se mantiene en GitHub. Tanto la aplicación de preproducción como la de producción consultan **el mismo manual publicado**, que puede incluir funciones aún no disponibles en PRO. Cada función indica su estado cuando es distinto entre entornos.
 
-> Este capítulo es una actualización complementaria del manual de usuario oficial. Los documentos PDF/DOCX conservados en este directorio son ediciones históricas; no asumir que ya reflejan esta funcionalidad hasta regenerarlos. Para operación vigente, comprobar versión de despliegue.
+**Intercambio de vehículos:** integrado en PRE mediante los PR #126 y #127; la comprobación funcional final y su publicación en PRO siguen pendientes. Cambiar plazas de vehículos reales afecta a la base de datos compartida.
 
 ## 1. Conceptos básicos
 
@@ -92,9 +91,9 @@ Se mantienen las comprobaciones de vivienda/comunidad, vehículo base activo, vi
 
 Diseño detallado: [Contrato QR/slots](../VEHICLE_QR_SLOT_EXCHANGE_2026-12-11.md) · [Protección de temporales](../TEMPORARY_PLATE_REGISTERED_GUARD_2026-12-11.md) · [Decisiones ADR-22/23](../DECISIONS.md).
 
-**No usar estas instrucciones para efectuar operaciones reales hasta que el PR #126 esté validado y la migración precisa esté aplicada en el backend autorizado.**
+**Disponibilidad:** las reglas de QR y plazas descritas están integradas en PRE. Su presencia en este manual compartido no garantiza que la interfaz correspondiente ya esté publicada en PRO.
 
-## 11. Acceso directo desde Inicio → Mis viviendas (mejora en revisión)
+## 11. Acceso directo desde Inicio → Mis viviendas (disponible en PRE)
 
 Se añade una acción **«Intercambiar vehículos» dentro de cada tarjeta de vivienda** cuando existe al menos un coche **Desasignado**, con QR vigente, en una vivienda activa. Si no existen coches en reserva no se muestra el botón. Los coches Suspendidos, de Baja, las motos y los coches con QR revocado no son elegibles.
 
@@ -110,18 +109,28 @@ Se añade una acción **«Intercambiar vehículos» dentro de cada tarjeta de vi
 **Temporales y estados:** desde «Mis vehículos» la acción «Temporales» se ofrece exclusivamente para vehículos **Activos**. En Baja, Suspendido y Desasignado no se pueden crear períodos nuevos; sus períodos anteriores, si existen, deben conservarse para auditoría y revisión administrativa. Una matrícula ya registrada como habitual en cualquier estado **nunca** se admite como matrícula temporal de otro coche. Las filas históricas creadas antes de la validación requieren revisión; no se borran vehículos como solución.
 
 
-## 12. Avisos por correo operativo (fase de activación controlada)
+## 12. Avisos automáticos por correo
 
-Parking Comunidad contempla cinco avisos: creación y cierre de incidencia; creación y resolución (aprobación/rechazo) de solicitud; e informe semanal a administradores. Para incidencias y solicitudes, se utiliza el propietario **histórico y verificado** cuando consta y, en copia, los administradores activos de la comunidad; si no existe un propietario válido, se usa un administrador como destinatario principal. El correo presenta matrícula, vivienda («No identificada» si no se acredita), fecha y hora.
+Los cinco circuitos están **habilitados en el backend compartido** desde el 11/12/2026. El sistema revisa eventos pendientes cada 15 minutos, respetando la cuota de Resend, el estado real de cada expediente y los controles contra duplicados.
 
-La apertura de incidencia incluye la **foto original** y el enlace al expediente; el cierre incluye un **enlace autenticado al PDF oficial** (no adjunta PDF); el informe semanal incorpora el XLSX. Las solicitudes no adjuntan archivos. Un correo aceptado por Resend no implica entrega confirmada al buzón.
+| Evento | Contenido del correo |
+|---|---|
+| Incidencia creada | Datos, fotografía original y acceso al expediente. |
+| Incidencia cerrada | Datos de cierre y enlace autenticado `PDF_URL` para descargar el PDF oficial en la aplicación, **sin adjuntarlo**. |
+| Solicitud creada | Matrícula, vivienda, fecha/hora y acceso a la solicitud. |
+| Solicitud resuelta | Resultado de aprobación o rechazo y acceso a la solicitud. |
+| Informe semanal | Excel XLSX de la semana anterior, solo a Administración. |
 
-**Estado operativo:** los cinco avisos requieren verificación de envío real y habilitación explícita del servidor. La recuperación de aperturas anteriores al corte se prepara por un circuito separado, con IDs individualmente revisados, únicamente si el expediente sigue abierto y no fue notificado. No se envían automáticamente cierres históricos ni eventos retenidos. Este manual no autoriza activar correos, secretos, Cron o migraciones.
+**Destinatarios:** cuando existe propietario histórico identificado y activo, se envía al propietario (Para) y al correo `info@serviciosintegralescymagest.com` (CC). Si no hay propietario válido, se envía solo al buzón administrativo (Para), sin CC. El informe semanal se envía exclusivamente al buzón administrativo, sin CC. Los demás ADMIN mantienen su acceso a la aplicación pero no reciben copias automáticas.
 
-## 13. Estado de los avisos y recuperacion de incidencias abiertas (11/12/2026)
+Los correos incluyen matrícula, fecha/hora de Madrid y vivienda cuando está acreditada; si no se identifica vivienda, muestran **No identificada**. Las solicitudes siempre están vinculadas a una vivienda y una matrícula.
 
-**Propietarios:** una incidencia `Abierta` no implica que se haya enviado un aviso. Tras la habilitacion operativa se notificara cada incidencia valida con matricula, motivo, fecha/hora de Madrid, fotografia original y acceso autenticado al expediente; la vivienda no acreditada figurara como **No identificada**. Una matricula puede aparecer en incidencias diferentes.
+**PDF oficial:** el aviso de cierre incluye el enlace que ya existe. El worker de correo no crea ni comprueba el archivo PDF. El destinatario accede a la aplicación, se identifica y descarga el PDF si está disponible.
 
-**Administradores y ROOT:** el operador solicita notificar todas las incidencias actualmente **Abiertas**, sin limite de antiguedad, tras revisar IDs, destinatarios, evidencia y mensajes previos. Inventario del 11/12: **54 abiertas** (14 live/approved/pending, 6 recovery/held/pending, 34 sin dispatch). Los 34 casos sin evento requieren ruta propia; los 6 held no se liberan automaticamente. Los casos corregidos, fusionados o notificados no se envian ciegamente.
+## 13. Estado de envíos y recuperación de incidencias históricas
 
-**Prueba ROOT:** `1321LBC` se recibio en el buzon tecnico sin CC y se revocaron las autorizaciones temporales. No significa que los vecinos hayan recibido avisos. Cinco correos previstos: apertura y cierre de incidencia, creacion y resolucion de solicitud e informe semanal con XLSX. Los envios operativos siguen bloqueados. El PDF oficial se descarga desde la app y los cierres llevan enlace autenticado, no PDF adjunto. PR #127 esta fusionado en PRE, pero no se presume disponibilidad PRO. [Estado vigente](../ESTADO_OPERATIVO_2026-12-11.md). PDF/DOCX previos historicos hasta regeneracion verificada.
+Los eventos nuevos se seleccionan desde el corte del **11/12/2026 a las 22:08:19 (Madrid)**; no se reenvían cierres anteriores a esa fecha por el circuito nuevo. La recuperación de incidencias antiguas abiertas funciona por una cola separada con control de cuota. En la última revisión había **26 avisos históricos pendientes**; esa cifra cambia cuando se envían.
+
+El informe semanal se prepara los lunes desde las 08:00 (hora de Madrid) para la semana anterior. Un correo aceptado por Resend no implica que haya llegado al buzón; puede demorarse por cuota.
+
+El dominio del parking está configurado para **enviar** correos mediante Resend, sin recepción de correos entrantes. La puesta en producción de funciones de vehículos presentes solo en PRE se realizará por separado.

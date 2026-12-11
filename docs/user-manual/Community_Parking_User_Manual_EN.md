@@ -1,9 +1,10 @@
-> **Vigencia 11/12/2026:** El estado historico de este documento puede estar superado. [Estado actual](../ESTADO_OPERATIVO_2026-12-11.md).
+# Parking Comunidad — User manual
 
-# User manual — Parking Comunidad (feature update)
+**Shared edition for PRE and PRO · English · Updated: 11 December 2026**
 
-**Language:** English · **Editorial date:** 11 December 2026  
-**Updated status:** PR #126 has been merged into `supabase-poc`, and migration `20261211143000` was applied and registered in the shared Supabase database. The new **Home screen swap shortcut** was merged into PRE through PR #127; E2E verification and PRO rollout remain separate. The pre-existing PDF/DOCX editions remain historic until regenerated.
+This manual is maintained in GitHub. Preproduction and production both open **the same published manual**. Some features may be available only in PRE; those distinctions are stated explicitly below.
+
+**Vehicle swap status:** PRs #126 and #127 are merged into PRE. Final end-to-end verification and rollout to PRO are separate. Changing real cars' parking slots affects the shared database.
 
 ## 1. Vehicle, parking slot and QR identity
 
@@ -72,9 +73,9 @@ Temporary plates are for vehicles **not already registered in the same community
 
 ## 9. Status and references
 
-These are **proposed** user instructions and must not be used for live operation until PR #126 has passed CI, been merged and its specific SQL migration has been explicitly approved and applied. See [QR/slot technical contract](../VEHICLE_QR_SLOT_EXCHANGE_2026-12-11.md), [temporary plate restriction](../TEMPORARY_PLATE_REGISTERED_GUARD_2026-12-11.md), and [architecture decisions](../DECISIONS.md).
+The QR and parking-slot rules are integrated in PRE. Their inclusion in this shared manual does not mean they have already been published in PRO. See [QR/slot technical contract](../VEHICLE_QR_SLOT_EXCHANGE_2026-12-11.md), [temporary plate restriction](../TEMPORARY_PLATE_REGISTERED_GUARD_2026-12-11.md), and [architecture decisions](../DECISIONS.md).
 
-## 10. New Home → My properties swap shortcut (under review)
+## 10. New Home → My properties swap shortcut (available in PRE)
 
 A **Swap vehicles** button is shown within each active property card on the **Home → My properties** section if that property has at least one Unassigned car with an active QR. It is not shown for properties without eligible reserve cars.
 
@@ -90,18 +91,28 @@ This is **not** replacement, deactivation or a temporary registration. It does n
 **Temporary plates and states:** the Temporaries action is only available for **Active** regular vehicles. Deactivated, Suspended and Unassigned cars cannot create new temporary periods. Existing historical periods remain available for administrative review. A plate already registered as a regular vehicle in any state **must never** be accepted as temporary for another car. Historical invalid periods should be reviewed; deleting car records is not a valid fix.
 
 
-## 11. Operational email notifications (controlled-release phase)
+## 11. Automatic email notifications
 
-Parking Comunidad supports five event notifications: incident opening and closure, request creation and resolution (approval/rejection), and weekly administrator reports. Incident and request notifications use the **verified original owner** when available, with active community administrators copied; when no valid original owner exists, an administrator is used as the primary recipient. Messages include plate, property (or “No identificada” when unverified), local date and time.
+All five notification circuits have been **enabled in the shared backend** since 11 December 2026. The system checks pending events every 15 minutes, subject to Resend quotas, current case state and duplicate-send safeguards.
 
-An incident opening includes its **original photo** and a case link; a closing message links to the **authenticated official PDF** (no PDF attachment); weekly reports carry the XLSX attachment. Requests have no attachments. Resend acceptance does not prove delivery to an inbox.
+| Event | Email content |
+|---|---|
+| Incident created | Case details, original photo and application link. |
+| Incident closed | Closure details and authenticated `PDF_URL` to download the official PDF from the application, **without attaching the PDF**. |
+| Request created | Registration plate, property, local date/time and request link. |
+| Request resolved | Approval/rejection result and request link. |
+| Weekly report | Previous week's XLSX, sent only to Administration. |
 
-**Operational status:** all five messages still require a real delivery test and explicitly authorised server activation. Older open incidents may be notified only through a separately gated, exact-ID reviewed queue, provided the incident is still open and not previously emailed. Historic closures and held events are never released automatically. This manual does not authorise changing email secrets, Cron or database migrations.
+**Recipients:** when an active, verified historical owner is available, the owner receives the message (To) and `info@serviciosintegralescymagest.com` is in CC. Otherwise, Administration is the only recipient (To), without CC. Weekly reports are sent only to Administration, without CC. Other ADMIN members keep their application access but are not automatically copied.
 
-## 12. Current email status and recovery of open incidents (11 December 2026)
+Messages include the registration plate, Madrid date/time and verified property. When a property cannot be identified, **No identificada** is shown. Requests are always associated with a property and a plate.
 
-**Owners:** an incident marked `Abierta / Open` does not mean that an email has already been sent. Once approved, each eligible incident may be notified with the plate, reason, original Madrid date/time, original photo and authenticated case link. Unverified historic property identity is shown as **No identificada**. A plate can have several distinct incidents.
+**Official PDF:** the closure email carries the existing link. The mail worker does not create or pre-check the PDF. Recipients sign in to the application, which downloads the PDF when available.
 
-**ADMIN and ROOT:** the operator requests notice of **all incidents still Open, with no earliest-date limit**, after exact-ID review of recipient, original evidence and prior deliveries. The 11 December read-only inventory counted **54**: 14 live/approved/pending, 6 recovery/held/pending and 34 without a dispatch. Missing historic dispatches require a dedicated safe recovery method; held records are not automatically approved. Stale, merged or previously notified cases must not be sent blindly.
+## 12. Historical incidents and delivery status
 
-**ROOT test:** one incident-creation email for `1321LBC` reached the authorized technical inbox without CC. Temporary privileges were revoked. No operational emails to residents are thereby confirmed. The five planned messages are incident opening/closure, request creation/resolution and weekly XLSX report. Operational sending remains disabled. Official PDF download through the application was confirmed; closure notices provide authenticated links instead of PDF attachments. PR #127 was merged to PRE, with PRO and E2E status separate. [Current state](../ESTADO_OPERATIVO_2026-12-11.md). Historic DOCX/PDF editions require checked regeneration.
+New events are eligible only after **11 December 2026, 22:08:19 Madrid time**. Older closures are not sent through the new-event circuit. Historical openings are recovered through a separate quota-limited queue; the last observed balance was **26 historical notices pending**, subject to change as processing continues.
+
+Weekly reports are generated on Mondays from 08:00 Madrid time for the previous week. Resend acceptance does not prove that the message has reached an inbox, and quotas may delay processing.
+
+The parking domain is enabled for **sending** via Resend, with incoming email disabled. PRE-only vehicle features will be released to PRO separately.
