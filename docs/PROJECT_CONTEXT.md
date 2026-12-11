@@ -215,3 +215,18 @@ Se propone bloquear matrícula temporal cuando exista como habitual de **cualqui
 ## Entrega candidata — selección automática solo de eventos nuevos (11/12/2026)
 
 Sin modificar el circuito manual de dispatches permitidos, se prepara modo `PARKING_GROUPED_NEW_EVENTS_ENABLED` desactivado por defecto y corte nuevo `PARKING_GROUPED_NEW_EVENTS_NOT_BEFORE` (validado y posterior al histórico). Solo `origin=live`, `approved/pending`, `created_at` y `event_at` posteriores al corte. Weekly requiere `PARKING_GROUPED_WEEKLY_AUTO_ENABLED` independiente. No aplica SQL/Edge/flags/Cron ni envía. Ver [runbook](MAIL_NEW_EVENTS_RELEASE_2026-12-11.md).
+
+## Continuidad posterior — PR #126, QR permanente, manual y reglas de Temporales (11/12/2026)
+
+**Solo código candidato:** rama `feat/permanent-qr-slot-exchange-20261211`, PR [#126](https://github.com/floresderiviera/parking-comunidad/pull/126) **Draft** contra `supabase-poc`. Al documentar, frontend CI está validado; DB CI no está en verde y requiere comprobar el resultado del último commit. No declarar merge/aplicación de migración/despliegue.
+
+- **Regla operativa:** Activo ocupa Slot y su QR autoriza. Desasignado conserva QR individual pero no tiene Slot ni permiso. Solo vehículos Activo/Desasignado de la misma vivienda intercambian Slot 1/2, por RPC auditada y sin trasladar token.
+- **Sanción/Baja:** invalidan QR anterior y liberan Slot. ADMIN aprueba reactivación desde Suspendido/Baja y se emite token nuevo, aun si el coche queda Desasignado. No usar el antiguo QR. Moto continúa sin QR ni Slot.
+- **Temporales:** no aceptan la matrícula de NINGÚN vehículo ya registrado en la misma comunidad, cualquiera que sea el estado. Regla implantada en migración #123; no reintroducir excepciones de Desasignado.
+- **Usuarios:** acceso a «QR» para Desasignado y texto que diferencia QR identificativo de autorización. Mensajes ES/EN actualizados; añadir pruebas de los dos idiomas.
+- **SQL propuesto:** `20261211143000_vehicle_qr_permanent_slot_exchange.sql`, pgTAP `038_qr_retention_slot_exchange.sql`, prueba frontend `tools/preprod-tests/vehicle-qr-retention.test.mjs`, manual [ES](user-manual/Manual_Usuario_Parking_Comunidad_ES.md)/[EN](user-manual/Community_Parking_User_Manual_EN.md) y contrato [QR y slots](VEHICLE_QR_SLOT_EXCHANGE_2026-12-11.md).
+- **Borrado de vehículos:** no se ejecutó el borrado físico planteado; se archivó al definirse el uso de Desasignados como reserva. No incluir matrículas ni UUID reales en documentación pública.
+- **Límites:** `main` y Sheet/Apps Script sin cambios por este PR; PR #125 de pase controlado a `main` independiente. Supabase es compartido: no ejecutar `db push` ni migración documental `20261209183000` sin aprobación específica. Correos/cron/recovery no cambian.
+- **Política documental:** revisar README, manual ES/EN, DECISIONS, modelo, contexto y runbook **en el mismo PR** que cambie la funcionalidad. Los manuales PDF/DOCX antiguos deben regenerarse y revisarse visualmente antes de considerarlos al día.
+
+**Nota de vigencia temporal:** las capturas del rollout #115 y de la cola/correos corresponden al momento observado y no describen necesariamente el estado operativo al 11/12 por la tarde. Para trabajos de correo consultar `docs/CIERRE_OPERATIVO_INTEGRAL_2026-12-11.md` y verificar remoto; la apertura del PR #126 no modifica dicho estado.

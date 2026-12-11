@@ -14,3 +14,23 @@
 Ejecutar SQL/pgTAP en base aislada, test Node, build frontend, revisiones de ADMIN/OWNER/CONTROL, intercambio real con QR físico en PRE y rollback planificado. Evitar `db push` porque la migración documental 20261209183000 sigue sin autorizar. No cambiar cron, correos, secrets, Sheet/Apps Script, QR impresos o `main`.
 
 Pruebas: `supabase/tests/038_qr_retention_slot_exchange.sql` y `tools/preprod-tests/vehicle-qr-retention.test.mjs`.
+
+## Manual y escenarios de aceptación
+
+Manual de operación: [español](user-manual/Manual_Usuario_Parking_Comunidad_ES.md) / [inglés](user-manual/Community_Parking_User_Manual_EN.md). Abarca alta del tercer coche, consulta/imprensión del QR en reserva, intercambio de plaza entre vehículos de la **misma vivienda**, pérdida de autorización sin pérdida del QR, suspensión, baja, reactivación y Temporales.
+
+**Escenarios mínimos para declarar validación:**
+1. Con dos slots ocupados, dar de alta un tercer coche: queda Desasignado con QR original único y no autorizado.
+2. Cambiar slot del tercero por el de otro coche: operación atómica, ambos tokens idénticos antes/después, solo uno autorizado por slot, registro de auditoría.
+3. Liberar y recuperar slot sin cambiar `qr_token`; comprobar QR impreso original.
+4. Escanear el QR del Desasignado: identifica matrícula/vehículo, resultado de control sin permiso. Nunca mostrar «AUTORIZADO» por tener token sin plaza.
+5. Suspendido y Baja: invalidan token anterior, liberan slot y bloquean cambios por propietario. No recuperar QR antiguo por edición directa de estado o slot.
+6. Solicitud de activación aprobada por ADMIN: nuevo token diferente al previo; coche no moto queda Desasignado, sin permiso hasta asignar Slot.
+7. Reemplazo físico: QR del coche antiguo invalidado; nuevo coche con identidad QR diferente.
+8. Intentar temporal de cualquier matrícula registrada de la misma comunidad en cualquiera de los cuatro estados: rechazado. Temporal no registrado sigue sujeto a fechas, solapamientos y permiso.
+9. Repetir pruebas con dos viviendas y perfiles sin autorización; no permitir intercambios cruzados.
+10. Confirmar ES/EN, bundle reproducible, pgTAP, CI de DB/frontend y lectura de la migración antes de fusionar.
+
+**Estado de publicación:** todas las reglas anteriores son del **PR #126 candidato**, no del servicio desplegado. La migración `20261211143000` todavía no está autorizada ni aplicada. La base compartida y los correos no se alteraron por este trabajo.
+
+**Gestión de documentación:** cualquier cambio posterior en este contrato debe actualizar los dos manuales Markdown y las versiones PDF/DOCX (con inspección visual) antes de cerrar su release.
