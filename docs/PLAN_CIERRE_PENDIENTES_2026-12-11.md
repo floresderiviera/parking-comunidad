@@ -400,3 +400,11 @@ Esta seccion refleja el estado **posterior** a los apartados historicos anterior
 **Límite de evidencia:** la aceptación del usuario acredita la experiencia funcional; no hay aquí registro autónomo de captura antes/después de tokens QR, comprobación de Control para el vehículo desasignado ni ensayo de viviendas distintas. Esos puntos permanecen como **controles del gate PRE→PRO (R-01)**, no como solicitud de volver a desarrollar Q-01. No declarar esas pruebas ejecutadas.
 
 **Siguiente prioridad activa:** seguimiento operativo de los cinco circuitos de correo, cuotas y entrega real, especialmente históricos revisados y primer XLSX semanal. No modificar secretos, Cron ni reenviar sin conciliación.
+
+## N-01/N-05/N-06 - Corte de auditoría SQL del 12/12/2026
+
+**Avance de conciliación solo lectura:** 90 eventos en total, 31 `sent` con ID proveedor, 48 `approved/pending`, 7 `held/pending` y 4 `obsolete`. El histórico permanece en 28 aceptados, 25 `reviewed_open/pending` y 1 `reviewed_open/obsolete`. Hay 3 cierres `live/sent`, que no prueban por sí solos fecha posterior al corte automático ni entrega final. De los pendientes, 13 `reviewed_open` y 3 `live/incident.closed` tienen reintento futuro en el instante de la consulta. Ningún envio fue iniciado por la auditoría.
+
+**Pendiente de contrastar:** discriminar por `created_at` Y `event_at` los 22 cierres `live/pending` y el 1 `live/incident.created/pending`; comprobar saldo/renovación de cuota real, logs Cron, entrega de Resend, duplicados por identidad del evento, y revisiones puntuales de `held/obsolete`. Nunca liberar los 7 retenidos sin decisión explícita. No reintentar `sent`.
+
+**SQL y detalle:** `ESTADO_OPERATIVO_2026-12-11.md`, apartado «Auditoría de notificaciones - agregación aportada por operador (12/12/2026)».
