@@ -420,3 +420,11 @@ El operador compartió la consulta de agrupación por `created_at` y `event_at` 
 ## N-06 — tres cierres posteriores al corte sin intento del proveedor (12/12/2026)
 
 El operador identificó exactamente los tres dispatch IDs `4bb709b5-5658-4225-a9a0-61c848773f91`, `b156bd95-10b0-4a81-bcec-aa114bc3b260` y `f3fd416b-24c3-472d-a5d4-78001ed0f0e0`. Los tres figuran `pending`, `attempts=0`, `next_attempt_at=2026-12-12 00:59:59.999 Europe/Madrid`, `last_error=NULL`, sin ID Resend. El resultado SQL `Aplazado` indica que el intento aún no había vencido al ejecutarlo. Compatible con protección de cuota previa a la llamada a Resend; razón exacta no demostrada. No registrar como errores ni enviados. El siguiente paso es una **nueva lectura tras el reinicio previsto** y la siguiente ejecución del Cron, seguida de conciliación de cuota/Resend. No ejecutar envíos ni modificar registros.
+
+## R-01 - Inventario de diferencias reales PRE/PRO al 12/12/2026
+
+Comparación comprobada `main@20a1be955b921c59cc87b4e3b90bc28abe9e2cbe` vs `supabase-poc@14c24524fdce9fabdb0cc79815e9e671638a7f13`: PR #125 draft/conflictos; 131 commits PRE, 9 PRO desde ancestro común y 42 rutas tocadas por ambas. Falta trasladar a frontend PRO el asistente guiado `ownerHomeSwapWizard`, la UI de mantenimiento ROOT, la vista PRE-only de último QR vs búsqueda de matrícula (con autorización específica), integridad de evidencias SHA-256 y enlace al manual HTML común. PRO ya contiene escáner/Control iguales por SHA, Excel de semana vigente y descarga autenticada de PDF desde enlace.
+
+**Bloqueo principal de release:** el cierre en PRO todavía genera/sube el PDF oficial mediante `uploadIncidentCloseReports` mientras PRE eliminó ese paso y espera preparación server-side (última evidencia `documents.mode=DISABLED`). No hacer merge directo de `admin/incidents.js`; confirmar fuente canónica y disponibilidad del informe de cierre antes de publicar.
+
+Además, preservar los 5 archivos tocados solo por PRO desde el ancestro, especialmente gates de workflow y test deeplink. Documento detallado: [`docs/releases/GAP_PRE_PRO_2026-12-12.md`](releases/GAP_PRE_PRO_2026-12-12.md). Este avance **solo documenta**; no hay cambios sobre main, SQL, Edge, Cron, envíos, ni vehículos.
