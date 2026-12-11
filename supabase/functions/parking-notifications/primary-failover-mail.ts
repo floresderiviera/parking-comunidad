@@ -3,6 +3,7 @@
 import {sendViaResend,ResendDefinitelyRejectedError} from './resend-mail.ts';
 export {ResendDefinitelyRejectedError} from './resend-mail.ts';
 import {sendViaAppsScript} from './apps-script-mail.ts';
+import type {MailAppEvent} from './apps-script-mail.ts';
 import type {ResendMail,ResendConfig} from './resend-mail.ts';
 
 export type MailAppBackupConfig={url:string;secret:string};
@@ -19,12 +20,22 @@ export async function sendWithPrimaryFailover(
     return await deps.resend(mail,settings.resend);
   }catch(err){
     if(!(err instanceof ResendDefinitelyRejectedError))throw err;
-    if(mail.cc?.length||mail.template)
-      throw new Error('MailApp bridge lacks CC/template parity; manual reconciliation required');
-    // A real, explicit negative response (401/403/429 + provider JSON)
-    // is required. NEVER fail over on timeout, network error, 5xx,
-    // a malformed response, 409 or success with missing message ID.
-    // The identical outbox ID, recipient, event and PDF/XLSX are reused.
-    return await deps.mailapp(mail,settings.mailapp);
+    // Corrected notices are a sixth event not implemented in the legacy
+    // MailApp bridge. Never downgrade them to an opening or silently remove
+    // the correction label, CC or inline CID photo.
+    const eventType=mail.event.eventType;
+    if(eventType==='incident.corrected'||mail.cc?.length||mail.template)
+      throw new Error('MailApp bridge lacks correction/CC/template parity; manual reconciliation required');
+    // Only the five bridge-supported event types are forwarded. The explicit
+    // MailAppEvent adapter prevents accidental widening when Resend adds types.
+    const bridgeEvent:MailAppEvent={
+      eventType,reference:mail.event.reference,type:mail.event.type,
+      status:mail.event.status,caseUrl:mail.event.caseUrl,
+      resolution:mail.event.resolution
+    };
+    return await deps.mailapp({
+      outboxId:mail.outboxId,recipient:mail.recipient,
+      event:bridgeEvent,attachments:mail.attachments
+    },settings.mailapp);
   }
 }
