@@ -13,6 +13,10 @@ export type GroupedWorkerSettings={
   disabled:boolean; enabled:boolean; dryRun:boolean;
   cutoff:string|null;resend:ResendConfig;
   approvedDispatchIds?:string|null;
+  // Deliberately separate from the reviewed ID-list release lane.
+  newEventsEnabled?:boolean;
+  newEventsCutoff?:string|null;
+  weeklyAutoEnabled?:boolean;
   documentEnabled?:boolean;
 };
 export type GroupedWorkerDependencies={
@@ -21,6 +25,7 @@ export type GroupedWorkerDependencies={
 const depsDefault:GroupedWorkerDependencies={send:sendViaResend};
 const bucket='parking-private-reports';
 const RE=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const NEW_EVENT_TYPES=['incident.created','incident.closed','request.created','request.resolved'];
 function read<T>(result:{data:T|null;error:any},label:string):T{
   if(result.error)throw new Error(label+': '+String(result.error.message||result.error));
   return result.data as T;
@@ -214,28 +219,49 @@ export async function processGroupedDispatch(
   if(!validGroupedCutoff(settings.cutoff))
     return {mode:'HISTORICAL_ISOLATION_NOT_CONFIGURED',sent:0,failed:0,blocked:0};
   const cutoff=settings.cutoff;
-  const ids=releaseIds(settings.approvedDispatchIds);
-  if(!ids.length)return {mode:'GROUPED_BATCH_NOT_CONFIGURED',sent:0,failed:0,blocked:0};
-  const rows=read<Row[]>(await service.from('parking_notification_dispatch').select('*')
-    .in('id',ids).in('state',['pending','failed','sending'])
-    .eq('origin','live').eq('release_state','approved')
-    .gte('created_at',cutoff).order('created_at',{ascending:true}).limit(100),'grouped queue')||[];
-  if(settings.dryRun)return {mode:'DRY_RUN',sent:0,failed:0,blocked:rows.length};
+  // Automatic dispatches require an independent explicit UTC release boundary.
+  // Never reuse the historical legacy cutoff as an automatic release date.
+  const auto=settings.newEventsEnabled===true;
+  const newCutoff=settings.newEventsCutoff||null;
+  if(auto&&(!validGroupedCutoff(newCutoff)||Date.parse(newCutoff)<=Date.parse(cutoff)))
+    return {mode:'NEW_EVENTS_CUTOFF_NOT_CONFIGURED',sent:0,failed:0,blocked:0};
+  const liveCutoff=auto?(newCutoff as string):cutoff;
+  const types=settings.weeklyAutoEnabled===true
+    ?[...NEW_EVENT_TYPES,'weekly.report']:NEW_EVENT_TYPES;
+  const ids=auto?[]:releaseIds(settings.approvedDispatchIds);
+  if(!auto&&!ids.length)return {mode:'GROUPED_BATCH_NOT_CONFIGURED',sent:0,failed:0,blocked:0};
+  // Automatic mode is mutually exclusive with the manually reviewed ID lane.
+  // It only selects new, pending, approved LIVE events; never failed, sending,
+  // held or recovery rows, even if a legacy event is imported late.
+  let selection=service.from('parking_notification_dispatch').select('*')
+    .eq('origin','live').eq('release_state','approved');
+  if(auto)selection=selection.in('state',['pending']).in('event_type',types)
+    .gte('created_at',liveCutoff).gte('event_at',liveCutoff);
+  else selection=selection.in('id',ids).in('state',['pending','failed','sending'])
+    .gte('created_at',cutoff);
+  const rows=read<Row[]>(await selection.order('created_at',{ascending:true}).limit(100),'grouped queue')||[];
+  if(settings.dryRun)return {mode:auto?'DRY_RUN_NEW_EVENTS':'DRY_RUN',sent:0,failed:0,blocked:rows.length};
   let sent=0,failed=0,blocked=0;
   for(const row of rows){
     if(sent+failed>=limit)break;
-    if(!row.created_at||new Date(row.created_at).getTime()<new Date(cutoff).getTime()||
-       row.release_state!=='approved'||!['live','recovery'].includes(row.origin)){
+    if(!row.created_at||!Number.isFinite(Date.parse(row.created_at))||
+       Date.parse(row.created_at)<Date.parse(liveCutoff)||
+       row.release_state!=='approved'||row.origin!=='live'||
+       (auto&&(row.state!=='pending'||!types.includes(row.event_type)||
+          !Number.isFinite(Date.parse(String(row.event_at||'')))||
+          Date.parse(row.event_at)<Date.parse(liveCutoff)))){
       blocked++;continue;
     }
     const now=Date.now();
     if(row.next_attempt_at&&Date.parse(row.next_attempt_at)>now)continue;
     if(row.state==='sending'&&row.locked_until&&Date.parse(row.locked_until)>now)continue;
-    const claim=await service.from('parking_notification_dispatch').update({
+    let claimQuery=service.from('parking_notification_dispatch').update({
       state:'sending',locked_until:new Date(now+120000).toISOString(),
       attempts:row.attempts+1
     }).eq('id',row.id).eq('state',row.state).eq('attempts',row.attempts)
-      .gte('created_at',cutoff).eq('release_state','approved').select('id').maybeSingle();
+      .eq('origin','live').eq('release_state','approved').gte('created_at',liveCutoff);
+    if(auto)claimQuery=claimQuery.in('event_type',types).gte('event_at',liveCutoff);
+    const claim=await claimQuery.select('id').maybeSingle();
     if(claim.error||!claim.data)continue;
     let sendAttempted=false;
     try{

@@ -210,3 +210,8 @@ La migración `20261210204000_root_incident_maintenance.sql` no está aplicada r
 ### Regla de matrícula temporal sin duplicar registros (candidato, 11/12/2026)
 
 Se propone bloquear matrícula temporal cuando exista como habitual de **cualquier** vehículo registrado de la misma comunidad, independientemente de estado (Activo/Desasignado/Suspendido/Baja). Solo migración nueva, sin apply remoto ni backfill; véase [runbook de matrícula temporal](TEMPORARY_PLATE_REGISTERED_GUARD_2026-12-11.md). No afecta a los correos.
+
+
+## Entrega candidata — selección automática solo de eventos nuevos (11/12/2026)
+
+Sin modificar el circuito manual de dispatches permitidos, se prepara modo `PARKING_GROUPED_NEW_EVENTS_ENABLED` desactivado por defecto y corte nuevo `PARKING_GROUPED_NEW_EVENTS_NOT_BEFORE` (validado y posterior al histórico). Solo `origin=live`, `approved/pending`, `created_at` y `event_at` posteriores al corte. Weekly requiere `PARKING_GROUPED_WEEKLY_AUTO_ENABLED` independiente. No aplica SQL/Edge/flags/Cron ni envía. Ver [runbook](MAIL_NEW_EVENTS_RELEASE_2026-12-11.md).

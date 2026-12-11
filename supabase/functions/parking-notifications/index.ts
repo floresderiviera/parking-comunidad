@@ -782,6 +782,9 @@ Deno.serve(async (req:Request)=>{
         dryRun:Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false',
         cutoff:outboxSendNotBefore(),
         approvedDispatchIds:Deno.env.get('PARKING_GROUPED_ALLOWED_DISPATCH_IDS'),
+        newEventsEnabled:Deno.env.get('PARKING_GROUPED_NEW_EVENTS_ENABLED')==='true',
+        newEventsCutoff:Deno.env.get('PARKING_GROUPED_NEW_EVENTS_NOT_BEFORE'),
+        weeklyAutoEnabled:Deno.env.get('PARKING_GROUPED_WEEKLY_AUTO_ENABLED')==='true',
         documentEnabled:Deno.env.get('PARKING_DOCUMENT_PREPARATION_ENABLED')==='true',
         resend:{
           apiKey:Deno.env.get('RESEND_API_KEY')||'',
@@ -823,7 +826,10 @@ Deno.serve(async (req:Request)=>{
         dryRun:Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false',
         testMailEnabled:Deno.env.get('PARKING_TEST_MAIL_ENABLED')==='true',
         documentPreparationEnabled:Deno.env.get('PARKING_DOCUMENT_PREPARATION_ENABLED')==='true',
-        cutoffPresent:outboxSendNotBefore()!==null
+        cutoffPresent:outboxSendNotBefore()!==null,
+        newEventsEnabled:Deno.env.get('PARKING_GROUPED_NEW_EVENTS_ENABLED')==='true',
+        newEventsCutoff:Deno.env.get('PARKING_GROUPED_NEW_EVENTS_NOT_BEFORE')||null,
+        weeklyAutoEnabled:Deno.env.get('PARKING_GROUPED_WEEKLY_AUTO_ENABLED')==='true'
       };
       return jsonResponse(200,{
         ok:true,readOnly:true,templates,queueAvailable:!queue.error,
