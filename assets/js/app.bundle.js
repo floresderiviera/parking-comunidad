@@ -6985,7 +6985,7 @@ function verifyAdminEmailPreviewContract(result){
 async function adminMailTestView(panel){
   const copy={
     previewTitle:esc(uiText('Previsualización de correos operativos')),
-    previewIntro:esc(uiText('Consulta incidencias y solicitudes reales sin crear registros nuevos ni alterar su cola. Las solicitudes se validan solo en modo lectura.')),
+    previewIntro:esc(uiText('Consulta eventos reales sin alterar su cola o utiliza ejemplos sintéticos de solicitudes, sin escribir registros ni enviar correos.')),
     previewMessage:esc(uiText('Incidencias: la creación muestra foto y el cierre permite verificar el PDF. Solicitudes: se comprueban matrícula, vivienda, fechas y resultado. Los enlaces apuntan a la aplicación principal, NO a PRE.')),
     eventLabel:esc(uiText('Evento que quieres comprobar')),
     loadingEvents:esc(uiText('Cargando eventos…')),
@@ -7045,10 +7045,15 @@ async function adminMailTestView(panel){
           (item.plate?String(item.plate)+' · ':'')+String(item.reason||'')+' · '+String(entity).slice(0,8);
         return '<option value="'+esc(item.dispatchId)+'">'+esc(label)+'</option>';
       }).join('');
-      select.innerHTML='<option value="">'+copy.selectEvent+'</option>'+optionsHtml;
+      const syntheticOptions=[
+        ['synthetic:created','Ejemplo sintético · Solicitud creada'],
+        ['synthetic:approved','Ejemplo sintético · Solicitud aprobada'],
+        ['synthetic:rejected','Ejemplo sintético · Solicitud rechazada']
+      ].map(([value,label])=>'<option value="'+esc(value)+'">'+esc(label)+'</option>').join('');
+      select.innerHTML='<option value="">'+copy.selectEvent+'</option>'+syntheticOptions+optionsHtml;
       box.textContent=rows.length
         ?'Encontrados '+rows.length+' eventos. Elegir uno NO libera notificaciones pendientes.'
-        :'No hay eventos live disponibles para probar.';
+        :'No hay eventos live disponibles. Puedes probar solicitudes con los tres ejemplos sintéticos.';
     }catch(error){
       box.innerHTML='<div class="message bad">'+esc(error.message||String(error))+'</div>';
       select.innerHTML='<option value="">No se pudieron cargar las incidencias</option>';
@@ -7058,15 +7063,23 @@ async function adminMailTestView(panel){
   refreshButton.onclick=load;
   previewButton.onclick=async()=>{
     if(!select.value)return;
+    const synthetic=select.value.startsWith('synthetic:');
     previewButton.disabled=true;
     box.textContent='Preparando vista previa privada. No se enviará correo…';
     try{
-      const result=await call('adminMailTest',{command:'preview',dispatchId:select.value});
-      if(!result?.readOnly||result.dispatchId!==select.value||!result.fingerprint)
+      const result=synthetic
+        ?await call('adminMailTest',{command:'preview-synthetic',
+          scenario:select.value.slice('synthetic:'.length)})
+        :await call('adminMailTest',{command:'preview',dispatchId:select.value});
+      if(!result?.readOnly||result.dispatchId!==select.value||
+        (synthetic
+          ?result.synthetic!==true||result.previewOnly!==true||
+            result.sendEnabled!==false||result.eligible!==false||result.fingerprint!==null
+          :!result.fingerprint||result.synthetic===true))
         throw new Error('La previsualización no pasó la validación.');
       if(!verifyAdminEmailPreviewContract(result))
         throw new Error(uiText('Backend de correo desactualizado o contrato incompleto. La previsualización y el envío permanecen bloqueados.'));
-      reviewed=result;
+      reviewed=synthetic?null:result;
       const vars=result.template.variables;
       const photoFileLabel=esc(result.photoFilename||uiText('Fotografía original'));
       const photo=typeof result.photoDataUrl==='string'&&
@@ -7075,8 +7088,10 @@ async function adminMailTestView(panel){
         :'<p class="muted">Sin imagen incrustada para este evento.</p>';
       const varsHtml=Object.entries(vars).map(([key,value])=>
         '<div class="diagnostic-row"><b>'+esc(key)+'</b><small>'+esc(String(value))+'</small></div>').join('');
-      const eligible=!!result.eligible,enabled=!!result.sendEnabled;
-      const sendNote=result.previewOnly
+      const eligible=!synthetic&&!!result.eligible,enabled=!synthetic&&!!result.sendEnabled;
+      const sendNote=synthetic
+        ?uiText('Ejemplo ficticio: nunca se puede enviar ni convertir en solicitud real.')
+        :result.previewOnly
         ?uiText('Solo previsualización: los correos de solicitudes no pueden enviarse desde esta entrega.')
         :uiText(enabled&&eligible?
           'Solo después de tu confirmación, sin modificar la cola real.':
@@ -7103,7 +7118,8 @@ async function adminMailTestView(panel){
             :'La matrícula procede del evento original; la vivienda solo se identifica con vinculación histórica verificada.'
       ));
       box.innerHTML='<div class="card" style="margin-top:1rem">'+
-        '<h3>Vista previa: '+eventLabel+' (sin envío)</h3>'+
+        '<h3>Vista previa: '+eventLabel+' (sin envío)</h3>'+ 
+        (synthetic?'<div class="message">EJEMPLO SINTÉTICO — sin datos ni destinatarios reales. No existe una solicitud en Supabase.</div>':'')+
         '<p><b>'+originalReasonLabel+'</b> '+esc(result.reason||'')+'</p>'+
         '<p><b>'+plateLabel+'</b> '+esc(result.plate||'No consta')+'</p>'+
         '<p><b>'+dwellingLabel+'</b> '+esc(result.dwellingLabel||'No identificada')+'</p>'+ 
@@ -7133,7 +7149,7 @@ async function adminMailTestView(panel){
         '<div id="mail-test-send-result" aria-live="polite"></div></div>';
       const send=box.querySelector('#mail-test-send');
       send.onclick=async()=>{
-        if(!reviewed||!reviewed.sendEnabled||!reviewed.eligible||reviewed.dispatchId!==select.value)return;
+        if(!reviewed||reviewed.synthetic||!reviewed.sendEnabled||!reviewed.eligible||reviewed.dispatchId!==select.value)return;
         const to=reviewed.testTo;
         if(!confirm('Revisa el correo de prueba: '+to+' (sin CC), incidencia '+reviewed.dispatchId+
           '. Se enviará exactamente UN intento. ¿Continuar?'))return;
