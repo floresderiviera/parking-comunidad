@@ -7,7 +7,7 @@ const {buildSync}=createRequire(import.meta.url)('esbuild');
 const result=buildSync({entryPoints:[new URL('../../supabase/functions/parking-notifications/admin-mail-test.ts',import.meta.url).pathname],
   write:false,bundle:true,format:'esm',platform:'neutral',target:'es2022'}).outputFiles[0].text;
 const {listAdminMailCandidates,previewAdminMailTest,previewSyntheticRequestEmail,
-  sendAdminMailTest,authorizeAdminMailTestAccess}=await import(
+  previewSyntheticIncidentEmail,sendAdminMailTest,authorizeAdminMailTestAccess}=await import(
   'data:text/javascript;base64,'+Buffer.from(result).toString('base64')
 );
 const uuid=n=>String(n).padStart(8,'0')+'-0000-4000-8000-000000000001';
@@ -558,4 +558,40 @@ test('synthetic preview is authorized as read-only and never grants SEND',()=>{
   assert.equal(authorizeAdminMailTestAccess(adminUser,member,'preview-synthetic').activeAdmin,true);
   assert.throws(()=>authorizeAdminMailTestAccess(adminUser,null,'preview-synthetic'),/ADMIN/);
   assert.throws(()=>authorizeAdminMailTestAccess(root,null,'send'),/read-only/);
+});
+
+test('synthetic incident previews cover opening and closure templates without real attachments',()=>{
+  for(const [scenario,event,alias] of [
+    ['incident-created','incident.created','incident-notification'],
+    ['incident-closed','incident.closed','incidencia-cerrada']
+  ]){
+    const p=previewSyntheticIncidentEmail(scenario,app);
+    assert.equal(p.readOnly,true);
+    assert.equal(p.synthetic,true);
+    assert.equal(p.dispatchId,'synthetic:'+scenario);
+    assert.equal(p.eventType,event);
+    assert.equal(p.template.id,alias);
+    assert.equal(p.template.variables.PLATE,'1234ABC');
+    assert.equal(p.template.variables.DWELLING,'Bloque 3, 2 A');
+    assert.equal(p.template.variables.CREATED_AT,'09/12/2026, 13:30');
+    assert.equal(p.previewOnly,true);
+    assert.equal(p.sendEnabled,false);
+    assert.equal(p.eligible,false);
+    assert.equal(p.fingerprint,null);
+    assert.equal(p.photoDataUrl,null);
+    assert.equal(p.closedPdfReady,false);
+    assert.equal(p.originalTo,'owner@example.invalid');
+    assert.deepEqual(p.originalCc,['admin@example.invalid']);
+    assert.equal(p.testTo,null);
+    assert.match(p.template.variables.CASE_URL,/openIncident=/);
+    if(event==='incident.closed'){
+      assert.equal(p.template.variables.CLOSED_AT,'10/12/2026, 10:00');
+      assert.match(p.template.variables.PDF_URL,/viewPdf=1/);
+    }else{
+      assert.equal(p.template.variables.CLOSED_AT,undefined);
+      assert.equal(p.template.variables.PDF_URL,undefined);
+    }
+  }
+  assert.throws(()=>previewSyntheticIncidentEmail('send',app),/Unsupported synthetic/);
+  assert.throws(()=>previewSyntheticIncidentEmail('incident-created','https://example.invalid'),/production app/i);
 });

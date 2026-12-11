@@ -70,3 +70,28 @@ test('synthetic request previews satisfy contract but never enable SEND controls
   assert.match(source,/const eligible=!synthetic/);
   assert.match(source,/result\.fingerprint!==null/);
 });
+
+test('synthetic incident scenarios preserve production event contracts without enabling SEND',()=>{
+  const ref='00000000-0000-4000-8000-000000000204';
+  const caseUrl='https://floresderiviera.github.io/parking-comunidad/index.html?openIncident='+ref;
+  const opened={...base,synthetic:true,previewOnly:true,sendEnabled:false,
+    eligible:false,fingerprint:null,dispatchId:'synthetic:incident-created',
+    eventType:'incident.created',plate:'1234ABC',dwellingLabel:'Bloque 3, 2 A',
+    registrationAt:'2026-12-09T12:30:00.000Z',
+    template:{id:'incident-notification',variables:{
+      REFERENCE:ref,INCIDENT_TYPE:'QR no presentado',
+      PLATE:'1234ABC',DWELLING:'Bloque 3, 2 A',
+      CREATED_AT:'09/12/2026, 13:30',CASE_URL:caseUrl
+    }}};
+  const closed={...opened,dispatchId:'synthetic:incident-closed',
+    eventType:'incident.closed',
+    template:{id:'incidencia-cerrada',variables:{
+      ...opened.template.variables,CLOSED_AT:'10/12/2026, 10:00',
+      PDF_URL:caseUrl+'&viewPdf=1'
+    }}};
+  assert.equal(verify(opened),true);
+  assert.equal(verify(closed),true);
+  assert.match(source,/synthetic:incident-created/);
+  assert.match(source,/synthetic:incident-closed/);
+  assert.match(source,/reviewed=synthetic\?null:result/);
+});

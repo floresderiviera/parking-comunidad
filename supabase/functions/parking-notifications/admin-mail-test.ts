@@ -208,6 +208,56 @@ export function previewSyntheticRequestEmail(scenario:string,appUrl:string){
   };
 }
 
+// Matching synthetic incident cases cover the remaining two operational
+// templates. No real photos, signed PDFs, historical owner or storage are used.
+export function previewSyntheticIncidentEmail(scenario:string,appUrl:string){
+  if(!['incident-created','incident-closed'].includes(scenario))
+    throw new Error('Unsupported synthetic incident scenario');
+  const community='00000000-0000-4000-8000-000000000201';
+  const owner='00000000-0000-4000-8000-000000000202';
+  const admin='00000000-0000-4000-8000-000000000203';
+  const incidentId='00000000-0000-4000-8000-000000000204';
+  const createdAt='2026-12-09T12:30:00.000Z';
+  const closedAt='2026-12-10T09:00:00.000Z';
+  const isCreated=scenario==='incident-created';
+  const eventType=isCreated?'incident.created':'incident.closed';
+  const state=isCreated?'Abierta':'Cerrada';
+  const row={
+    id:'00000000-0000-4000-8000-000000000205',
+    community_id:community,entity_id:incidentId,owner_user_id:owner,
+    event_type:eventType,event_at:isCreated?createdAt:closedAt,
+    type_label:'QR no presentado',state_label:state,
+    period_start:null,period_end:null,attachment_path:null
+  } as const;
+  const members=[
+    {user_id:owner,community_id:community,email:'owner@example.invalid',
+      profile_state:'Activo',membership_state:'Activo',roles:['PROPIETARIO']},
+    {user_id:admin,community_id:community,email:'admin@example.invalid',
+      profile_state:'Activo',membership_state:'Activo',roles:['ADMIN']}
+  ];
+  const fields={
+    plate:'1234ABC',observedPlate:'1234ABC',dwelling:'Bloque 3, 2 A',
+    createdAt,dwellingVerified:true, dwellingSource:'sealed' as const
+  };
+  const mail=makeGroupedEmail(row,members,appUrl,fields);
+  return {
+    readOnly:true,synthetic:true,contractVersion:'mail-release-e1-v1',
+    edgeCapabilities:{compactDwelling:true,requestPreview:true},
+    dispatchId:'synthetic:'+scenario,eventType,
+    reason:row.type_label,eventAt:row.event_at,
+    plate:fields.plate,observedPlate:fields.observedPlate,
+    dwellingLabel:fields.dwelling,dwellingVerified:true,
+    dwellingSource:'sealed',currentDwellingLabel:null,currentDwellingSource:null,
+    registrationAt:createdAt,currentState:state,
+    template:mail.template,photoDataUrl:null,photoFilename:null,
+    originalTo:mail.recipient,originalCc:mail.cc,testTo:null,testCc:[],
+    closedPdfReady:false,eligible:false,previewOnly:true,
+    sendEnabled:false,fingerprint:null,
+    message:'Ejemplo ficticio. No incluye fotografia ni PDF real.',
+    prodLinkWarning:'Enlace de ejemplo: no corresponde a una incidencia real.'
+  };
+}
+
 export async function sendAdminMailTest(service:any,args:{
   communityId:string;dispatchId:string;adminId:string;adminEmail:string;
   appUrl:string;reviewedFingerprint:string;confirmedRecipient:string;

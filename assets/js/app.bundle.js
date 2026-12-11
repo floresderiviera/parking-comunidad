@@ -6985,7 +6985,7 @@ function verifyAdminEmailPreviewContract(result){
 async function adminMailTestView(panel){
   const copy={
     previewTitle:esc(uiText('Previsualización de correos operativos')),
-    previewIntro:esc(uiText('Consulta eventos reales sin alterar su cola o utiliza ejemplos sintéticos de solicitudes, sin escribir registros ni enviar correos.')),
+    previewIntro:esc(uiText('Consulta eventos reales sin alterar su cola o utiliza ejemplos sintéticos de incidencias y solicitudes, sin escribir registros ni enviar correos.')),
     previewMessage:esc(uiText('Incidencias: la creación muestra foto y el cierre permite verificar el PDF. Solicitudes: se comprueban matrícula, vivienda, fechas y resultado. Los enlaces apuntan a la aplicación principal, NO a PRE.')),
     eventLabel:esc(uiText('Evento que quieres comprobar')),
     loadingEvents:esc(uiText('Cargando eventos…')),
@@ -7048,12 +7048,14 @@ async function adminMailTestView(panel){
       const syntheticOptions=[
         ['synthetic:created','Ejemplo sintético · Solicitud creada'],
         ['synthetic:approved','Ejemplo sintético · Solicitud aprobada'],
-        ['synthetic:rejected','Ejemplo sintético · Solicitud rechazada']
+        ['synthetic:rejected','Ejemplo sintético · Solicitud rechazada'],
+        ['synthetic:incident-created','Ejemplo sintético · Incidencia creada'],
+        ['synthetic:incident-closed','Ejemplo sintético · Incidencia cerrada']
       ].map(([value,label])=>'<option value="'+esc(value)+'">'+esc(label)+'</option>').join('');
       select.innerHTML='<option value="">'+copy.selectEvent+'</option>'+syntheticOptions+optionsHtml;
       box.textContent=rows.length
         ?'Encontrados '+rows.length+' eventos. Elegir uno NO libera notificaciones pendientes.'
-        :'No hay eventos live disponibles. Puedes probar solicitudes con los tres ejemplos sintéticos.';
+        :'No hay eventos live disponibles. Puedes probar los cinco ejemplos sintéticos.';
     }catch(error){
       box.innerHTML='<div class="message bad">'+esc(error.message||String(error))+'</div>';
       select.innerHTML='<option value="">No se pudieron cargar las incidencias</option>';
@@ -7090,7 +7092,7 @@ async function adminMailTestView(panel){
         '<div class="diagnostic-row"><b>'+esc(key)+'</b><small>'+esc(String(value))+'</small></div>').join('');
       const eligible=!synthetic&&!!result.eligible,enabled=!synthetic&&!!result.sendEnabled;
       const sendNote=synthetic
-        ?uiText('Ejemplo ficticio: nunca se puede enviar ni convertir en solicitud real.')
+        ?uiText('Ejemplo ficticio: nunca se puede enviar ni convertir en expediente real.')
         :result.previewOnly
         ?uiText('Solo previsualización: los correos de solicitudes no pueden enviarse desde esta entrega.')
         :uiText(enabled&&eligible?
@@ -7119,7 +7121,7 @@ async function adminMailTestView(panel){
       ));
       box.innerHTML='<div class="card" style="margin-top:1rem">'+
         '<h3>Vista previa: '+eventLabel+' (sin envío)</h3>'+ 
-        (synthetic?'<div class="message">EJEMPLO SINTÉTICO — sin datos ni destinatarios reales. No existe una solicitud en Supabase.</div>':'')+
+        (synthetic?'<div class="message">EJEMPLO SINTÉTICO — sin datos ni destinatarios reales. No existe un expediente en Supabase; las fotos y PDFs no son pruebas reales.</div>':'')+
         '<p><b>'+originalReasonLabel+'</b> '+esc(result.reason||'')+'</p>'+
         '<p><b>'+plateLabel+'</b> '+esc(result.plate||'No consta')+'</p>'+
         '<p><b>'+dwellingLabel+'</b> '+esc(result.dwellingLabel||'No identificada')+'</p>'+ 
