@@ -110,6 +110,31 @@ async function downloadIncidentPdfFile(url,row){
     anchor.remove();
   }finally{setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);}
 }
+// Email PDF_URL is an authenticated application deep link, never a public
+// Storage URL. Only a closed case may resolve to the official signed PDF.
+async function openIncidentPdfFromEmailLink(row){
+  if(row?.Estado!=='Cerrada')throw new Error('La incidencia no tiene un PDF final de cierre.');
+  const result=await call('downloadIncidentPdf',{id:row.ID_Incidencia});
+  if(result?.missing||!result?.url)throw new Error('El PDF oficial todavía no está disponible.');
+  // The adapter validates/rebases a signed Storage URL on the configured API.
+  // Never redirect to arbitrary URLs returned by an untrusted backend.
+  const signed=new URL(result.url);
+  const apiUrl=window.parkingSupabase?.supabaseUrl;
+  if(!apiUrl||signed.protocol!=='https:'||
+     signed.origin!==new URL(apiUrl).origin||
+     !signed.pathname.startsWith('/storage/v1/object/sign/parking-private-reports/'))
+    throw new Error('El enlace del PDF oficial no es válido.');
+  location.assign(signed.href);
+}
+function consumeIncidentPdfDeepLink(incidentId){
+  const u=new URL(location.href);
+  if(u.searchParams.get('viewPdf')!=='1'||u.searchParams.get('openIncident')!==incidentId)
+    return false;
+  u.searchParams.delete('viewPdf');
+  history.replaceState(history.state,'',u.pathname+u.search+u.hash);
+  return true;
+}
+
 async function generateIncidentPdf(row,housingLabel='',options={}){
   // parking_pdf_pre_restauracion_v1: conservar el formato documental PRE.
   // Un único documento; autorización a destinatarios se gestiona en servidor.
@@ -1139,7 +1164,13 @@ async function incidents(openId=''){
       };
     }
 
-    render();if(focusId){const target=rows.find(r=>r.ID_Incidencia===focusId);if(target){showDossier(dossierKey(target));detail(target)}}
+    render();if(focusId){const target=rows.find(r=>r.ID_Incidencia===focusId);if(target){
+      showDossier(dossierKey(target));detail(target);
+      if(consumeIncidentPdfDeepLink(target.ID_Incidencia)){
+        try{await openIncidentPdfFromEmailLink(target);}
+        catch(error){toast(error.message||'No se pudo abrir el PDF oficial.',true)}
+      }
+    }}
   }catch(e){err(e)}
 }
 
