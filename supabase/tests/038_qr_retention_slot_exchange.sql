@@ -1,6 +1,6 @@
 -- Exclusivamente para base de datos local aislada. ROLLBACK garantiza cero registros permanentes.
 begin;
-select plan(18);
+select plan(19);
 insert into public.communities(id,slug,name) values
  ('e4100000-0000-4000-8000-000000000001','qr-slot-retention-test','QR slot retention test');
 insert into public.dwellings(id,community_id,display_name) values
@@ -9,6 +9,12 @@ insert into public.vehicles(id,community_id,dwelling_id,habitual_plate,state,slo
  ('e4300000-0000-4000-8000-000000000001','e4100000-0000-4000-8000-000000000001','e4200000-0000-4000-8000-000000000001','QRA-111','Activo',1),
  ('e4300000-0000-4000-8000-000000000002','e4100000-0000-4000-8000-000000000001','e4200000-0000-4000-8000-000000000001','QRB-222','Activo',2),
  ('e4300000-0000-4000-8000-000000000003','e4100000-0000-4000-8000-000000000001','e4200000-0000-4000-8000-000000000001','QRC-333','Desasignado',null);
+select ok(not exists (
+  select 1 from pg_trigger
+  where tgrelid = 'public.vehicles'::regclass
+    and tgname = 'vehicles_normalize_state_fields'
+    and not tgisinternal
+), 'No queda el trigger antiguo que borra QR de Desasignados');
 select ok((select count(*)=3 from public.vehicles where community_id='e4100000-0000-4000-8000-000000000001' and nullif(qr_token,'') is not null),'Cada vehículo, incluso el de reserva, recibe QR');
 select is((select qr_state from public.vehicles where habitual_plate='QRC-333'),'Activo','QR disponible en reserva');
 select is((select slot from public.vehicles where habitual_plate='QRC-333'),null,'Reserva no tiene slot');

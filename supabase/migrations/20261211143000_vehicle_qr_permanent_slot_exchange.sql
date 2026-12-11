@@ -2,6 +2,12 @@
 -- Candidato PRE: no aplicar sin autorizacion de migracion compartida.
 begin;
 
+-- La migracion 20261028010300 creo una segunda normalizacion BEFORE
+-- (`vehicles_normalize_state_fields`) que se ejecuta DESPUES de
+-- trg_vehicle_authorization_rules y borra el QR de Desasignados.
+-- Unificar el contrato en el trigger vigente para evitar reglas opuestas.
+drop trigger if exists vehicles_normalize_state_fields on public.vehicles;
+
 create or replace function public.apply_vehicle_authorization_rules()
 returns trigger language plpgsql
 set search_path = public, private, pg_temp
