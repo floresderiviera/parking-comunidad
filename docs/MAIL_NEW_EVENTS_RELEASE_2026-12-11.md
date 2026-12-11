@@ -73,3 +73,19 @@ ORDER BY r.created_at;
 ```
 
 **Puntos de decisión:** si ambas solicitudes anteceden a la migración agrupada y `trigger_agrupado_activo=true`, cero registros agrupados es coherente y no hay que migrar datos históricos; se valida luego el circuito con un nuevo caso controlado. Si alguna solicitud se creó o resolvió después de la instalación, o el trigger está desactivado, detener activación automática de solicitudes y diagnosticar migraciones/producción. **No activar `PARKING_GROUPED_NEW_EVENTS_ENABLED` ni `PARKING_GROUPED_WEEKLY_AUTO_ENABLED` por este resultado**. Recuperación histórica separada sigue activa con control de cuota.
+
+
+## Confirmación explícita de destinatarios para los cuatro eventos (11/12/2026)
+
+**Decisión reiterada del operador:** las solicitudes y las incidencias tienen **idéntica política de destinatarios** en su creación y en su resolución/cierre. Un solo buzón administrativo, `info@serviciosintegralescymagest.com`; los otros dos usuarios ADMIN conservan sus permisos en la aplicación, pero nunca aparecen en Para/CC de correos operativos.
+
+| Evento | Para, si hay propietario histórico responsable contactable | CC | Si no hay propietario contactable |
+|---|---|---|---|
+| `incident.created` | Propietario del evento | Administración única | Administración única en Para, sin CC |
+| `incident.closed` | Propietario del evento | Administración única | Administración única en Para, sin CC |
+| `request.created` | Propietario responsable registrado al crear la solicitud | Administración única | Administración única en Para, sin CC |
+| `request.resolved` (aprobada o rechazada) | Propietario responsable de la solicitud, según snapshot histórico | Administración única | Administración única en Para, sin CC |
+
+Si la dirección del propietario coincide con Administración, enviar una sola vez (sin CC duplicado). Para solicitudes, incluir matrícula, vivienda, fecha/hora y resultado cuando corresponda, manteniendo las plantillas existentes. Esta regla ya está centralizada en `supabase/functions/parking-notifications/grouped-mail.ts` mediante `resolveGroupedRecipients`, reutilizado por `makeGroupedEmail` para los cuatro tipos. **No se precisa un cambio funcional adicional de destinatarios.**
+
+**Precaución operativa:** los 15 registros anteriores de solicitudes están en `parking_notification_outbox` (cola legacy), no son 15 eventos nuevos ni deben liberarse por activar la nueva cola. La ausencia actual de filas `request.*` agrupadas requiere verificar la antigüedad de las dos solicitudes y el trigger `parking_grouped_request_events` antes de activar la automatización futura. El circuito de recuperación histórica de aperturas continúa separado.

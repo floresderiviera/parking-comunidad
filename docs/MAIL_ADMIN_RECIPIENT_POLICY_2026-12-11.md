@@ -144,3 +144,19 @@ supabase secrets set \
 Última evidencia previa: **28/54 aceptados y registrados `sent`**, 26 `reviewed_open` pendientes, tras el lote de 8 (13 destinatarios). Resend Free actualizado **95/100 diarios y 104/3000 mensuales**. El nuevo circuito propuesto no ha sido desplegado ni habilitado por este documento. Mantener `OPERATIONAL_EMAILS_DISABLED=true`, `PARKING_EMAIL_DRY_RUN=true`, `PARKING_GROUPED_EMAIL_ENABLED=false`, `PARKING_REVIEWED_OPEN_INCIDENT_BACKLOG_ENABLED=false`; automatización de nuevos eventos y semanal OFF hasta verificación individual. Usar nueva API `GET /usage` con credencial full access distinta, si está disponible; si 403/privada/inaccesible, detener automatización en modo seguro. No reenviar `sent` ni inferir renovación local por calendario.
 
 **Implementación en PR separada, pendiente de validación:** modo `reviewed_open` sin allowlist pero con aprobación de fila y comunidad exacta, control de cuota por destinatario en ambas vías, reserva de 10 plazas/día para eventos futuros, reanudación automática sin reseteo de intentos cuando no hubo POST al proveedor. Cualquier error de aceptación ambigua conserva el bloqueo de conciliación manual.
+
+
+## Confirmación explícita de destinatarios para los cuatro eventos (11/12/2026)
+
+**Decisión reiterada del operador:** las solicitudes y las incidencias tienen **idéntica política de destinatarios** en su creación y en su resolución/cierre. Un solo buzón administrativo, `info@serviciosintegralescymagest.com`; los otros dos usuarios ADMIN conservan sus permisos en la aplicación, pero nunca aparecen en Para/CC de correos operativos.
+
+| Evento | Para, si hay propietario histórico responsable contactable | CC | Si no hay propietario contactable |
+|---|---|---|---|
+| `incident.created` | Propietario del evento | Administración única | Administración única en Para, sin CC |
+| `incident.closed` | Propietario del evento | Administración única | Administración única en Para, sin CC |
+| `request.created` | Propietario responsable registrado al crear la solicitud | Administración única | Administración única en Para, sin CC |
+| `request.resolved` (aprobada o rechazada) | Propietario responsable de la solicitud, según snapshot histórico | Administración única | Administración única en Para, sin CC |
+
+Si la dirección del propietario coincide con Administración, enviar una sola vez (sin CC duplicado). Para solicitudes, incluir matrícula, vivienda, fecha/hora y resultado cuando corresponda, manteniendo las plantillas existentes. Esta regla ya está centralizada en `supabase/functions/parking-notifications/grouped-mail.ts` mediante `resolveGroupedRecipients`, reutilizado por `makeGroupedEmail` para los cuatro tipos. **No se precisa un cambio funcional adicional de destinatarios.**
+
+**Precaución operativa:** los 15 registros anteriores de solicitudes están en `parking_notification_outbox` (cola legacy), no son 15 eventos nuevos ni deben liberarse por activar la nueva cola. La ausencia actual de filas `request.*` agrupadas requiere verificar la antigüedad de las dos solicitudes y el trigger `parking_grouped_request_events` antes de activar la automatización futura. El circuito de recuperación histórica de aperturas continúa separado.
