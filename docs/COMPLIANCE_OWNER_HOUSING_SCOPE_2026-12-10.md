@@ -1,3 +1,5 @@
+> **Actualizacion de vigencia — 11/12/2026:** se mantiene el contenido historico de este documento. El [estado operativo actual](ESTADO_OPERATIVO_2026-12-11.md) recoge la prueba ROOT recibida y revocada, las 54 incidencias Abiertas y los bloqueos de envio. No interpretar hitos anteriores como despliegues o entregas actuales.
+
 # Diagnóstico y corrección: puntuación de vivienda frente a propietario
 **Corte:** 10/12/2026. **Estado:** propuesta Draft. No activación ni alteración de datos.
 

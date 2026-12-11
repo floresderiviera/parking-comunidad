@@ -1,3 +1,5 @@
+> **Actualizacion de vigencia — 11/12/2026:** se mantiene el contenido historico de este documento. El [estado operativo actual](ESTADO_OPERATIVO_2026-12-11.md) recoge la prueba ROOT recibida y revocada, las 54 incidencias Abiertas y los bloqueos de envio. No interpretar hitos anteriores como despliegues o entregas actuales.
+
 # Arquitectura verificable — QR Parking Comunidad
 
 > Corte: 2026-12-09. Este documento describe **contratos y límites de componentes**; el estado puntual está en [MIGRATION_STATUS.md](MIGRATION_STATUS.md). Para contexto y normas de continuidad, ver [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). No copiar aquí claves, emails, matrículas, URLs firmadas o datos de incidencias reales.
