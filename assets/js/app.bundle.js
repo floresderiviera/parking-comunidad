@@ -2051,6 +2051,8 @@ PARKING_I18N.es.ownerSwap={
   none:'No hay coches registrados en reserva. Añade primero el otro coche en esta vivienda.',
   noReserveHelp:'Para cambiar de coche, añade primero el coche que falta. No se utiliza matrícula temporal.',
   onReserve:'Sin plaza · en reserva',
+  reserveOne:'1 coche en reserva',
+  reserveCount:'{count} coches en reserva',
   chooseCar:'¿Qué coche quieres que aparque?',
   chooseSlot:'¿En qué plaza va a aparcar?',
   occupied:'La ocupa {plate}',
@@ -2078,6 +2080,8 @@ PARKING_I18N.en.ownerSwap={
   none:'There is no registered reserve car. Add the other car to this property first.',
   noReserveHelp:'To change cars, first add the new car to this property. Do not use a temporary plate.',
   onReserve:'No slot · on reserve',
+  reserveOne:'1 car on reserve',
+  reserveCount:'{count} cars on reserve',
   chooseCar:'Which car do you want to park?',
   chooseSlot:'Which parking slot will it take?',
   occupied:'Occupied by {plate}',
@@ -7012,7 +7016,7 @@ async function ownerHome(){
               <b>${activeMotos.length}</b>
               moto${activeMotos.length===1?'':'s'} activa${activeMotos.length===1?'':'s'}
             </span>
-            ${reserve.length? `<span>${esc(t('ownerSwap.reserveCount',{count:reserve.length}))}</span>`:''}
+            ${reserve.length? `<span>${esc(reserve.length===1?t('ownerSwap.reserveOne'):t('ownerSwap.reserveCount',{count:reserve.length}))}</span>`:''}
             ${h.Estado==='Activa'&&!reserve.length?`<span>${esc(t('ownerSwap.noReserveHelp'))}</span>`:''}
           </div>
           <div class="owner-home-exchange-panel" data-house-id="${esc(h.ID_Vivienda)}" hidden></div>
