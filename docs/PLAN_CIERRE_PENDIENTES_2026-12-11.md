@@ -220,3 +220,19 @@ Se recibió y revisó de forma privada un CSV de Resend de **15 mensajes del 08�
 **Balance posterior a este tick:** permanecen **28 de 54 con envío previamente registrado y 26 reviewed_open pendientes según el último recuento**; el tick de las 20:45 envió **0**. Última captura Resend Free anterior al tick: **95/100 diarios y 104/3000 mensuales**; no afirmar que sean los valores actuales. La reserva de 10 destinatarios para eventos nuevos explica que el histórico se aplace cuando solo quedan cinco disponibles. La autorización del sistema es automática, no es necesario habilitarlo mañana de nuevo.
 
 **Seguimiento no invasivo:** en la próxima ventana con cuota disponible, revisar el `reviewedBacklog` del Cron y la evolución de `parking_notification_dispatch` por `origin=reviewed_open` (sent/pending/failed y `provider_message_id`). No confundir aceptación de Resend (`sent`) con entrega final al buzón (`delivered`). Si se detectan `failed` o respuesta de aceptación ambigua, cerrar los gates y conciliar antes de repetir. La **automatización de nuevos eventos y la del semanal continúan desactivadas** hasta QA propio.
+
+
+## Diagnóstico posterior de eventos LIVE — 11/12/2026, consulta del operador
+
+**Resultado SQL de solo lectura aportado por el operador** sobre `public.parking_notification_dispatch`, `origin='live'`, agrupado por `event_type`:
+
+| Tipo | Pending aprobados | Sent con `provider_message_id` | Failed | Último `created_at` en Madrid |
+|---|---:|---:|---:|---|
+| `incident.closed` | **17** | 0 | 0 | 11/12/2026 14:58:49.888658 |
+| `incident.created` | **1** | 12 | 0 | 11/12/2026 01:32:49.315865 |
+| `request.created` | Sin fila en la agrupación | — | — | — |
+| `request.resolved` | Sin fila en la agrupación | — | — | — |
+
+**Decisión de seguridad:** **NO liberar 17 cierres ni la apertura pendiente por activar nuevos eventos**. El worker de nuevos eventos exige `origin=live`, `release_state=approved`, `state=pending`, `event_type` permitido y **tanto `created_at` como `event_at` posteriores a `PARKING_GROUPED_NEW_EVENTS_NOT_BEFORE`**. La frontera futura debe ser UTC ISO estricta posterior al corte legado; no usar la antigua frontera `2026-12-11T11:53:35.246Z` si hay eventos intermedios que deban excluirse. Elegir y documentar un corte nuevo, bajo control, antes de activar la opción. No modificar filas previas para satisfacer el filtro.
+
+**Pendiente de comprobación:** que `request.created` y `request.resolved` no salgan en la agrupación NO demuestra ausencia de solicitudes en `public.requests` ni ausencia de la vieja cola `parking_notification_outbox`. Consultar recuento en `requests` y desglose de tiempos `event_at`/ `created_at` de los 18 LIVE pendientes; revisar productores de eventos agrupados si hay solicitudes reales sin dispatch. La recuperación de las 26 `reviewed_open` está habilitada por circuito separado y su último tick comprobado (20:45 Madrid) tuvo `quotaDeferred=1`, sin envío ni error. El envío automático de nuevos y el informe semanal siguen **OFF**.

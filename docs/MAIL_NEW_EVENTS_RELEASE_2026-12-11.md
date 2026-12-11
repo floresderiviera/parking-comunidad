@@ -24,3 +24,19 @@ Los otros controles siguen obligatorios: `OPERATIONAL_EMAILS_DISABLED=false`, `P
 `node --test tools/preprod-tests/grouped-new-events-release.test.mjs`: selección dry-run, corte, doble fecha, estados, recovery, modo manual, weekly y cero writes. Los tests previos del worker y #121 también deben pasar. Las pruebas offline no sustituyen un E2E real con usuarios/destinatarios.
 
 **No aplicar migraciones SQL, ni cambiar el proyecto de migración Sheet→Supabase.**
+
+
+## Diagnóstico posterior de eventos LIVE — 11/12/2026, consulta del operador
+
+**Resultado SQL de solo lectura aportado por el operador** sobre `public.parking_notification_dispatch`, `origin='live'`, agrupado por `event_type`:
+
+| Tipo | Pending aprobados | Sent con `provider_message_id` | Failed | Último `created_at` en Madrid |
+|---|---:|---:|---:|---|
+| `incident.closed` | **17** | 0 | 0 | 11/12/2026 14:58:49.888658 |
+| `incident.created` | **1** | 12 | 0 | 11/12/2026 01:32:49.315865 |
+| `request.created` | Sin fila en la agrupación | — | — | — |
+| `request.resolved` | Sin fila en la agrupación | — | — | — |
+
+**Decisión de seguridad:** **NO liberar 17 cierres ni la apertura pendiente por activar nuevos eventos**. El worker de nuevos eventos exige `origin=live`, `release_state=approved`, `state=pending`, `event_type` permitido y **tanto `created_at` como `event_at` posteriores a `PARKING_GROUPED_NEW_EVENTS_NOT_BEFORE`**. La frontera futura debe ser UTC ISO estricta posterior al corte legado; no usar la antigua frontera `2026-12-11T11:53:35.246Z` si hay eventos intermedios que deban excluirse. Elegir y documentar un corte nuevo, bajo control, antes de activar la opción. No modificar filas previas para satisfacer el filtro.
+
+**Pendiente de comprobación:** que `request.created` y `request.resolved` no salgan en la agrupación NO demuestra ausencia de solicitudes en `public.requests` ni ausencia de la vieja cola `parking_notification_outbox`. Consultar recuento en `requests` y desglose de tiempos `event_at`/ `created_at` de los 18 LIVE pendientes; revisar productores de eventos agrupados si hay solicitudes reales sin dispatch. La recuperación de las 26 `reviewed_open` está habilitada por circuito separado y su último tick comprobado (20:45 Madrid) tuvo `quotaDeferred=1`, sin envío ni error. El envío automático de nuevos y el informe semanal siguen **OFF**.
