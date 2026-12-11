@@ -1,7 +1,7 @@
 # User manual — Parking Comunidad (feature update)
 
 **Language:** English · **Editorial date:** 11 December 2026  
-**Status:** proposed implementation in draft [PR #126](https://github.com/floresderiviera/parking-comunidad/pull/126). **Not yet deployed or enabled**. The pre-existing PDF/DOCX editions are historic until regenerated.
+**Updated status:** PR #126 has been merged into `supabase-poc`, and migration `20261211143000` was applied and registered in the shared Supabase database. The new **Home screen swap shortcut** is in a separate, unmerged feature branch and still needs end-to-end testing. The pre-existing PDF/DOCX editions remain historic until regenerated.
 
 ## 1. Vehicle, parking slot and QR identity
 
@@ -71,3 +71,18 @@ Temporary plates are for vehicles **not already registered in the same community
 ## 9. Status and references
 
 These are **proposed** user instructions and must not be used for live operation until PR #126 has passed CI, been merged and its specific SQL migration has been explicitly approved and applied. See [QR/slot technical contract](../VEHICLE_QR_SLOT_EXCHANGE_2026-12-11.md), [temporary plate restriction](../TEMPORARY_PLATE_REGISTERED_GUARD_2026-12-11.md), and [architecture decisions](../DECISIONS.md).
+
+## 10. New Home → My properties swap shortcut (under review)
+
+A **Swap vehicles** button is shown within each active property card on the **Home → My properties** section if that property has at least one Unassigned car with an active QR. It is not shown for properties without eligible reserve cars.
+
+1. Open **Home → My properties**, then **Swap vehicles** on the correct property.
+2. Select the reserved car's registration plate.
+3. In the existing **Assign slot** form, choose Slot 1 or 2 and review the current occupant's plate.
+4. Confirm the outgoing and incoming registration plates. The UI refreshes the database before submission and stops if the state or occupant changed.
+5. The existing `assignVehicleSlot` RPC assigns the selected car, releases the previous occupant if needed, and preserves **both original QR identities**.
+6. Check the vehicle states and verify that an Unassigned car is **not permitted to park**, despite retaining its QR.
+
+This is **not** replacement, deactivation or a temporary registration. It does not generate a QR or change email/cron configuration. This Home shortcut is in an **unmerged PRE feature branch**, pending CI and user acceptance. Executing a real swap changes the live shared database.
+
+**Temporary plates and states:** the Temporaries action is only available for **Active** regular vehicles. Deactivated, Suspended and Unassigned cars cannot create new temporary periods. Existing historical periods remain available for administrative review. A plate already registered as a regular vehicle in any state **must never** be accepted as temporary for another car. Historical invalid periods should be reviewed; deleting car records is not a valid fix.

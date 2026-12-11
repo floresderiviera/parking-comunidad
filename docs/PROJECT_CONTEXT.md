@@ -234,3 +234,11 @@ Sin modificar el circuito manual de dispatches permitidos, se prepara modo `PARK
 ### Validación CI de PR #126 posterior a diagnóstico de triggers
 
 El CI [48788040965](https://github.com/floresderiviera/parking-comunidad/actions/runs/48788040965) pasó **frontend y DB aislada** tras corregir dos incidencias de la migración nueva: prueba pgTAP mal delimitada y trigger antiguo `vehicles_normalize_state_fields` que anulaba el QR de Desasignados. Se retiró exclusivamente el trigger antiguo y se añadió una aserción de regresión. **Esto no implica que la migración esté aplicada en el backend compartido, que los manuales PDF/DOCX estén regenerados o que exista un E2E real de intercambio.**
+
+## Continuidad — acceso a intercambio desde Inicio (11/12/2026)
+
+- Los operadores comprobaron en SQL que la migración `20261211143000` está **aplicada y registrada**; `20261209183000` sigue sin aplicar. Los vehículos reales de la vivienda de prueba siguen intactos: dos plazas ocupadas, un Desasignado con QR y un vehículo de Baja; **no se ha hecho intercambio real**.
+- La rama `feat/owner-home-slot-exchange-20261211`, posterior al PR #126 ya fusionado, añade en cada tarjeta de «Inicio → Mis viviendas» el botón **Intercambiar vehículos**, solo cuando esa vivienda tiene coches Desasignados con QR vigente. La elección de matrícula conduce al formulario existente `ownerAssignSlot`, que confirma la plaza ocupada y llama a `assignVehicleSlot`; no se altera Supabase SQL.
+- Se añadió revalidación de estado y ocupación antes de confirmar el intercambio para evitar formularios con datos obsoletos. La RPC sigue controlando roles, pertenencia a vivienda y estados.
+- El cambio incluye manuales Markdown ES/EN, prueba de estructura de Inicio, bundle reproducible e instrucciones de aceptación. **No se ha fusionado aún esta rama ni se ha probado con coches reales**; publicar en PRE solo tras CI correcto. `main` y el PR #125 continúan independientes.
+- Cron: la respuesta comprobada a las 14:30 del 11/12 fue HTTP 200, `GROUPED`, `sent=0`, `failed=0`, `dryRun=false`; no había eventos nuevos elegibles. No alterar cola histórica, secretos ni cron por esta funcionalidad.

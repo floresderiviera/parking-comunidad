@@ -300,3 +300,17 @@ Estas pruebas se ejecutan **después** de revisar y aplicar la migración concre
 12. **No declarar GO** hasta CI de DB/frontend correcto, revisión de migración, despliegue autorizado, E2E real y regeneración/verificación de manuales PDF/DOCX.
 
 No incluir en esta aceptación activación de correos, weekly, `recovery/held`, cambios de `main`, migración documental ni cutover Sheet→Supabase.
+
+## 18. Acceso directo desde Inicio → Mis viviendas (mejora posterior a #126)
+
+**Pruebas previas al merge del PR de interfaz:**
+
+1. Vivienda con Slot 1 y Slot 2 ocupados y un Desasignado con QR Activo: aparece «Intercambiar vehículos» solo en la tarjeta de esa vivienda.
+2. Vivienda sin Desasignados elegibles, suspendidos/Baja/motos o QR revocados: no se presenta la acción.
+3. Propietario con varias viviendas: lista exclusivamente vehículos Desasignados **de la vivienda elegida**, sin coincidencia por matrícula de otra vivienda.
+4. Elegir coche y Slot 1, comprobar matrícula actual en la confirmación; al cancelar no cambiar nada.
+5. Cambiar la ocupación desde otro navegador entre apertura y confirmación: UI detiene la operación y refresca datos. El backend sigue siendo la autoridad.
+6. Con autorización operativa específica para prueba real: confirmar intercambio, verificar estado y QR de ambas matrículas, comprobar CONTROL y restaurar asignación original. La creación del PR no autoriza este paso.
+7. Validar traducciones ES/EN, responsive, prueba `tools/preprod-tests/owner-home-redesign.mjs`, `npm run test:local-gate` y bundle reproducible.
+
+Este PR **no** cambia Supabase, correos, secretos, Cron, informes, ni `main`; el despliegue debe ser en PRE y luego revisión separada para PRO.
