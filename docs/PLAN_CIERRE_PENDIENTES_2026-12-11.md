@@ -70,3 +70,14 @@ Pendiente derivado (si procede):
 **Aclaración técnica:** un solo PR de integración y un paquete de release **no** implica una sola operación técnica. Frontend Pages, Edge, SQL pendiente y secretos son superficies independientes en backend compartido: cambios autorizados, con rollback y pruebas de aceptación. No ejecutar migración documental sin demostrar necesidad. Para PRO, **reutilizar/actualizar PR #125** existente solo en fase de promoción, sin abrir un PR nuevo por cada tarea; su estado Draft conflictivo requiere reconciliación previa. Ni PR #41 de backups ni PR #10 de cumplimiento v2 se fusionan por arrastre en esta entrega sin evaluación y aprobación separadas.
 
 **No cerrar Q-01 por merge de #127:** la función está en PRE pero falta aceptación E2E y comprobación PRO. La primera prioridad operativa continúa siendo cerrar las notificaciones, no añadir nuevas funcionalidades.
+
+## Avance de implementación del N-01 — revisión offline integrada (11/12/2026)
+
+Se incorporó al mismo PR #129 una herramienta offline para clasificar el JSON exportado desde SQL Editor en tres grupos iniciales, sin ejecutar SQL remoto ni enviar correos:
+
+- tools/notification-review/open-incidents-readonly.sql: consulta SELECT con diagnósticos de tipo, matrícula, propietario y estado de envío.
+- tools/notification-review/analyze-open-incidents.mjs: rechaza duplicados y casos no abiertos, emite CSV/Markdown/JSON en carpeta privada.
+- tools/preprod-tests/notification-open-backlog-audit.test.mjs: pruebas offline y marcado universal autorizado_para_enviar=false.
+- tools/notification-review/README.md: instrucciones y límites.
+
+Con el inventario del operador del 11/12 se comprobaron **54** registros, **34 sin dispatch / 6 held / 14 live approved pending**; ninguna fila se autoriza para envío. **N-01 permanece EN REVISIÓN** hasta cruzar foto real, identidad, destinatarios, reservas y entregas externas. No se ha implementado todavía el mecanismo de envío de N-02; no declarar cerrado N-05. Las matrículas reales y el CSV generado NO se han añadido al repositorio.
