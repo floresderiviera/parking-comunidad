@@ -108,7 +108,7 @@ jobs:
 
       - name: "Deno diagnostic: ${{ steps.deno_check.outputs.first_error }}"
         if: failure()
-        run: true
+        run: echo "Diagnostic captured in step name"
 
   database:
     runs-on: ubuntu-latest
@@ -150,4 +150,4 @@ jobs:
 
       - name: "DB diagnostic: ${{ steps.db_check.outputs.first_error }}"
         if: failure()
-        run: true
+        run: echo "Diagnostic captured in step name"
