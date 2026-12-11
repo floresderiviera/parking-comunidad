@@ -95,6 +95,24 @@ function incidentPdfFilename(row){
     row?.MatriculaHabitualOrigen||row?.MatriculaHabitualVehiculo)||'SIN_MATRICULA';
   return `Informe_${vivienda}_${plate}_${id}.pdf`;
 }
+// Keep the emailed PDF name identical to the normal download button.
+async function incidentPdfEmailFilename(incidentId){
+  const uuid=String(incidentId||'').toLowerCase();
+  const roles=userRoles();
+  const isAdmin=state.user?.IsRoot===true||roles.includes('ADMIN');
+  if(!isAdmin&&!roles.includes('PROPIETARIO'))
+    throw new Error('No autorizado para descargar este informe.');
+  const result=await call(isAdmin?'listIncidentsPayload':'ownerBundle');
+  const rows=isAdmin
+    ?(Array.isArray(result)?result:result?.rows)
+    :result?.incidents;
+  if(!Array.isArray(rows))throw new Error('No se pudo consultar la incidencia.');
+  const row=rows.find(item=>String(item?.ID_Incidencia||'').toLowerCase()===uuid);
+  if(!row||row.Estado!=='Cerrada')
+    throw new Error('No tienes acceso al PDF oficial de esta incidencia cerrada.');
+  return incidentPdfFilename(row);
+}
+
 async function downloadIncidentPdfFile(url,row){
   const response=await fetch(url,{cache:'no-store'});
   if(!response.ok)throw new Error('No se pudo descargar el PDF oficial.');
@@ -110,6 +128,37 @@ async function downloadIncidentPdfFile(url,row){
     anchor.remove();
   }finally{setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);}
 }
+async function downloadIncidentPdfFromEmailLink(incidentId){
+  const id=String(incidentId||'');
+  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id))
+    throw new Error('Identificador de incidencia no válido.');
+  const filename=await incidentPdfEmailFilename(id);
+  const result=await call('downloadIncidentPdf',{id});
+  if(result?.missing||!result?.url)
+    throw new Error('El PDF oficial todavía no está disponible.');
+  const apiUrl=window.parkingSupabase?.supabaseUrl;
+  const signed=new URL(result.url);
+  if(!apiUrl||signed.protocol!=='https:'||
+     signed.origin!==new URL(apiUrl).origin||
+     !signed.pathname.startsWith('/storage/v1/object/sign/parking-private-reports/'))
+    throw new Error('El enlace del PDF oficial no es válido.');
+  const response=await fetch(signed.href,{cache:'no-store'});
+  if(!response.ok)throw new Error('No se pudo descargar el PDF oficial.');
+  const blob=await response.blob();
+  if(blob.size<5||await blob.slice(0,5).text()!=='%PDF-'||
+     (blob.type&&!/pdf|octet-stream/i.test(blob.type)))
+    throw new Error('El documento recibido no es un PDF válido.');
+  const url=URL.createObjectURL(blob);
+  try{
+    const anchor=document.createElement('a');
+    anchor.href=url;
+    anchor.download=filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  }finally{setTimeout(()=>URL.revokeObjectURL(url),30000);}
+}
+
 async function generateIncidentPdf(row,housingLabel='',options={}){
   const lib=await loadExternal(
     'jspdf',
