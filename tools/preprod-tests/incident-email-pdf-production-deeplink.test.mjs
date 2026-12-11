@@ -1,95 +1,124 @@
-// Production email PDF_URL contract: authenticate through the app and redirect
-// only to the official short-lived signed PDF from the configured Supabase API.
+// Production PDF_URL must initiate an authenticated, direct PDF download,
+// without navigating to an incident page, changing backend permissions, or sending mail.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
 const admin=fs.readFileSync(new URL('../../assets/js/admin/incidents.js',import.meta.url),'utf8');
-const owner=fs.readFileSync(new URL('../../assets/js/owner/owner.js',import.meta.url),'utf8');
 const auth=fs.readFileSync(new URL('../../assets/js/auth-navigation.js',import.meta.url),'utf8');
 const router=fs.readFileSync(new URL('../../assets/js/supabase/router.js',import.meta.url),'utf8');
 const bundle=fs.readFileSync(new URL('../../assets/js/app.bundle.js',import.meta.url),'utf8');
-
-const start=admin.indexOf('async function openIncidentPdfFromEmailLink(');
-const finish=admin.indexOf('async function generateIncidentPdf(',start);
-assert.ok(start>0&&finish>start,'Expected PDF email link helpers in PRO');
-const isolated=admin.slice(start,finish);
 const id='00000000-0000-4000-8000-000000000204';
 const api='https://tefnzjvylcvffnorgzls.supabase.co';
 const signed=api+'/storage/v1/object/sign/parking-private-reports/community/incidents/'+id+'/informe-oficial.pdf?token=test-token';
+const appUrl='https://floresderiviera.github.io/parking-comunidad/index.html';
+const pdf=new Blob([new TextEncoder().encode('%PDF-1.7\nexample\n%%EOF')],{type:'application/pdf'});
+const html=new Blob(['<html>not a PDF</html>'],{type:'text/html'});
 
-function harness(search='?openIncident='+id+'&viewPdf=1',payload={url:signed}){
-  let called=0;
-  let assigned=null;
-  const changes=[];
-  const location={
-    href:'https://floresderiviera.github.io/parking-comunidad/index.html'+search,
-    assign(value){assigned=value;}
+const start=admin.indexOf('async function downloadIncidentPdfFromEmailLink(');
+const finish=admin.indexOf('async function generateIncidentPdf(',start);
+assert.ok(start>0&&finish>start,'Expected direct email download helper');
+const isolated=admin.slice(start,finish);
+const authStart=auth.indexOf('function officialPdfEmailLinkIncidentId(');
+const authEnd=auth.indexOf('async function init()',authStart);
+assert.ok(authStart>0&&authEnd>authStart,'Expected direct PDF auth handler');
+const isolatedAuth=auth.slice(authStart,authEnd);
+
+function fixture({url=signed,received=pdf,missing=false,status=200,query='?openIncident='+id+'&viewPdf=1'}={}){
+  const events=[];
+  class TestURL extends URL {
+    static createObjectURL(){events.push('object-created');return 'blob:test-pdf';}
+    static revokeObjectURL(){events.push('object-revoked');}
+  }
+  const link={href:'',download:'',click(){events.push('download:'+this.download);},
+    remove(){events.push('removed');}};
+  const app={
+    innerHTML:'',
+    querySelector(selector){
+      if(selector==='#mail-pdf-status')return statusElement;
+      if(selector==='#mail-pdf-retry')return retry;
+      if(selector==='#mail-pdf-home')return home;
+      throw new Error('Unknown DOM node '+selector);
+    }
   };
-  const ctx=vm.createContext({
-    URL,location,history:{state:null,replaceState(_state,_title,value){changes.push(value);}},
+  const statusElement={textContent:''},retry={hidden:true,disabled:true},
+    home={};
+  const location={href:appUrl+query,search:query,assign(p){events.push('navigate:'+p);}};
+  const context=vm.createContext({
+    URL:TestURL,URLSearchParams,location,
     window:{parkingSupabase:{supabaseUrl:api}},
+    document:{body:{appendChild(){events.push('append');}},
+      createElement(tag){assert.equal(tag,'a');return link;}},
+    Blob,TextEncoder,setTimeout:()=>0,
+    history:{state:null,replaceState(_state,_title,p){events.push('clean:'+p);}},
+    $:(selector)=>{assert.equal(selector,'#app');return app;},
+    t:(key)=>key,esc:(value)=>String(value),
     call:async(action,args)=>{
-      called++;
+      events.push('call:'+action);
       assert.equal(action,'downloadIncidentPdf');
       assert.equal(args.id,id);
-      return payload;
+      return missing?{missing:true}:{url};
+    },
+    fetch:async(target)=>{
+      events.push('fetch:'+target);
+      return {ok:status===200,status,blob:async()=>received};
     }
   });
-  vm.runInContext(isolated+'\nthis.consume=consumeIncidentPdfDeepLink;this.open=openIncidentPdfFromEmailLink;',ctx);
-  return {ctx,changes,location,get called(){return called;},get assigned(){return assigned;}};
+  vm.runInContext(isolated+'\nthis.download=downloadIncidentPdfFromEmailLink;',context);
+  vm.runInContext(isolatedAuth+
+    '\nthis.handle=handleOfficialPdfEmailDownload;this.linkId=officialPdfEmailLinkIncidentId;',context);
+  return {context,events,app,statusElement,retry,home,link,location};
 }
 
-test('PDF_URL marker is consumed only for the matching incident',()=>{
-  const correct=harness();
-  assert.equal(correct.ctx.consume(id),true);
-  assert.equal(correct.changes.length,1);
-  assert.match(correct.changes[0],/openIncident=/);
-  assert.doesNotMatch(correct.changes[0],/viewPdf=/);
-  assert.equal(harness('?openIncident='+id).ctx.consume(id),false);
-  assert.equal(harness('?openIncident='+id+'&viewPdf=0').ctx.consume(id),false);
-  assert.equal(harness('?openIncident='+id+'&viewPdf=1').ctx.consume(
-    '00000000-0000-4000-8000-000000000999'),false);
+test('PDF_URL downloads the private authenticated PDF without incident navigation',async()=>{
+  const f=fixture();
+  assert.equal(await f.context.handle(),true);
+  assert.ok(f.events.includes('call:downloadIncidentPdf'));
+  assert.ok(f.events.includes('fetch:'+signed));
+  assert.ok(f.events.includes('download:Informe_Incidencia_'+id+'.pdf'));
+  assert.ok(f.events.some(x=>x.startsWith('clean:')&&!x.includes('viewPdf')&&!x.includes('openIncident')));
+  assert.ok(f.app.innerHTML.includes('mailPdf.title'));
+  assert.equal(f.statusElement.textContent,'mailPdf.started');
+  assert.equal(f.events.some(x=>x.startsWith('navigate:')),false);
 });
-test('closed incident redirects to authorized signed private PDF, not incident page',async()=>{
-  const h=harness();
-  await h.ctx.open({ID_Incidencia:id,Estado:'Cerrada'});
-  assert.equal(h.called,1);
-  assert.equal(h.assigned,signed);
-});
-test('open incident or missing document cannot redirect',async()=>{
-  const active=harness();
-  await assert.rejects(active.ctx.open({ID_Incidencia:id,Estado:'Abierta'}),/PDF final de cierre/);
-  assert.equal(active.called,0);
-  assert.equal(active.assigned,null);
-  for(const payload of [{missing:true},{url:null}]){
-    const missing=harness(undefined,payload);
-    await assert.rejects(missing.ctx.open({ID_Incidencia:id,Estado:'Cerrada'}),/todavía no está disponible/);
-    assert.equal(missing.assigned,null);
+test('CASE_URL and invalid PDF links do not initiate download',async()=>{
+  for(const query of ['?openIncident='+id,
+    '?openIncident='+id+'&viewPdf=0',
+    '?openIncident=not-a-uuid&viewPdf=1']){
+    const f=fixture({query});
+    assert.equal(f.context.linkId(),'');
+    assert.equal(await f.context.handle(),false);
+    assert.deepEqual(f.events,[]);
   }
 });
-test('untrusted URL cannot redirect outside private Supabase PDF',async()=>{
-  for(const url of [
-    'https://malicious.example/storage/v1/object/sign/parking-private-reports/document.pdf',
-    'http://tefnzjvylcvffnorgzls.supabase.co/storage/v1/object/sign/parking-private-reports/document.pdf',
-    api+'/storage/v1/object/sign/other-bucket/document.pdf',
-    api+'/storage/v1/object/public/parking-private-reports/document.pdf'
+test('missing PDF, malformed PDF and foreign signed URL fail closed with retry',async()=>{
+  for(const options of [
+    {missing:true},{received:html},
+    {url:'https://malicious.example/storage/v1/object/sign/parking-private-reports/test.pdf'},
+    {url:api+'/storage/v1/object/public/parking-private-reports/test.pdf'},
+    {url:api+'/storage/v1/object/sign/other-bucket/test.pdf'}
   ]){
-    const h=harness(undefined,{url});
-    await assert.rejects(h.ctx.open({ID_Incidencia:id,Estado:'Cerrada'}),/enlace del PDF oficial no es válido/);
-    assert.equal(h.assigned,null);
+    const f=fixture(options);
+    assert.equal(await f.context.handle(),true);
+    assert.equal(f.retry.hidden,false);
+    assert.equal(f.retry.disabled,false);
+    assert.ok(f.statusElement.textContent.startsWith('mailPdf.failed'));
+    assert.equal(f.events.some(x=>x.startsWith('download:')),false);
+    assert.equal(f.events.some(x=>x.startsWith('navigate:')),false);
   }
 });
-test('both authenticated roles consume only the PDF_URL request; case URL still opens case',()=>{
-  assert.match(auth,/deep\.get\('openIncident'\)/);
-  assert.match(admin,/if\(consumeIncidentPdfDeepLink\(target\.ID_Incidencia\)\)/);
-  assert.match(owner,/if\(preset\?\.incidentId&&consumeIncidentPdfDeepLink\(preset\.incidentId\)\)/);
-  assert.match(owner,/openIncidentPdfFromEmailLink\(incident\)/);
-  assert.match(admin,/openIncidentPdfFromEmailLink\(target\)/);
+test('authenticated session and post-login call the direct handler before shell navigation',()=>{
+  assert.equal((auth.match(/if\(await handleOfficialPdfEmailDownload\(\)\)return;/g)||[]).length,2);
+  assert.match(auth,/if\(await handleOfficialPdfEmailDownload\(\)\)return;\s*state\.activeRole=activeUiRole\(\);shell\(\)/);
+  assert.match(auth,/if\(await handleOfficialPdfEmailDownload\(\)\)return;\s*const roles=userRoles\(\)/);
   assert.match(router,/action:'download-official-pdf'/);
-  assert.match(router,/signed\.pathname\.startsWith\('\/storage\/v1\/object\/sign\/'\)/);
-  assert.match(bundle,/function consumeIncidentPdfDeepLink\(/);
-  assert.match(bundle,/async function openIncidentPdfFromEmailLink\(/);
-  assert.doesNotMatch(isolated,/sendViaResend|processGroupedDispatch|db\.push/);
+  assert.match(bundle,/async function downloadIncidentPdfFromEmailLink\(/);
+  assert.match(bundle,/async function handleOfficialPdfEmailDownload\(/);
+});
+test('signed URL is requested through authorized route, not embedded in email or public HTML',()=>{
+  assert.match(admin,/await call\('downloadIncidentPdf',\{id\}\)/);
+  assert.match(admin,/signed\.origin!==new URL\(apiUrl\)\.origin/);
+  assert.match(admin,/blob\.slice\(0,5\)\.text\(\)/);
+  assert.doesNotMatch(isolated,/sendViaResend|processGroupedDispatch/);
 });

@@ -110,29 +110,37 @@ async function downloadIncidentPdfFile(url,row){
     anchor.remove();
   }finally{setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);}
 }
-// Email PDF_URL is an authenticated application deep link, never a public
-// Storage URL. Only a closed case may resolve to the official signed PDF.
-async function openIncidentPdfFromEmailLink(row){
-  if(row?.Estado!=='Cerrada')throw new Error('La incidencia no tiene un PDF final de cierre.');
-  const result=await call('downloadIncidentPdf',{id:row.ID_Incidencia});
-  if(result?.missing||!result?.url)throw new Error('El PDF oficial todavía no está disponible.');
-  // The adapter validates/rebases a signed Storage URL on the configured API.
-  // Never redirect to arbitrary URLs returned by an untrusted backend.
-  const signed=new URL(result.url);
+// Email PDF_URL is a private, authenticated download request, not a document
+// address or public Storage URL. The authenticated server grants short-lived
+// access only to authorized ADMIN/PROPIETARIO users; no incident page is opened.
+async function downloadIncidentPdfFromEmailLink(incidentId){
+  const id=String(incidentId||'');
+  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id))
+    throw new Error('Identificador de incidencia no válido.');
+  const result=await call('downloadIncidentPdf',{id});
+  if(result?.missing||!result?.url)
+    throw new Error('El PDF oficial todavía no está disponible.');
   const apiUrl=window.parkingSupabase?.supabaseUrl;
+  const signed=new URL(result.url);
   if(!apiUrl||signed.protocol!=='https:'||
      signed.origin!==new URL(apiUrl).origin||
      !signed.pathname.startsWith('/storage/v1/object/sign/parking-private-reports/'))
     throw new Error('El enlace del PDF oficial no es válido.');
-  location.assign(signed.href);
-}
-function consumeIncidentPdfDeepLink(incidentId){
-  const u=new URL(location.href);
-  if(u.searchParams.get('viewPdf')!=='1'||u.searchParams.get('openIncident')!==incidentId)
-    return false;
-  u.searchParams.delete('viewPdf');
-  history.replaceState(history.state,'',u.pathname+u.search+u.hash);
-  return true;
+  const response=await fetch(signed.href,{cache:'no-store'});
+  if(!response.ok)throw new Error('No se pudo descargar el PDF oficial.');
+  const blob=await response.blob();
+  if(blob.size<5||await blob.slice(0,5).text()!=='%PDF-'||
+     (blob.type&&!/pdf|octet-stream/i.test(blob.type)))
+    throw new Error('El documento recibido no es un PDF válido.');
+  const url=URL.createObjectURL(blob);
+  try{
+    const anchor=document.createElement('a');
+    anchor.href=url;
+    anchor.download='Informe_Incidencia_'+id+'.pdf';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  }finally{setTimeout(()=>URL.revokeObjectURL(url),30000);}
 }
 
 async function generateIncidentPdf(row,housingLabel='',options={}){
@@ -1164,13 +1172,7 @@ async function incidents(openId=''){
       };
     }
 
-    render();if(focusId){const target=rows.find(r=>r.ID_Incidencia===focusId);if(target){
-      showDossier(dossierKey(target));detail(target);
-      if(consumeIncidentPdfDeepLink(target.ID_Incidencia)){
-        try{await openIncidentPdfFromEmailLink(target);}
-        catch(error){toast(error.message||'No se pudo abrir el PDF oficial.',true)}
-      }
-    }}
+    render();if(focusId){const target=rows.find(r=>r.ID_Incidencia===focusId);if(target){showDossier(dossierKey(target));detail(target)}}
   }catch(e){err(e)}
 }
 

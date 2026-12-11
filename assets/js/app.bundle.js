@@ -2,6 +2,12 @@ const PARKING_LANGUAGE_KEY='parking_language';
 
 const PARKING_I18N={
   es:{
+    mailPdf:{
+      title:'Descarga del PDF oficial',
+      downloading:'Preparando descarga segura…',
+      started:'Descarga iniciada. Puedes cerrar esta pestaña.',
+      failed:'No se pudo completar la descarga.'
+    },
     language:{
       es:'Español',
       en:'English',
@@ -95,6 +101,12 @@ const PARKING_I18N={
   },
 
   en:{
+    mailPdf:{
+      title:'Official PDF download',
+      downloading:'Preparing secure download…',
+      started:'Download started. You can close this tab.',
+      failed:'The download could not be completed.'
+    },
     language:{
       es:'Español',
       en:'English',
@@ -2482,6 +2494,57 @@ function preferredUiRole(roles=userRoles()){return roles.includes('ADMIN')?'ADMI
 function activeUiRole(){const roles=userRoles(),saved=loadUiState().activeRole;if(saved&&roles.includes(saved))return saved;return preferredUiRole(roles)}
 function setActiveUiRole(role){if(!userRoles().includes(role))return;saveUiState({activeRole:role});state.activeRole=role;shell();go(defaultViewForRole(role))}
 function restoredStartView(){const ui=loadUiState(),role=activeUiRole(),view=ui.view||'';const adminViews=['dashboard','search','dataReview','users','housing','vehicles','incidents','requests','audit','config','profile'];const allowed={ADMIN:adminViews,CONTROL:['control','search','incidents','profile'],PROPIETARIO:['ownerHome','ownerHousing','ownerVehicles','ownerIncidents','ownerRequests','profile']};return (allowed[role]||[]).includes(view)?view:defaultViewForRole(role)}
+// Keep the emailed PDF_URL stable. With a valid session, request the private
+// signed PDF and download it directly: never render the incident details page.
+// Without a session, login preserves the URL and resumes this action afterward.
+function officialPdfEmailLinkIncidentId(){
+  const params=new URLSearchParams(location.search);
+  const id=params.get('openIncident')||'';
+  return params.get('viewPdf')==='1'&&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id)
+    ?id:'';
+}
+async function handleOfficialPdfEmailDownload(){
+  const id=officialPdfEmailLinkIncidentId();
+  if(!id)return false;
+  const app=$('#app');
+  app.innerHTML='<main class="login"><section class="card">'+
+    '<h1>'+esc(t('mailPdf.title'))+'</h1>'+
+    '<p id="mail-pdf-status" role="status" aria-live="polite"></p>'+
+    '<button type="button" class="secondary" id="mail-pdf-retry" hidden>'+
+      esc(t('common.retry'))+'</button>'+
+    '<button type="button" class="secondary" id="mail-pdf-home">'+
+      esc(t('common.home'))+'</button></section></main>';
+  const status=app.querySelector('#mail-pdf-status');
+  const retry=app.querySelector('#mail-pdf-retry');
+  const home=app.querySelector('#mail-pdf-home');
+  const cleanUrl=()=>{
+    const url=new URL(location.href);
+    url.searchParams.delete('viewPdf');
+    url.searchParams.delete('openIncident');
+    return url.pathname+url.search+url.hash;
+  };
+  home.onclick=()=>location.assign(cleanUrl());
+  let pending=false;
+  const download=async()=>{
+    if(pending)return;
+    pending=true;retry.hidden=true;retry.disabled=true;
+    status.textContent=t('mailPdf.downloading');
+    try{
+      await downloadIncidentPdfFromEmailLink(id);
+      // Avoid duplicate downloads and do not leave a CASE_URL behind.
+      history.replaceState(history.state,'',cleanUrl());
+      status.textContent=t('mailPdf.started');
+    }catch(error){
+      status.textContent=t('mailPdf.failed')+' '+String(error?.message||'');
+      retry.hidden=false;retry.disabled=false;
+    }finally{pending=false;}
+  };
+  retry.onclick=download;
+  await download();
+  return true;
+}
+
 async function init(){if(new URLSearchParams(location.search).get('resetPassword')==='1')return recoveryPassword();
   applyParkingSettings(appSettings());
   let publicState={};
@@ -2499,6 +2562,7 @@ async function init(){if(new URLSearchParams(location.search).get('resetPassword
   try{
     const data=await call('bootstrap');state.user=data.user;state.cache.bootstrap=data;applyParkingSettings(data.settings);
     if(publicState?.maintenance?.enabled&&!state.user?.IsRoot)return renderMaintenanceScreen(publicState);
+    if(await handleOfficialPdfEmailDownload())return;
     state.activeRole=activeUiRole();shell();
     const deep=new URLSearchParams(location.search);
     const incident=deep.get('openIncident'),request=deep.get('openRequest');
@@ -2823,6 +2887,8 @@ function login(message=''){
           renderMaintenanceScreen(publicState);
           return;
         }
+
+        if(await handleOfficialPdfEmailDownload())return;
 
         const roles=userRoles();
         const startRole=
@@ -4925,29 +4991,37 @@ async function downloadIncidentPdfFile(url,row){
     anchor.remove();
   }finally{setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);}
 }
-// Email PDF_URL is an authenticated application deep link, never a public
-// Storage URL. Only a closed case may resolve to the official signed PDF.
-async function openIncidentPdfFromEmailLink(row){
-  if(row?.Estado!=='Cerrada')throw new Error('La incidencia no tiene un PDF final de cierre.');
-  const result=await call('downloadIncidentPdf',{id:row.ID_Incidencia});
-  if(result?.missing||!result?.url)throw new Error('El PDF oficial todavía no está disponible.');
-  // The adapter validates/rebases a signed Storage URL on the configured API.
-  // Never redirect to arbitrary URLs returned by an untrusted backend.
-  const signed=new URL(result.url);
+// Email PDF_URL is a private, authenticated download request, not a document
+// address or public Storage URL. The authenticated server grants short-lived
+// access only to authorized ADMIN/PROPIETARIO users; no incident page is opened.
+async function downloadIncidentPdfFromEmailLink(incidentId){
+  const id=String(incidentId||'');
+  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id))
+    throw new Error('Identificador de incidencia no válido.');
+  const result=await call('downloadIncidentPdf',{id});
+  if(result?.missing||!result?.url)
+    throw new Error('El PDF oficial todavía no está disponible.');
   const apiUrl=window.parkingSupabase?.supabaseUrl;
+  const signed=new URL(result.url);
   if(!apiUrl||signed.protocol!=='https:'||
      signed.origin!==new URL(apiUrl).origin||
      !signed.pathname.startsWith('/storage/v1/object/sign/parking-private-reports/'))
     throw new Error('El enlace del PDF oficial no es válido.');
-  location.assign(signed.href);
-}
-function consumeIncidentPdfDeepLink(incidentId){
-  const u=new URL(location.href);
-  if(u.searchParams.get('viewPdf')!=='1'||u.searchParams.get('openIncident')!==incidentId)
-    return false;
-  u.searchParams.delete('viewPdf');
-  history.replaceState(history.state,'',u.pathname+u.search+u.hash);
-  return true;
+  const response=await fetch(signed.href,{cache:'no-store'});
+  if(!response.ok)throw new Error('No se pudo descargar el PDF oficial.');
+  const blob=await response.blob();
+  if(blob.size<5||await blob.slice(0,5).text()!=='%PDF-'||
+     (blob.type&&!/pdf|octet-stream/i.test(blob.type)))
+    throw new Error('El documento recibido no es un PDF válido.');
+  const url=URL.createObjectURL(blob);
+  try{
+    const anchor=document.createElement('a');
+    anchor.href=url;
+    anchor.download='Informe_Incidencia_'+id+'.pdf';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  }finally{setTimeout(()=>URL.revokeObjectURL(url),30000);}
 }
 
 async function generateIncidentPdf(row,housingLabel='',options={}){
@@ -5979,13 +6053,7 @@ async function incidents(openId=''){
       };
     }
 
-    render();if(focusId){const target=rows.find(r=>r.ID_Incidencia===focusId);if(target){
-      showDossier(dossierKey(target));detail(target);
-      if(consumeIncidentPdfDeepLink(target.ID_Incidencia)){
-        try{await openIncidentPdfFromEmailLink(target);}
-        catch(error){toast(error.message||'No se pudo abrir el PDF oficial.',true)}
-      }
-    }}
+    render();if(focusId){const target=rows.find(r=>r.ID_Incidencia===focusId);if(target){showDossier(dossierKey(target));detail(target)}}
   }catch(e){err(e)}
 }
 
@@ -6232,15 +6300,7 @@ async function ownerIncidents(){try{const {hs,incs}=await ownerData(),hm=Object.
     await downloadIncidentPdfFile(result.url,incident);
   }catch(error){toast(error.message||'No se pudo descargar el PDF oficial.',true)}
   finally{busy(button,false)}
-});render();
-  if(preset?.incidentId&&consumeIncidentPdfDeepLink(preset.incidentId)){
-    const incident=incs.find(row=>row.ID_Incidencia===preset.incidentId);
-    if(incident){
-      try{await openIncidentPdfFromEmailLink(incident);}
-      catch(error){toast(error.message||'No se pudo abrir el PDF oficial.',true)}
-    }else toast('No tienes acceso a esta incidencia.',true);
-  }
-}catch(e){err(e)}}
+});render()}catch(e){err(e)}}
 
 async function ownerRequests(){try{const {reqs}=await ownerData(),ui=viewUiState('ownerRequestsTable'),preset=state.cache.ownerNavPreset?.view==='ownerRequests'?state.cache.ownerNavPreset:null;delete state.cache.ownerNavPreset;let sortKey=ui.sortKey||'FechaHora',sortDir=ui.sortDir||'desc';$('#main').innerHTML=`<div class="head"><h1>Mis solicitudes</h1></div><div class="filterbar"><div class="field filter-search"><label>Buscar</label><input id="or-search" class="search" placeholder="Matrícula, vivienda o tipo..."></div>${periodFilterFields('or')}<div class="field"><label>Estado</label><select id="or-state"><option value="Abierta">Abiertas</option><option value="">Todas</option><option>Aprobada</option><option>Rechazada</option></select></div><div class="field"><label>Tipo</label><select id="or-type"><option value="">Todos</option><option value="REACTIVACION_VEHICULO">Activación</option><option value="RENOVACION_QR">Renovación QR</option><option value="PERMANENCIA_PROLONGADA">Permanencia prolongada</option></select></div><div class="field"><label>Agrupar por</label><select id="or-group"><option value="none">Sin agrupar</option><option value="plate">Matrícula</option><option value="housing">Vivienda</option><option value="type">Tipo</option></select></div><span class="count" id="or-count"></span></div><div class="tablebox compact-table owner-admin-like"><table class="table responsive-data-table"><thead><tr><th class="sortable-th" data-sort="FechaHora">Fecha</th><th class="sortable-th" data-sort="plate">Matrícula</th><th class="sortable-th" data-sort="housing">Vivienda</th><th class="sortable-th" data-sort="Tipo">Tipo</th><th class="sortable-th" data-sort="Estado">Estado</th><th>Resolución</th></tr></thead><tbody id="or-body"></tbody></table></div>`;$('#or-search').value=preset?.requestId||preset?.plate||ui.q||'';$('#or-state').value=preset?.requestId?'':preset?.filter==='pending'?'Abierta':(ui.st===undefined?'Abierta':ui.st);$('#or-type').value=ui.tp||'';$('#or-period').value=ui.period||'';$('#or-from').value=ui.from||'';$('#or-to').value=ui.to||'';$('#or-group').value=ui.group||'none';bindPeriodVisibility('or');const plate=r=>r.MatriculaHabitual||r.MatriculaOrigen||'SIN MATRÍCULA',house=r=>`Bloque ${r.Bloque}, ${r.Planta} ${r.Apartamento}`,val=(r,k)=>k==='plate'?plate(r):k==='housing'?house(r):k==='Tipo'?requestTypeLabel(r.Tipo):r[k]||'',cmp=(a,b)=>{const c=String(val(a,sortKey)).localeCompare(String(val(b,sortKey)),'es',{numeric:true});return sortDir==='asc'?c:-c},rowHtml=r=>`<tr><td data-label="Fecha">${esc(shortDateTime(r.FechaHora))}</td><td data-label="Matrícula"><b>${esc(plate(r))}</b></td><td data-label="Vivienda">${esc(house(r))}</td><td data-label="Tipo">${esc(requestTypeLabel(r.Tipo))}</td><td data-label="Estado"><span class="status ${r.Estado==='Abierta'?'bad':''}">${esc(r.Estado)}</span></td><td data-label="Resolución" class="resolution-cell">${r.Estado==='Abierta'?'<span class="muted">Abierta</span>':`<div class="message owner-resolution"><b>Resolución:</b> ${esc(r.Estado)}<br><b>Comentario:</b> ${esc(r.ObservacionesResolucion||'—')}<br><span class="subtle">${esc(r.Estado==='Aprobada'?'Aprobada':'Rechazada')} por ${esc(r.NombreResolucion||r.UsuarioResolucion||'—')} · ${esc(shortDateTime(r.FechaResolucion))}</span></div>`}</td></tr>`;const render=()=>{const q=$('#or-search').value.trim().toLowerCase(),st=$('#or-state').value,tp=$('#or-type').value,period=$('#or-period').value,from=$('#or-from').value,to=$('#or-to').value,group=$('#or-group').value;saveViewUiState('ownerRequestsTable',{q,st,tp,period,from,to,group,sortKey,sortDir,v:'1.2.12.2'});const rows=reqs.filter(r=>(!st||r.Estado===st)&&(!tp||r.Tipo===tp)&&periodMatches(r.FechaHora,period,from,to)&&Object.values(r).join(' ').toLowerCase().includes(q));$('#or-count').textContent=`${rows.length} solicitud${rows.length===1?'':'es'}`;if(group==='none')$('#or-body').innerHTML=[...rows].sort(cmp).map(rowHtml).join('')||'<tr><td colspan="6" class="empty">No tienes solicitudes con estos filtros.</td></tr>';else{const keyFn=group==='plate'?plate:group==='housing'?house:r=>requestTypeLabel(r.Tipo),entries=groupedRowsStable(rows,keyFn,cmp,(a,b)=>naturalSort(a[0],b[0]));$('#or-body').innerHTML=entries.map(([key,list])=>`<tr class="table-group-row"><td colspan="6"><b>${esc(key)}</b> · ${list.length} solicitud(es)</td></tr>${list.map(rowHtml).join('')}`).join('')||'<tr><td colspan="6" class="empty">No tienes solicitudes con estos filtros.</td></tr>'}};$('#or-search').oninput=render;['or-state','or-type','or-period','or-from','or-to','or-group'].forEach(id=>$(`#${id}`).onchange=render);document.querySelectorAll('.sortable-th').forEach(th=>{th.dataset.dir=th.dataset.sort===sortKey?sortDir:'';th.onclick=()=>{const k=th.dataset.sort;sortDir=sortKey===k&&sortDir==='asc'?'desc':'asc';sortKey=k;document.querySelectorAll('.sortable-th').forEach(x=>x.dataset.dir=x.dataset.sort===sortKey?sortDir:'');render()}});render()}catch(e){err(e)}}
 
