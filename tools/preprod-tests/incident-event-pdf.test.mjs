@@ -22,7 +22,7 @@ const row={id:did,entity_id:eid,community_id:cid,owner_user_id:owner,
   next_attempt_at:null,locked_until:null};
 const settings={disabled:false,enabled:true,dryRun:false,
   cutoff:'2026-12-08T19:27:09.000Z',
-  approvedDispatchIds:did,documentEnabled:false,
+  approvedDispatchIds:did,
   designatedAdminEmail:'a-admin@example.invalid',
   resend:{apiKey:'re_offline_fake_key_123456789',from:'notificaciones@parking-comunidad.cloudns.ph'}};
 const app='https://floresderiviera.github.io/parking-comunidad/index.html';
@@ -189,20 +189,28 @@ test('closure emails include both links and no PDF attachment',async()=>{
     f.sends[0].template.variables.CASE_URL+'&viewPdf=1');
   assert.equal(f.uploads.length,0);
 });
-test('closure without PDF or frozen document must remain pending as failed, no send',async()=>{
-  const f=fixture({event_type:'incident.closed',state_label:'Cerrada'},{incident:{state:'Cerrada'}});
+test('closure mail uses existing protected PDF link without worker-side PDF lookup',async()=>{
+  const f=fixture({event_type:'incident.closed',state_label:'Cerrada'},
+    {incident:{state:'Cerrada'}});
   const result=await f.run();
-  assert.equal(result.sent,0);
-  assert.equal(result.failed,1);
-  assert.match(f.dispatch.last_error,/OFFICIAL_CLOSING_PDF_NOT_READY_FOR_LINK/);
-  assert.equal(f.sends.length,0);
+  assert.equal(result.sent,1);
+  assert.equal(result.failed,0);
+  assert.equal(f.sends.length,1);
+  assert.equal(f.sends[0].attachments.length,0);
+  assert.equal(f.sends[0].template.variables.PDF_URL,
+    f.sends[0].template.variables.CASE_URL+'&viewPdf=1');
+  assert.equal(f.store.has(cid+'/incidents/'+eid+'/informe-oficial.pdf'),false);
+  assert.equal(f.reads.some(x=>x.includes('informe-oficial.pdf')),false);
+  assert.equal(f.uploads.length,0);
 });
-test('sealed closure can use authenticated on-demand PDF link when allowed',async()=>{
-  const f=fixture({event_type:'incident.closed',state_label:'Cerrada',
-    event_snapshot:{...row.event_snapshot,official_document:{schema:'parking-official-document-v1'}}},{incident:{state:'Cerrada'}});
-  const result=await f.run({documentEnabled:true});
+test('closure with existing official PDF also sends link only and never rewrites it',async()=>{
+  const f=fixture({event_type:'incident.closed',state_label:'Cerrada'},
+    {canonical:true,incident:{state:'Cerrada'}});
+  const result=await f.run();
   assert.equal(result.sent,1);
   assert.equal(f.sends[0].attachments.length,0);
+  assert.equal(f.uploads.length,0);
+  assert.equal(f.reads.some(x=>x.includes('informe-oficial.pdf')),false);
 });
 test('requests use existing links; weekly still sends stored XLSX',async()=>{
   for(const event_type of ['request.created','request.resolved']){
