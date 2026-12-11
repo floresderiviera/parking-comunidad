@@ -5,9 +5,9 @@ const fs=require('node:fs');
 const path=require('node:path');
 const SOURCE=fs.readFileSync(path.join(process.cwd(),'assets/js/admin/mail-test.js'),'utf8');
 
-async function mount(page,unsafe=false){
+async function mount(page,unsafe=false,failList=false){
   await page.setContent('<!doctype html><html lang="es"><body><main id="mount"></main></body></html>');
-  await page.evaluate(async({source,unsafe})=>{
+  await page.evaluate(async({source,unsafe,failList})=>{
     const ref='00000000-0000-4000-8000-000000000104';
     const app='https://floresderiviera.github.io/parking-comunidad/index.html';
     window.__calls=[];
@@ -19,7 +19,10 @@ async function mount(page,unsafe=false){
     window.call=async(action,payload={})=>{
       window.__calls.push({action,payload});
       if(action!=='adminMailTest')throw Error('Network operation not allowed');
-      if(payload.command==='list')return {readOnly:true,candidates:[]};
+      if(payload.command==='list'){
+        if(failList)throw Error('Live queue unavailable');
+        return {readOnly:true,candidates:[]};
+      }
       if(payload.command!=='preview-synthetic')throw Error('SEND is forbidden in UI smoke');
       const scenario=payload.scenario;
       const isRequest=!scenario.startsWith('incident-');
@@ -68,7 +71,7 @@ async function mount(page,unsafe=false){
     };
     eval(source+'\nwindow.__mountAdminMailTest=adminMailTestView;');
     await window.__mountAdminMailTest(document.getElementById('mount'));
-  },{source:SOURCE,unsafe});
+  },{source:SOURCE,unsafe,failList});
 }
 
 test('five synthetic mail previews render from empty live queue with SEND disabled',async({page})=>{
@@ -106,6 +109,18 @@ test('a forged synthetic reply advertising SEND is rejected before rendering sen
   await page.locator('#mail-test-preview').click();
   await expect(page.locator('#mail-test-result')).toContainText('La previsualización no pasó la validación.');
   await expect(page.locator('#mail-test-send')).toHaveCount(0);
+  const commands=await page.evaluate(()=>window.__calls.map(x=>x.payload.command));
+  expect(commands).toEqual(['list','preview-synthetic']);
+});
+
+test('synthetic previews stay available if the live dispatch list cannot be loaded',async({page})=>{
+  await mount(page,false,true);
+  await expect(page.locator('#mail-test-select option')).toHaveCount(6);
+  await page.locator('#mail-test-select').selectOption('synthetic:approved');
+  await page.locator('#mail-test-preview').click();
+  await expect(page.locator('#mail-test-result')).toContainText('EJEMPLO SINTÉTICO');
+  await expect(page.locator('#mail-test-result')).toContainText('Aprobada');
+  await expect(page.locator('#mail-test-send')).toBeDisabled();
   const commands=await page.evaluate(()=>window.__calls.map(x=>x.payload.command));
   expect(commands).toEqual(['list','preview-synthetic']);
 });

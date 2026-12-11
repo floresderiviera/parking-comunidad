@@ -134,6 +134,15 @@ async function adminMailTestView(panel){
   let reviewed=null;
   const clear=()=>{reviewed=null;previewButton.disabled=!select.value;
     box.textContent=uiText('Selecciona un evento y pulsa «Previsualizar sin enviar».');};
+  // Always offer offline examples, even if the live dispatch list cannot load.
+  // The actual preview still requires the Edge to authorize the caller.
+  const syntheticOptions=[
+    ['synthetic:created','Ejemplo sintético · Solicitud creada'],
+    ['synthetic:approved','Ejemplo sintético · Solicitud aprobada'],
+    ['synthetic:rejected','Ejemplo sintético · Solicitud rechazada'],
+    ['synthetic:incident-created','Ejemplo sintético · Incidencia creada'],
+    ['synthetic:incident-closed','Ejemplo sintético · Incidencia cerrada']
+  ].map(([value,label])=>'<option value="'+esc(value)+'">'+esc(label)+'</option>').join('');
   async function load(){
     previewButton.disabled=true;refreshButton.disabled=true;reviewed=null;
     select.innerHTML='<option value="">Cargando…</option>';
@@ -150,20 +159,13 @@ async function adminMailTestView(panel){
           (item.plate?String(item.plate)+' · ':'')+String(item.reason||'')+' · '+String(entity).slice(0,8);
         return '<option value="'+esc(item.dispatchId)+'">'+esc(label)+'</option>';
       }).join('');
-      const syntheticOptions=[
-        ['synthetic:created','Ejemplo sintético · Solicitud creada'],
-        ['synthetic:approved','Ejemplo sintético · Solicitud aprobada'],
-        ['synthetic:rejected','Ejemplo sintético · Solicitud rechazada'],
-        ['synthetic:incident-created','Ejemplo sintético · Incidencia creada'],
-        ['synthetic:incident-closed','Ejemplo sintético · Incidencia cerrada']
-      ].map(([value,label])=>'<option value="'+esc(value)+'">'+esc(label)+'</option>').join('');
       select.innerHTML='<option value="">'+copy.selectEvent+'</option>'+syntheticOptions+optionsHtml;
       box.textContent=rows.length
         ?'Encontrados '+rows.length+' eventos. Elegir uno NO libera notificaciones pendientes.'
         :'No hay eventos live disponibles. Puedes probar los cinco ejemplos sintéticos.';
     }catch(error){
       box.innerHTML='<div class="message bad">'+esc(error.message||String(error))+'</div>';
-      select.innerHTML='<option value="">No se pudieron cargar las incidencias</option>';
+      select.innerHTML='<option value="">No se pudieron cargar las incidencias</option>'+syntheticOptions;
     }finally{refreshButton.disabled=false}
   }
   select.onchange=clear;
