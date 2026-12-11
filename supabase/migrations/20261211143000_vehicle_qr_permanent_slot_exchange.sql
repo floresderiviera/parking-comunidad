@@ -7,6 +7,14 @@ returns trigger language plpgsql
 set search_path = public, private, pg_temp
 as $$
 begin
+  -- Un token revocado no puede rehabilitarse por simple edición del estado.
+  -- La renovación debe usar token distinto y su RPC administrativa.
+  if tg_op = 'UPDATE'
+     and old.qr_state = 'Revocado'
+     and new.qr_state = 'Activo'
+     and new.qr_token is not distinct from old.qr_token then
+    raise exception 'QR revocado: requiere emitir un token nuevo.';
+  end if;
   if new.type = 'Moto' then
     new.slot := null;
     new.qr_token := null;
@@ -365,6 +373,10 @@ begin
   if v_old.state <> 'Activo' then
     raise exception
       'Solo se puede reemplazar un vehículo activo.';
+  end if;
+  if v_old.qr_state = 'Revocado'
+     and not private.has_community_role(v_old.community_id, array['ADMIN']::text[]) then
+    raise exception 'QR revocado: solicita autorizacion administrativa antes de reemplazar.';
   end if;
 
   if p_type not in (

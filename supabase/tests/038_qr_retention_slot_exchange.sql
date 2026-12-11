@@ -1,6 +1,6 @@
 -- Exclusivamente para base de datos local aislada. ROLLBACK garantiza cero registros permanentes.
 begin;
-select plan(16);
+select plan(17);
 insert into public.communities(id,slug,name) values
  ('e4100000-0000-4000-8000-000000000001','qr-slot-retention-test','QR slot retention test');
 insert into public.dwellings(id,community_id,display_name) values
@@ -19,6 +19,8 @@ select is((select state from public.vehicles where habitual_plate='QRA-111'),'De
 update public.vehicles set state='Activo',slot=1 where habitual_plate='QRC-333';
 select is((select qr_token from public.vehicles where habitual_plate='QRC-333'),(select qr_token from saved_qr where id='e4300000-0000-4000-8000-000000000003'),'Volver a plaza conserva QR');
 select is((select slot from public.vehicles where habitual_plate='QRC-333'),1::smallint,'Ocupa plaza 1');
+update public.vehicles set qr_state='Revocado' where habitual_plate='QRB-222';
+select throws_ok($update public.vehicles set qr_state='Activo' where habitual_plate='QRB-222'$,'QR revocado: requiere emitir un token nuevo.','Revocar no permite restaurar el mismo QR por edicion');
 update public.vehicles set state='Suspendido',slot=null where habitual_plate='QRB-222';
 select is((select qr_token from public.vehicles where habitual_plate='QRB-222'),null,'Suspension destruye token QR');
 select is((select qr_state from public.vehicles where habitual_plate='QRB-222'),'Revocado','Suspension marca revocacion');
