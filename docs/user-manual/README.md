@@ -1,19 +1,30 @@
-# Manual de usuario compartido / Shared user manual
+# Manual de usuario de Parking Comunidad / User guide
 
-**Una sola edición para PRE y PRO.** Los dos entornos abrirán una única URL pública de GitHub Pages, usando los mismos archivos Markdown. El idioma ES/EN se elige con el parámetro `lang`; no se mantiene una versión distinta por entorno.
+Los usuarios de la comunidad disponen de **un único manual compartido**, con contenido en español e inglés. El botón de ayuda de la aplicación abre el visor publicado en GitHub Pages.
 
-**Visor común:** https://floresderiviera.github.io/parking-comunidad/docs/user-manual/manual.html?lang=es
+- **[Abrir manual en español](https://floresderiviera.github.io/parking-comunidad/docs/user-manual/manual.html?lang=es)**
+- **[Open English user guide](https://floresderiviera.github.io/parking-comunidad/docs/user-manual/manual.html?lang=en)**
 
-**English:** https://floresderiviera.github.io/parking-comunidad/docs/user-manual/manual.html?lang=en
+## Contenido
 
-Fuentes Markdown únicas:
-- [Español](Manual_Usuario_Parking_Comunidad_ES.md)
-- [English](Community_Parking_User_Manual_EN.md)
+Las dos ediciones incluyen 19 apartados para tres perfiles: **propietarios**, **personal de control** y **administración**. Cubren acceso, recuperación de contraseña, navegación móvil, viviendas, vehículos, QR, plazas, matrículas temporales, reemplazos, solicitudes, incidencias, informes, auditoría y preguntas habituales.
 
-**Publicación:** GitHub Pages copia las dos fuentes y `manual.html` desde la rama `supabase-poc` a la **ruta raíz común** de Pages. Editar GitHub no cambia lo publicado hasta que termine el despliegue. No hay acceso a GitHub API ni token.
+Se han añadido **10 ilustraciones** de pantallas basadas en etiquetas y flujos reales del frontend, almacenadas en `media/*.svg`. Las imágenes son **orientativas** y utilizan exclusivamente datos ficticios; no deben presentarse como capturas auténticas ni reproducir identidades reales.
 
-**Estado de funciones:** como la documentación es común, las funciones que todavía estén exclusivamente en PRE se indican expresamente. No considerar publicado en PRO el intercambio desde Inicio de #127.
+El texto público evita referencias a implementación, nombres de despliegues, identificadores internos y operaciones de administración privilegiada no destinadas a usuarios.
 
-**PDF y DOCX históricos:** [PDF ES](Manual_Usuario_Parking_Comunidad_ES.pdf) · [PDF EN](Community_Parking_User_Manual_EN.pdf) · [fuentes DOCX](source/). Se conservan para archivo, sin regeneración. No confundirlos con el PDF oficial de cierre de incidencias (intacto).
+## Fuentes de contenido
 
-**Publicación del botón:** primero se incorporará en PRE; PRO pasará a utilizar la misma URL tras la promoción controlada del frontend. Hasta entonces PRO seguirá enlazando al PDF histórico.
+- [Guía en español](Manual_Usuario_Parking_Comunidad_ES.md)
+- [English guide](Community_Parking_User_Manual_EN.md)
+- [Visor web](manual.html)
+
+La publicación de GitHub Pages toma las dos fuentes Markdown de `supabase-poc` y las instala en una ruta común de la raíz, accesible desde ambos entornos. Editar GitHub no actualiza la web hasta completar el despliegue.
+
+## Archivo documental
+
+Los antiguos [PDF en español](Manual_Usuario_Parking_Comunidad_ES.pdf) y [PDF en inglés](Community_Parking_User_Manual_EN.pdf), así como sus [fuentes DOCX](source/), se conservan únicamente como archivo. No son el manual vigente de la aplicación. Esta decisión **no afecta al PDF oficial de cierre de incidencias**, que sigue siendo un documento operativo independiente.
+
+## Mantenimiento
+
+Al cambiar una función visible para usuarios: revisar el flujo real, actualizar ES y EN, añadir o modificar la imagen ilustrativa correspondiente, ejecutar `tools/preprod-tests/manual-user-coverage.test.mjs`, comprobar enlaces e idioma en GitHub Pages y verificar el botón de ayuda desde el sitio publicado. Evitar datos personales reales, información interna y cambios a las funcionalidades de correo o base de datos por una simple edición documental.
