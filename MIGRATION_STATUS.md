@@ -130,3 +130,7 @@ No tocar todavía:
 - credenciales legacy retenidas.
 
 El cutover posterior deberá comenzar con un XLSX fresco + freeze breve + dry-run + importación/reconciliación final.
+
+## Adenda 11/12/2026 — sin corte productivo Sheet→Supabase
+
+El rollout técnico #115 avanzó respecto al corte de octubre: `supabase-poc@957913e`, Pages PRE activo, ROOT `20261210204000` aplicada en la base compartida, documental `20261209183000` no aplicada, Edge `parking-notifications` v74 ACTIVE, preflight Resend 5/5, envíos bloqueados y Cron inactivo. [Continuidad completa](docs/CONTINUIDAD_QR_PARKING_2026-12-11_POST_ROLLOUT_PR115.md). **No equivale a GO de Sheet→Supabase**: los datos/JIT están validados en staging, pero no se ha acreditado paridad funcional productiva total ni todos los E2E/consumidores legacy. `tools/sheet-import` usa dry-run por defecto y exige credenciales más `--confirm-checksum` para APPLY. No ejecutar importación, cambio de Apps Script/Sheet, `main`, URL /exec, TinyURL, QR físicos o credenciales históricas sin resolver bloqueos, refrescar XLSX/checksum, reconciliar y aprobar expresamente el cutover.

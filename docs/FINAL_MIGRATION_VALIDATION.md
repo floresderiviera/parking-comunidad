@@ -112,3 +112,7 @@ El 401 anterior se produjo porque la contraseña introducida no coincidía con e
 ## Conclusión
 
 La fase de migración de datos y la validación técnica del mecanismo JIT quedan **cerradas en staging**. No se ha realizado ningún cambio de producción. El frontend aún debe integrar la Edge Function JIT y completar módulos funcionales antes de considerar un corte; ese estado se detalla en `MIGRATION_STATUS.md`.
+
+## Nota de vigencia 11/12/2026
+
+Los 24/24 controles y Auth JIT documentados acreditan **staging en octubre de 2026**, no corte productivo ni paridad funcional al 11/12. Para reconciliaciones posteriores y bloqueos consultar [MIGRATION_STATUS raíz](../MIGRATION_STATUS.md); antes de cutover repetir dry-run con XLSX y checksum frescos y autorización. Rollout #115 separado en [continuidad](CONTINUIDAD_QR_PARKING_2026-12-11_POST_ROLLOUT_PR115.md).

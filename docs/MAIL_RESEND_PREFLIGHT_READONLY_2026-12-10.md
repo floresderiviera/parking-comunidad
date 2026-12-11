@@ -49,3 +49,7 @@ La pantalla muestra **Vivienda vinculada actualmente (referencia)** separada de 
 ## Adenda: formato final de DWELLING (decisión 10/12/2026, posterior a #112)
 
 Las secciones anteriores recogen el estado **histórico del PR #111** y ya no describen el último contrato del campo: el PR #112 introdujo un fallback seguro de vivienda actual dentro de `DWELLING`; Edge `parking-notifications` v70 está desplegada (captura del operador). Tras comprobar que esta variable se completaba, el usuario pidió que todas las viviendas de los cuatro mails se muestren como **`Bloque 7, 1 A`**, sin `(vivienda vinculada actualmente; sin constancia histórica)`. La nota de procedencia debe quedar **solo en el panel de prueba**, mediante `dwellingSource` / `dwellingVerified`; no elimina las validaciones de seguridad. PR de formato compacto pendiente y sin desplegar. El preflight de 5 plantillas sigue sin enviar ni verificar el diseño HTML final.
+
+## Actualización 11/12/2026
+
+Tras #115, Edge v74 ACTIVE y `RESEND_PREFLIGHT_API_KEY` configurada; preflight PRE **5/5**: aliases publicados, variables y remitentes coincidentes; ya no aparece HTTP 401. Cuatro gates de envío bloqueados y Cron inactivo. No deducir paridad visual de HTML/CID, enlaces o recepción; no habilitar envíos. La credencial Full access requiere decisión posterior para su revocación sin modificarla automáticamente. Ver [continuidad](CONTINUIDAD_QR_PARKING_2026-12-11_POST_ROLLOUT_PR115.md).

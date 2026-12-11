@@ -70,3 +70,6 @@ En la conversación había 11 abiertas el 8 de diciembre (6 con OWNER histórico
 ## Adenda 2026-12-10 — contrato posterior al #107
 La descripción anterior de PDF de apertura/cierre adjunto pertenece a una iteración antigua. El contrato posterior es: apertura con foto CID original y enlace, sin PDF; cierre con enlaces a expediente y PDF autenticado, sin PDF adjunto; solicitudes sin adjuntos; Weekly con XLSX adjunto. Mantener worker y gates cerrados hasta que coincidan HTML publicados y Edge compatible. Los códigos de #105/#106/#107 se fusionaron, pero no implican despliegue Edge. La corrección de preview falla cerrada ante Edge vieja. No modificar Cron, secretos, SQL, allowlist ni colas sin autorización explícita.
 
+## Nota operativa 11/12/2026
+
+Edge v74 y preflight de cinco plantillas 5/5 confirman solamente metadatos. Gates seguros, Cron inactivo, 33 live pending y 11 recovery held en última lectura. La migración ROOT está aplicada y la documental no. Clave de metadatos separada Full access pendiente de decisión sobre revocación. Prohibido activar correos, liberar recoveries, publicar HTML o ejecutar unificación real por este rollout. Ver [continuidad](CONTINUIDAD_QR_PARKING_2026-12-11_POST_ROLLOUT_PR115.md).

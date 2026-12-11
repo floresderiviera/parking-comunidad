@@ -53,3 +53,11 @@ La aclaración funcional establece que la puntuación del propietario se deriva 
 **Razonamiento:** el mensaje al destinatario es más legible. Se mantiene la distinción de procedencia `dwellingSource` y la marca `dwellingVerified`, sin propagar propietario actual como propietario histórico; la incertidumbre se expone en **previsualización ADMIN**, no concatenada al nombre de la vivienda en el correo. Las comprobaciones de sellos históricos, pertenencia a comunidad, matrícula única, propietario/destinatario y bloqueo de reenvíos históricos siguen intactas. Si no hay asociación segura, `DWELLING='No identificada'`. Este ADR **sustituye solamente el formato visual** definido en la implementación #112; no cambia los ADR 14/16/18 sobre trazabilidad o puntuaciones.
 
 **Estado:** PR separado pendiente de CI/merge/deploy; Edge v70 del PR #112 confirmada por captura de operador; no modificaciones de datos ni activación de correos.
+
+## ADR-20 — 11/12/2026: cierre técnico #115, sin activar comunicaciones
+
+El rollout #115 se cierra técnicamente sólo respecto de los componentes comprobados: GitHub, Pages PRE, ROOT SQL, Edge v74, Resend metadata 5/5, visibilidad ROOT/ADMIN. Previews de solicitudes reales diferidos por falta de eventos; envío, publicación HTML, apply ROOT real, recovery y migración documental requieren aprobaciones independientes. `RESEND_PREFLIGHT_API_KEY` tiene privilegios Full access, con política de revocación pendiente. Fuente: [continuidad](CONTINUIDAD_QR_PARKING_2026-12-11_POST_ROLLOUT_PR115.md).
+
+## ADR-21 — 11/12/2026: staging Sheet/JIT no implica cutover
+
+La importación Sheet→Supabase y Auth JIT están validados históricamente en staging, pero sin paridad funcional productiva acreditada. `tools/sheet-import` usa dry-run por defecto y exige credenciales y checksum XLSX para APPLY. Mantener Apps Script/Sheet productivos, `main`, QR/URL históricos y credenciales legacy hasta completar E2E y los bloqueos del [estado de migración raíz](../MIGRATION_STATUS.md), reconciliación de XLSX fresco y autorización separada.
