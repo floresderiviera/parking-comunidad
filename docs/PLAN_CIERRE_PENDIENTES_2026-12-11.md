@@ -18,7 +18,7 @@ Cada tema tiene un ID estable, prioridad, estado, prueba de cierre y dependencia
 | D-01 | P1 | Sincronizar todos los Markdown y manuales ES/EN | **EN CURSO:** PR [#129](https://github.com/floresderiviera/parking-comunidad/pull/129) Draft, fuentes ES/EN actualizadas en rama | Contexto, decisiones, runbooks y manuales sin afirmaciones de despliegue obsoletas; revisión de diff; CI; PR fusionado tras revisión |
 | D-02 | P1 | Regenerar PDF/DOCX de manuales dentro de la aplicación | **PENDIENTE**; el botón en `assets/js/auth-navigation.js` abre los PDF ES/EN del repositorio | Dos DOCX fuentes y dos PDF regenerados desde contenido actual; render/QA visual, enlaces operativos PRE en ambos idiomas; PRO después de promoción separada |
 | R-01 | P1 | Promoción PRE → PRO | **BLOQUEADA:** PR [#125](https://github.com/floresderiviera/parking-comunidad/pull/125) Draft, conflicto de merge | Diff revisado, conflictos resueltos, tests/Smoke PRE/PRO, plan de reversión y promoción aprobada; no mezclar con cutover Sheets |
-| Q-01 | P2 | Intercambio rápido de vehículos desde Inicio | **PARCIAL:** #127 fusionado en PRE; UX guiada nueva preparada sin fusión/despliegue; E2E pendiente | Prueba E2E ROOT/OWNER/CONTROL relevante, QR conservado y Desasignado sin permiso; confirmación real PRE, luego PRO según release |
+| Q-01 | P2 | Intercambio rápido de vehículos desde Inicio | **CERRADO POR ACEPTACIÓN FUNCIONAL DEL USUARIO:** #139 y #140 fusionados, CI y Pages en verde | Sin desarrollo pendiente; las comprobaciones independientes de QR/Control y viviendas distintas se verifican en R-01 antes de promover a PRO |
 | M-01 | P2 | Operación ROOT sobre incidencias (casos reales) | **IMPLEMENTADO PERO NO ACEPTADO E2E:** SQL ROOT #115 aplicado | Validar una corrección/unificación expresamente aprobada con auditoría y no pérdida de fotos; no repetir cierres históricos ni tocar casos reales sin visto bueno |
 | B-01 | P2 | Backups cifrados fuera de Supabase | **DRAFT:** PR [#41](https://github.com/floresderiviera/parking-comunidad/pull/41) | Seguridad, restauración verificable, retención y puesta en marcha aprobada; no confundir código de backup con backup operativo |
 | C-01 | P3 | Motor de cumplimiento v2 | **DRAFT aislado:** PR [#10](https://github.com/floresderiviera/parking-comunidad/pull/10) | Política funcional aceptada, persistencia SQL versionada, paridad y UI, pruebas E2E antes de activación |
@@ -390,3 +390,13 @@ Esta seccion refleja el estado **posterior** a los apartados historicos anterior
 - **Diagnóstico:** clave ausente en ES y EN; en `t()`, la falta de traducción muestra el nombre técnico. No se ha observado problema de transferencia de plaza o QR por este hecho.
 - **Corrección preparada:** nuevas cadenas singular/plural, ajuste exclusivamente de visualización y test de correspondencia exhaustiva de claves `ownerSwap` utilizadas en pantalla contra traducciones de ambos idiomas.
 - **Próximo cierre:** CI verde, merge autorizado, Pages+Smoke correctos y comprobación visual de «1 coche en reserva» / plural sin claves sin traducir. Mantener el E2E de seguridad (QR inalterado, Control rechaza reserva, distintas viviendas) como validación independiente. No tocar Supabase ni correo por esta incidencia.
+
+## Cierre funcional Q-01 por aceptación del usuario — 11/12/2026
+
+**Q-01, intercambio de vehículos en Inicio: ACEPTADO por el usuario.** Tras la prueba de uso del asistente, el usuario confirmó explícitamente «si el punto 1 esta ok». Se retira el desarrollo del intercambio de la lista activa de pendientes funcionales.
+
+**Evidencia independiente de entrega:** #139 fusionado (CI `48891258352` success, Pages `48891601551` success); #140 corrección de contador de reserva fusionado (CI `48893502707` success, Pages `48893808105` success). No se realizaron nuevas operaciones con vehículos por esta actualización de estado.
+
+**Límite de evidencia:** la aceptación del usuario acredita la experiencia funcional; no hay aquí registro autónomo de captura antes/después de tokens QR, comprobación de Control para el vehículo desasignado ni ensayo de viviendas distintas. Esos puntos permanecen como **controles del gate PRE→PRO (R-01)**, no como solicitud de volver a desarrollar Q-01. No declarar esas pruebas ejecutadas.
+
+**Siguiente prioridad activa:** seguimiento operativo de los cinco circuitos de correo, cuotas y entrega real, especialmente históricos revisados y primer XLSX semanal. No modificar secretos, Cron ni reenviar sin conciliación.

@@ -298,3 +298,13 @@ Sin SQL, Edge, Cron, mail, migraciones, ni cambios en `main`. El frontend y los 
 **Corrección mínima propuesta:** permitir singular/plural `1 coche en reserva` / `N coches en reserva` (y sus equivalentes en inglés), mantener el bundle sincronizado y añadir una prueba que compara todas las claves `ownerSwap.*` consumidas con ambas traducciones. Sin alterar selección, slots, QR, registros reales, SQL, mails, documentos oficiales o PRO.
 
 **Estado remoto confirmado:** PR #139 fusionado en `supabase-poc`; validación CI `48891258352` success, Pages `48891601551` success, Smoke `48891705142` success. Esta corrección de etiquetas es un avance separado **aún no fusionado ni publicado**; no afirmar que el texto de la web ya está corregido.
+
+## Estado actualizado de Q-01 — aceptación del usuario y publicación PRE (11/12/2026)
+
+Esta sección **sustituye el estado temporal «preparado / no fusionado»** de los apartados anteriores sobre el intercambio y el contador en Inicio.
+
+- #139 fusionado en `supabase-poc`; validación frontend/database `48891258352` success y Pages `48891601551` success.
+- #140 fusionado en `supabase-poc` el 11/12/2026 a las 22:58:30 UTC; CI `48893502707` success, Pages `48893808105` success. El usuario había reportado `ownerSwap.reserveCount` sin traducir y el cambio implementa singular/plural ES/EN. No hay captura posterior que certifique visualmente la corrección específica tras el último despliegue.
+- El usuario confirma expresamente «si el punto 1 esta ok» respecto al punto «Intercambio de vehículos»: **aceptación funcional recibida; Q-01 cerrado a nivel de experiencia y funcionalidad solicitada**.
+- No afirmar que existan evidencias independientes E2E de conservación de token QR o decisión de Control tras el cambio. Llevar esas comprobaciones como requisitos de publicación R-01, separados de la aceptación funcional, sin operar datos reales sin autorización.
+- No se cambia `main`, backend compartido, SMTP/Resend, Cron, informes ni los PDF oficiales por este cierre documental.

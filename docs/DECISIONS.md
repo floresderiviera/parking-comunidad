@@ -122,3 +122,9 @@ La aplicación PRE podrá usar el visor tras fusionar el PR y publicar Pages. PR
 ## ADR-31 - 11/12/2026: evitar etiquetas técnicas en la interfaz del propietario
 
 **Decisión:** las etiquetas visibles de Inicio deben ser texto natural en ES/EN, incluidas las cantidades singulares y plurales; ninguna clave interna como `ownerSwap.reserveCount` puede llegar al usuario. Añadir a la prueba habitual de Inicio una comprobación de **todas** las claves `t('ownerSwap.*')` utilizadas por el código frente a los dos diccionarios, no solo la existencia del objeto `ownerSwap`. Este cambio es puramente de visualización y no altera flujo de intercambio, RPC, QR, permisos, Supabase ni notificaciones. Registrar por separado CI, integración, Pages y verificación real.
+
+## ADR-32 - 11/12/2026: aceptación funcional Q-01 y separación de controles de release
+
+**Confirmación del usuario:** el intercambio de vehículos desde `Inicio → Mis viviendas` se considera funcionalmente correcto y aceptado (punto 1 OK). Los PR #139 y #140 están fusionados y con despliegue PRE exitoso. No reabrir ni rediseñar ese flujo sin nueva incidencia.
+
+La aceptación UX **no sustituye** la evidencia independiente de QR preservados, estado Desasignado sin permiso de estacionamiento ni segregación de viviendas en el gate de promoción R-01. Documentar esos controles al preparar PRO. No alterar backend, notificaciones, PDFs ni otros circuitos por el cierre de Q-01.
