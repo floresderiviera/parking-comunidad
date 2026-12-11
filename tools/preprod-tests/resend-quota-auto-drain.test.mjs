@@ -11,7 +11,7 @@ const key='re_123456789012345';
 const t='2026-12-11T19:00:00.000Z';
 const day='2026-12-12T00:00:00.000Z',month='2027-01-01T00:00:00.000Z';
 const shape=(dailyUsed=95,monthlyUsed=104)=>({
-  object:'usage',generated_at:t,
+  object:'usage', // exact public Resend usage contract: no generated_at field
   emails:{daily:{used:dailyUsed,limit:100,sent:dailyUsed,received:0,resets_at:day},
     monthly:{used:monthlyUsed,limit:3000,sent:monthlyUsed,received:0,resets_at:month}}
 });
@@ -57,7 +57,7 @@ test('monthly exhausted also blocks even when day has room',async()=>{
 test('after reset fresh API usage automatically allows deferred backlog',async()=>{
   let now=Date.parse(t);
   const old=shape(99,200);
-  const fresh={...shape(0,220),generated_at:'2026-12-12T00:01:00.000Z',
+  const fresh={...shape(0,220),
     emails:{daily:{...old.emails.daily,used:0,resets_at:'2026-12-13T00:00:00.000Z'},
       monthly:{...old.emails.monthly,used:220}}};
   const fetcher=async()=>({ok:true,json:async()=>structuredClone(
@@ -67,7 +67,7 @@ test('after reset fresh API usage automatically allows deferred backlog',async()
   now=Date.parse('2026-12-12T00:01:00.000Z');
   assert.equal((await budget.reserve(2,'historical')).allowed,true);
 });
-test('missing key, 403, malformed or stale usage never authorize a send',async()=>{
+test('missing key, 403, malformed or expired usage windows never authorize a send',async()=>{
   let calls=0;
   const absent=new ResendQuotaBudget('',10,async()=>{calls++;throw Error('network');},
     ()=>Date.parse(t));
@@ -76,10 +76,30 @@ test('missing key, 403, malformed or stale usage never authorize a send',async()
   const unauthorized=new ResendQuotaBudget(key,10,
     async()=>({ok:false,status:403}),()=>Date.parse(t));
   assert.equal((await unauthorized.reserve(1,'operational')).reason,'RESEND_USAGE_HTTP_403');
-  for(const payload of [{},shape(),{...shape(),generated_at:'2020-01-01T00:00:00.000Z'}]){
+  const stale={...shape(),emails:{...shape().emails,
+    daily:{...shape().emails.daily,resets_at:'2026-12-10T00:00:00.000Z'}}};
+  const malformed={...shape(),emails:{...shape().emails,daily:{used:'95',limit:100,resets_at:day}}};
+  for(const payload of [{},stale,malformed]){
     const budget=new ResendQuotaBudget(key,10,
       async()=>({ok:true,json:async()=>payload}),()=>Date.parse('2026-12-11T20:00:00.000Z'));
     const r=await budget.reserve(1,'operational');
     assert.equal(r.allowed,false);
   }
+});
+
+test('real documented GET /usage shape (no generated_at) is usable',async()=>{
+  const publicContract={
+    object:'usage',
+    emails:{
+      daily:{used:95,limit:100,sent:95,received:0,resets_at:day},
+      monthly:{used:104,limit:3000,sent:104,received:0,resets_at:month}
+    },
+    contacts:{used:0,limit:1000},
+    rate_limit:{limit:10,duration:'1s'}
+  };
+  assert.equal(Object.hasOwn(publicContract,'generated_at'),false);
+  const {fetcher,calls}=mockUsage(publicContract);
+  const b=new ResendQuotaBudget(key,10,fetcher,()=>Date.parse(t));
+  assert.equal((await b.reserve(1,'operational')).allowed,true);
+  assert.equal(calls[0].request.cache,'no-store');
 });
