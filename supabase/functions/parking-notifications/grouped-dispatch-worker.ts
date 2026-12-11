@@ -21,6 +21,7 @@ export type GroupedWorkerSettings={
   // Separate, opt-in lane for exact reviewed open incident IDs only.
   // Never uses the automatic future-event selection or the broad manual lane.
   reviewedOpenIncidentOrigin?:'live'|'recovery'|null;
+  reviewedOpenIncidentOnly?:boolean; // mandatory for this dedicated lane
 };
 export type GroupedWorkerDependencies={
   send:(mail:ResendMail,env:ResendConfig)=>Promise<string>;
@@ -231,10 +232,13 @@ export async function processGroupedDispatch(
   // Backlog is NOT the historic automatic lane. It requires a different, explicit
   // origin plus an exact reviewed dispatch allowlist, and can never include
   // requests, closures, already-sent items, or newly-generated events.
-  const reviewed=settings.reviewedOpenIncidentOrigin||null;
-  if(reviewed!==null&&reviewed!=='live'&&reviewed!=='recovery')
+  const reviewed=settings.reviewedOpenIncidentOrigin??null;
+  const isReviewed=settings.reviewedOpenIncidentOnly===true;
+  // Do not silently fall through to the broader manual lane when the backlog
+  // gate is enabled but the origin secret is absent, blank or malformed.
+  if((isReviewed&&reviewed!=='live'&&reviewed!=='recovery')||
+     (!isReviewed&&reviewed!==null))
     return {mode:'REVIEWED_BACKLOG_NOT_CONFIGURED',sent:0,failed:0,blocked:0};
-  const isReviewed=reviewed!==null;
   if(isReviewed&&(auto||!validGroupedCutoff(newCutoff)||
       Date.parse(newCutoff)<=Date.parse(cutoff)))
     return {mode:'REVIEWED_BACKLOG_NOT_CONFIGURED',sent:0,failed:0,blocked:0};

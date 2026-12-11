@@ -36,7 +36,7 @@ function fixture(rows,settings={}){
   const opts={disabled:false,enabled:true,dryRun:true,cutoff:baseline,
     approvedDispatchIds:rows.map(r=>r.id).join(','),
     newEventsEnabled:false,newEventsCutoff:cutoff,
-    reviewedOpenIncidentOrigin:'live',weeklyAutoEnabled:true,
+    reviewedOpenIncidentOrigin:'live',reviewedOpenIncidentOnly:true,weeklyAutoEnabled:true,
     resend:{apiKey:'',from:''},...settings};
   let sends=0;
   const service={from(name){assert.equal(name,'parking_notification_dispatch');return new Query();}};
@@ -52,7 +52,10 @@ test('reviewed lane fails closed without exact IDs or independent valid cutoff',
     {newEventsEnabled:true},
     {newEventsCutoff:null},
     {newEventsCutoff:baseline},
-    {reviewedOpenIncidentOrigin:'invalid'}
+    {reviewedOpenIncidentOrigin:'invalid'},
+    {reviewedOpenIncidentOrigin:null},
+    {reviewedOpenIncidentOrigin:''},
+    {reviewedOpenIncidentOnly:false}
   ]){
     const f=fixture([row(1)],settings);
     const out=await run(f);

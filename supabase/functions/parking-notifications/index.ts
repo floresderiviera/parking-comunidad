@@ -801,6 +801,7 @@ Deno.serve(async (req:Request)=>{
           newEventsEnabled:false,
           approvedDispatchIds:Deno.env.get('PARKING_REVIEWED_OPEN_INCIDENT_DISPATCH_IDS'),
           reviewedOpenIncidentOrigin:Deno.env.get('PARKING_REVIEWED_OPEN_INCIDENT_ORIGIN') as 'live'|'recovery',
+          reviewedOpenIncidentOnly:true,
           weeklyAutoEnabled:false
         })
         :{mode:'REVIEWED_BACKLOG_DISABLED',sent:0,failed:0,blocked:0};
