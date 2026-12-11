@@ -1,6 +1,6 @@
 -- Exclusivamente para base de datos local aislada. ROLLBACK garantiza cero registros permanentes.
 begin;
-select plan(17);
+select plan(18);
 insert into public.communities(id,slug,name) values
  ('e4100000-0000-4000-8000-000000000001','qr-slot-retention-test','QR slot retention test');
 insert into public.dwellings(id,community_id,display_name) values
@@ -12,6 +12,8 @@ insert into public.vehicles(id,community_id,dwelling_id,habitual_plate,state,slo
 select ok((select count(*)=3 from public.vehicles where community_id='e4100000-0000-4000-8000-000000000001' and nullif(qr_token,'') is not null),'Cada vehículo, incluso el de reserva, recibe QR');
 select is((select qr_state from public.vehicles where habitual_plate='QRC-333'),'Activo','QR disponible en reserva');
 select is((select slot from public.vehicles where habitual_plate='QRC-333'),null,'Reserva no tiene slot');
+update public.vehicles set state='Activo',slot=null where habitual_plate='QRC-333';
+select is((select state from public.vehicles where habitual_plate='QRC-333'),'Desasignado','Activo sin slot se normaliza a Desasignado');
 create temp table saved_qr as select id,qr_token from public.vehicles where community_id='e4100000-0000-4000-8000-000000000001';
 update public.vehicles set state='Desasignado',slot=null where habitual_plate='QRA-111';
 select is((select qr_token from public.vehicles where habitual_plate='QRA-111'),(select qr_token from saved_qr where id='e4300000-0000-4000-8000-000000000001'),'Liberar plaza conserva QR');

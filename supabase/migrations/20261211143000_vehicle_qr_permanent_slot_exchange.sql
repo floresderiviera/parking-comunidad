@@ -29,7 +29,7 @@ begin
     return new;
   end if;
   -- Un desasignado tiene QR identificativo pero no autorizacion de estacionamiento.
-  if new.state = 'Desasignado' or (new.state = 'Activo' and new.slot not in (1, 2)) then
+  if new.state = 'Desasignado' or (new.state = 'Activo' and (new.slot is null or new.slot not in (1, 2))) then
     new.state := 'Desasignado';
     new.slot := null;
     if new.qr_state is distinct from 'Revocado' then
