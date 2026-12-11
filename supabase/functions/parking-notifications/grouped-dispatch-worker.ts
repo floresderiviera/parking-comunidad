@@ -20,7 +20,6 @@ export type GroupedWorkerSettings={
   newEventsEnabled?:boolean;
   newEventsCutoff?:string|null;
   weeklyAutoEnabled?:boolean;
-  documentEnabled?:boolean;
   // Separate, opt-in lane for exact reviewed open incident IDs only.
   // Never uses the automatic future-event selection or the broad manual lane.
   reviewedOpenIncidentOrigin?:'live'|'recovery'|'reviewed_open'|'reviewed_correction'|null;
@@ -424,19 +423,9 @@ export async function processGroupedDispatch(
          settings.designatedAdminEmail);
       if(row.event_type==='incident.created'||row.event_type==='incident.corrected')
         envelope.attachments=await incidentPhoto(service,row,caseRow);
-      else if(row.event_type==='incident.closed'){
-        // Keep the PDF link honest: require either canonical bytes or a frozen
-        // snapshot that supports authorized on-demand preparation.
-        const canonical=row.community_id+'/incidents/'+row.entity_id+'/informe-oficial.pdf';
-        const found=await service.storage.from(bucket).download(canonical);
-        if(found.error||!found.data){
-          if(!settings.documentEnabled||row.event_snapshot?.official_document?.schema!=='parking-official-document-v1')
-            throw new Error('OFFICIAL_CLOSING_PDF_NOT_READY_FOR_LINK');
-          if(!/not found|404|object not found/i.test(String(found.error?.message||'')))
-            throw new Error('OFFICIAL_CLOSING_PDF_READ_FAILED');
-        }
-        envelope.attachments=[];
-      }else envelope.attachments=row.event_type==='weekly.report'?await artifact(service,row):[];
+      // Closure emails carry only the existing authenticated PDF_URL;
+      // document generation and protected download stay in the application.
+      else envelope.attachments=row.event_type==='weekly.report'?await artifact(service,row):[];
       // Re-read creation eligibility before reserving the provider request:
       // a closure may occur while the private photograph is loaded.
       if(row.event_type.startsWith('incident.')){

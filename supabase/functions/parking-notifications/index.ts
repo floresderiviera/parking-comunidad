@@ -802,7 +802,6 @@ Deno.serve(async (req:Request)=>{
         newEventsEnabled:Deno.env.get('PARKING_GROUPED_NEW_EVENTS_ENABLED')==='true',
         newEventsCutoff:Deno.env.get('PARKING_GROUPED_NEW_EVENTS_NOT_BEFORE'),
         weeklyAutoEnabled:Deno.env.get('PARKING_GROUPED_WEEKLY_AUTO_ENABLED')==='true',
-        documentEnabled:Deno.env.get('PARKING_DOCUMENT_PREPARATION_ENABLED')==='true',
         resend:{
           apiKey:Deno.env.get('RESEND_API_KEY')||'',
           from:Deno.env.get('RESEND_FROM_EMAIL')||''

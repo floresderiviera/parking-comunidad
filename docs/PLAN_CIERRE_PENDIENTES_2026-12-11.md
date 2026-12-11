@@ -335,3 +335,11 @@ SELECT
 **Limites:** conservar `PARKING_GROUPED_NEW_EVENTS_ENABLED=false` y `PARKING_GROUPED_WEEKLY_AUTO_ENABLED=false` hasta QA y autorizacion independientes; no liberar los 21 cierres `live/pending` sin clasificar fecha y corte UTC; mantener el auto-drain historico, sin reenviar los 28 `sent` ni alterar los 26 `reviewed_open` pendientes segun ultimo balance. Sin cambios en PRE/PRO funcional, migraciones, secretos, Cron, correos reales o Sheets.
 
 **Pendiente de cierre:** documentar el resultado de la comprobacion del worker de `incident.closed` frente al flujo oficial ya existente, y despues revisar individualmente la activacion de cuatro eventos nuevos y del XLSX semanal. No considerar el sellado nuevo una solucion obligatoria sin demostrar una incompatibilidad real. Registrar por separado codigo, merge, despliegue Edge, activacion, aceptacion Resend y entrega.
+
+## Cambio acotado: cierre por enlace existente (11/12/2026)
+
+**Decision del operador:** mantener exactamente la generacion y descarga del PDF oficial existente. El enlace `PDF_URL` con `?openIncident=...&viewPdf=1` ya fue comprobado por el operador en PRO con descarga real. El correo `incidencia-cerrada` contiene ese enlace y no adjunta un PDF.
+
+**Cambio propuesto solo en el worker (NO desplegado):** quitar la comprobacion previa del objeto PDF en Storage para `incident.closed` y la opcion `documentEnabled` asociada al envio. No modificar el generador, el servidor `download-official-pdf`, el `upload-pdf`, la plantilla Resend ni el renderer. Se conservan las validaciones de destinatario, permisos al descargar, identidad del evento, control de cuota, aislamiento historico e idempotencia. No aplicar la migracion `20261209183000` como condicion para este correo.
+
+**Limite explicito:** sin esa comprobacion en el worker podria llegar un correo antes de que el PDF este disponible; en tal caso la descarga autenticada mostraria `PDF_NOT_FOUND`. Esto no demuestra disponibilidad futura universal. Los cuatro eventos nuevos y el Excel semanal permanecen desactivados hasta QA y autorizacion independientes. No liberar los 21 cierres antiguos `live/pending`, ni alterar el auto-drain historico o reenviar los 28 `sent`.
