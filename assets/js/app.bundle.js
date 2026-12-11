@@ -1684,8 +1684,8 @@ function uiTranslateDynamic(text){
   );
 
   value=value.replace(
-    /^¿Liberar el Slot (.+) de (.+)\? El vehículo quedará registrado pero sin QR asociado\.$/,
-    'Release Slot $1 from $2? The vehicle will remain registered without an associated QR code.'
+    /^¿Liberar el Slot (.+) de (.+)\? El vehículo quedará en reserva y conservará su QR, sin autorización de estacionamiento\.$/,
+    'Release Slot $1 from $2? The vehicle will remain on reserve with its QR, but without parking authorization.'
   );
 
   value=value.replace(
