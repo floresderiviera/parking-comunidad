@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import ExcelJS from 'npm:exceljs@4.4.0';
 import { sendWithPrimaryFailover } from './primary-failover-mail.ts';
+import { ResendQuotaBudget } from './resend-quota.ts';
 import { processGroupedDispatch } from './grouped-dispatch-worker.ts';
 import { prepareGroupedOfficialPdfs } from './grouped-official-document-preparer.ts';
 import { inspectResendTemplates } from './template-preflight.ts';
@@ -776,8 +777,23 @@ Deno.serve(async (req:Request)=>{
       });
       // Legacy per-recipient outbox is NEVER processed by the scheduler.
       // Only the grouped worker may send operational email, behind 3 gates.
+      const automaticHistoricalDrain=
+        Deno.env.get('PARKING_REVIEWED_OPEN_INCIDENT_AUTO_DRAIN_ENABLED')==='true';
+      // Full-access GET /usage key is deliberately distinct from the existing
+      // sending key. Missing/forbidden API access fails closed for automation.
+      const quotaEnabled=Deno.env.get('PARKING_RESEND_QUOTA_GUARD_ENABLED')==='true';
+      const quotaBudget=quotaEnabled
+        ?new ResendQuotaBudget(Deno.env.get('PARKING_RESEND_USAGE_API_KEY')||'',10)
+        :undefined;
+      // One-time read-only provider connectivity check with all send gates
+      // blocked. It never performs POST /emails or modifies outbox records.
+      const quotaPreflight=quotaBudget&&OPERATIONAL_EMAILS_DISABLED&&
+        Deno.env.get('PARKING_RESEND_USAGE_PREFLIGHT_ENABLED')==='true'
+        ?await quotaBudget.reserve(1,'operational'):null;
       const mailSettings={
         disabled:OPERATIONAL_EMAILS_DISABLED,
+        quotaBudget,
+        requireQuotaForAutomatic:true,
         enabled:Deno.env.get('PARKING_GROUPED_EMAIL_ENABLED')==='true',
         dryRun:Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false',
         cutoff:outboxSendNotBefore(),
@@ -800,13 +816,19 @@ Deno.serve(async (req:Request)=>{
         ?await processGroupedDispatch(service,appUrl,{
           ...mailSettings,
           newEventsEnabled:false,
-          approvedDispatchIds:Deno.env.get('PARKING_REVIEWED_OPEN_INCIDENT_DISPATCH_IDS'),
-          reviewedOpenIncidentOrigin:Deno.env.get('PARKING_REVIEWED_OPEN_INCIDENT_ORIGIN') as 'live'|'recovery'|'reviewed_open'|'reviewed_correction',
+          approvedDispatchIds:automaticHistoricalDrain?null:
+            Deno.env.get('PARKING_REVIEWED_OPEN_INCIDENT_DISPATCH_IDS'),
+          reviewedOpenIncidentOrigin:automaticHistoricalDrain?'reviewed_open':
+            Deno.env.get('PARKING_REVIEWED_OPEN_INCIDENT_ORIGIN') as
+              'live'|'recovery'|'reviewed_open'|'reviewed_correction',
           reviewedOpenIncidentOnly:true,
+          reviewedOpenAutoDrain:automaticHistoricalDrain,
+          reviewedOpenAutoCommunityId:Deno.env.get('PARKING_REVIEWED_OPEN_INCIDENT_AUTO_COMMUNITY_ID'),
           weeklyAutoEnabled:false
         })
         :{mode:'REVIEWED_BACKLOG_DISABLED',sent:0,failed:0,blocked:0};
       return jsonResponse(200,{ok:true,local,reports,documents,outbox,reviewedBacklog,
+        ...(quotaPreflight?{quotaPreflight}:{}),
         dryRun:OPERATIONAL_EMAILS_DISABLED||Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false'},origin);
     }
     // The official PDF is authorized by the incident and stored privately.

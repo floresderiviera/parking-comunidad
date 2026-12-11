@@ -7,6 +7,8 @@ import {incidentDispatchConsistency} from './incident-dispatch-consistency.ts';
 import {resolveRequestEmailFields} from './request-email-fields.ts';
 import {sendViaResend} from './resend-mail.ts';
 import type {ResendMail,ResendConfig} from './resend-mail.ts';
+import {ResendDefinitelyRejectedError} from './resend-mail.ts';
+import type {QuotaBudget} from './resend-quota.ts';
 
 type Row=Record<string,any>;
 export type GroupedWorkerSettings={
@@ -23,6 +25,11 @@ export type GroupedWorkerSettings={
   // Never uses the automatic future-event selection or the broad manual lane.
   reviewedOpenIncidentOrigin?:'live'|'recovery'|'reviewed_open'|'reviewed_correction'|null;
   reviewedOpenIncidentOnly?:boolean; // mandatory for this dedicated lane
+  // Dedicated persistent auto-drain for previously approved open historical events.
+  reviewedOpenAutoDrain?:boolean;
+  reviewedOpenAutoCommunityId?:string|null;
+  quotaBudget?:QuotaBudget;
+  requireQuotaForAutomatic?:boolean;
 };
 export type GroupedWorkerDependencies={
   send:(mail:ResendMail,env:ResendConfig)=>Promise<string>;
@@ -266,6 +273,13 @@ export async function processGroupedDispatch(
   // requests, closures, already-sent items, or newly-generated events.
   const reviewed=settings.reviewedOpenIncidentOrigin??null;
   const isReviewed=settings.reviewedOpenIncidentOnly===true;
+  const autoReviewed=isReviewed&&reviewed==='reviewed_open'&&
+    settings.reviewedOpenAutoDrain===true;
+  if(settings.reviewedOpenAutoDrain===true&&
+     (!autoReviewed||!UUID.test(String(settings.reviewedOpenAutoCommunityId||''))))
+    return {mode:'REVIEWED_AUTO_DRAIN_NOT_CONFIGURED',sent:0,failed:0,blocked:0};
+  if((auto||autoReviewed)&&settings.requireQuotaForAutomatic===true&&!settings.quotaBudget)
+    return {mode:'RESEND_QUOTA_GUARD_NOT_CONFIGURED',sent:0,failed:0,blocked:0};
   // Do not silently fall through to the broader manual lane when the backlog
   // gate is enabled but the origin secret is absent, blank or malformed.
   if((isReviewed&&reviewed!=='live'&&reviewed!=='recovery'&&reviewed!=='reviewed_open'&&reviewed!=='reviewed_correction')||
@@ -278,7 +292,7 @@ export async function processGroupedDispatch(
   const types=settings.weeklyAutoEnabled===true
     ?[...NEW_EVENT_TYPES,'weekly.report']:NEW_EVENT_TYPES;
   const ids=auto?[]:releaseIds(settings.approvedDispatchIds);
-  if(!auto&&!ids.length)return {mode:isReviewed?'REVIEWED_BACKLOG_IDS_MISSING':'GROUPED_BATCH_NOT_CONFIGURED',sent:0,failed:0,blocked:0};
+  if(!auto&&!autoReviewed&&!ids.length)return {mode:isReviewed?'REVIEWED_BACKLOG_IDS_MISSING':'GROUPED_BATCH_NOT_CONFIGURED',sent:0,failed:0,blocked:0};
   const selectedOrigin=reviewed||'live';
   // Future automatic: only new LIVE approved pending events.
   // Reviewed historical LIVE: older than new cutoff, newer than legacy cutoff.
@@ -292,8 +306,9 @@ export async function processGroupedDispatch(
   if(auto)selection=selection.in('state',['pending']).in('event_type',types)
     .gte('created_at',liveCutoff).gte('event_at',liveCutoff);
   else if(isReviewed){
-    selection=selection.in('id',ids)
-      .eq('event_type',reviewed==='reviewed_correction'?'incident.corrected':'incident.created')
+    if(autoReviewed)selection=selection.eq('community_id',settings.reviewedOpenAutoCommunityId);
+    else selection=selection.in('id',ids);
+    selection=selection.eq('event_type',reviewed==='reviewed_correction'?'incident.corrected':'incident.created')
       .eq('state','pending').gte('created_at',cutoff);
     if(reviewed!=='reviewed_open'&&reviewed!=='reviewed_correction')
       selection=selection.lt('created_at',newCutoff as string);
@@ -311,7 +326,7 @@ export async function processGroupedDispatch(
   const rows=read<Row[]>(await selection.order('created_at',{ascending:true}).limit(100),'grouped queue')||[];
   if(settings.dryRun)return {mode:isReviewed?'DRY_RUN_REVIEWED_BACKLOG':auto?'DRY_RUN_NEW_EVENTS':'DRY_RUN',
     sent:0,failed:0,blocked:rows.length};
-  let sent=0,failed=0,blocked=0;
+  let sent=0,failed=0,blocked=0,quotaDeferred=0;
   for(const row of rows){
     if(sent+failed>=limit)break;
     const eventTime=Date.parse(String(row.event_at||''));
@@ -348,6 +363,7 @@ export async function processGroupedDispatch(
       .eq('origin',selectedOrigin).eq('release_state','approved').gte('created_at',liveCutoff);
     if(auto)claimQuery=claimQuery.in('event_type',types).gte('event_at',liveCutoff);
     if(isReviewed){
+      if(autoReviewed)claimQuery=claimQuery.eq('community_id',settings.reviewedOpenAutoCommunityId);
       claimQuery=claimQuery.eq('event_type',
         reviewed==='reviewed_correction'?'incident.corrected':'incident.created');
       if(reviewed!=='reviewed_open'&&reviewed!=='reviewed_correction')
@@ -442,6 +458,26 @@ export async function processGroupedDispatch(
           blocked++;continue;
         }
       }
+      // Provider quotas count TO and CC, not just HTTP requests. Check actual
+      // account-wide daily/monthly usage immediately before every POST.
+      if(settings.quotaBudget){
+        const recipientCount=new Set([envelope.recipient,...(envelope.cc||[])]
+          .map(x=>x.toLowerCase().trim())).size;
+        const decision=await settings.quotaBudget.reserve(recipientCount,
+          autoReviewed?'historical':'operational');
+        if(!decision.allowed){
+          const deferred=await service.from('parking_notification_dispatch').update({
+            state:'pending',locked_until:null,attempts:row.attempts,
+            next_attempt_at:decision.retryAt,last_error:null
+          }).eq('id',row.id).eq('state','sending')
+            .eq('attempts',row.attempts+1).select('id').maybeSingle();
+          if(deferred.error||!deferred.data)
+            throw new Error('QUOTA_DEFER_PERSIST_FAILED');
+          quotaDeferred++;
+          // Stop entire batch; never skip ahead and risk unnecessary quota load.
+          break;
+        }
+      }
       const hold='2099-12-31T00:00:00.000Z';
       const reserved=await service.from('parking_notification_dispatch').update({
         locked_until:hold,next_attempt_at:hold
@@ -460,6 +496,17 @@ export async function processGroupedDispatch(
       if(saved.error)throw new Error('GROUPED_SENT_PERSIST_FAILED: '+dispatchErrorMessage(saved.error));
       sent++;
     }catch(error){
+      // A clearly rejected 429 is safe to retry on a subsequent tick. Unknown
+      // acceptance (network errors/5xx/2xx without ID) still requires review.
+      if(error instanceof ResendDefinitelyRejectedError&&error.status===429){
+        const rejected=await service.from('parking_notification_dispatch').update({
+          state:'pending',locked_until:null,
+          next_attempt_at:new Date(Date.now()+60*60*1000).toISOString(),
+          last_error:'RESEND_429_DEFINITELY_REJECTED_QUOTA_OR_RATE_LIMIT'
+        }).eq('id',row.id).eq('state','sending');
+        if(rejected.error)console.error('Grouped 429 deferral state write error');
+        quotaDeferred++;break;
+      }
       const hold='2099-12-31T00:00:00.000Z';
       const delay=sendAttempted?hold:
         new Date(Date.now()+Math.min(24,2**Math.min(row.attempts+1,5))*3600000).toISOString();
@@ -472,5 +519,7 @@ export async function processGroupedDispatch(
       failed++;
     }
   }
-  return {mode:'GROUPED',sent,failed,blocked};
+  return quotaDeferred>0
+    ?{mode:'GROUPED',sent,failed,blocked,quotaDeferred}
+    :{mode:'GROUPED',sent,failed,blocked};
 }
