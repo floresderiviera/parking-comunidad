@@ -331,6 +331,18 @@ Object.assign(PARKING_I18N.en,{
 
 
 const PARKING_UI_EN_EXACT={
+  // QR permanente, cambios entre plazas y estados sancionados.
+  'Este QR identifica al vehículo; solo autoriza estacionar si está Activo con plaza asignada.': 'This QR identifies the vehicle; parking is only allowed when active with an assigned space.',
+  'Este vehículo no tiene un QR disponible. Los Desasignados conservan su QR, pero no pueden estacionar.': 'This vehicle has no available QR. Unassigned vehicles keep their QR but cannot park.',
+  'Desasignado: sin plaza, conserva su QR propio.': 'Unassigned: no parking space; keeps its own QR.',
+  'El vehículo quedará Desasignado, sin plaza pero con su QR permanente.': 'The vehicle will remain unassigned, with no parking space but with its permanent QR.',
+  'El vehículo quedará en reserva y conservará su QR, sin autorización de estacionamiento.': 'The vehicle will remain on reserve with its QR, but without parking authorization.',
+  'Al aprobar, el vehículo recibirá un QR nuevo y quedará Desasignado hasta tener slot.': 'Once approved, the vehicle will receive a new QR and remain unassigned until a space is allocated.',
+  'El vehículo anterior quedará de baja con QR revocado.': 'The previous vehicle will be deactivated with its QR revoked.',
+  'El nuevo ocupará el Slot': 'The new vehicle will take Slot',
+  'El nuevo quedará registrado sin slot, con su propio QR nuevo.': 'The new vehicle will be registered without a space, with its own new QR.',
+  'El QR anterior quedará revocado permanentemente.': 'The previous QR will be permanently revoked.',
+
   'ROOT · AUDITORÍA': 'ROOT · AUDIT',
   'Corrección / unificación ROOT': 'ROOT correction / merge',
   'Mantenimiento ROOT de incidencia': 'ROOT incident maintenance',
