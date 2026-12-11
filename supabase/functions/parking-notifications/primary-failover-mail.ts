@@ -26,16 +26,10 @@ export async function sendWithPrimaryFailover(
     const eventType=mail.event.eventType;
     if(eventType==='incident.corrected'||mail.cc?.length||mail.template)
       throw new Error('MailApp bridge lacks correction/CC/template parity; manual reconciliation required');
-    // Only the five bridge-supported event types are forwarded. The explicit
-    // MailAppEvent adapter prevents accidental widening when Resend adds types.
-    const bridgeEvent:MailAppEvent={
-      eventType,reference:mail.event.reference,type:mail.event.type,
-      status:mail.event.status,caseUrl:mail.event.caseUrl,
-      resolution:mail.event.resolution
-    };
-    return await deps.mailapp({
-      outboxId:mail.outboxId,recipient:mail.recipient,
-      event:bridgeEvent,attachments:mail.attachments
-    },settings.mailapp);
+    // Preserve the exact request object for legacy provider idempotency and
+    // transport contract. Narrowing is safe ONLY after excluding correction.
+    return await deps.mailapp(
+      mail as ResendMail & {event:MailAppEvent},settings.mailapp
+    );
   }
 }
