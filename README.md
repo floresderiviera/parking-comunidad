@@ -1,3 +1,5 @@
+> **Vigencia 11/12/2026:** El estado historico de este documento puede estar superado. [Estado actual](docs/ESTADO_OPERATIVO_2026-12-11.md).
+
 # Parking Comunidad
 
 La migración Sheet → Supabase está documentada en:
@@ -23,8 +25,12 @@ La migración de datos y el backend JIT están validados en staging. La aplicaci
 
 **Política documental:** los cambios de comportamiento, estados, permisos, flujos y migraciones deben incluir en el mismo PR las instrucciones ES/EN para usuario, la especificación técnica, la decisión ADR y el estado de despliegue. Un merge no implica aplicación de SQL ni corte Sheet → Supabase.
 
-## Intercambio rápido desde Inicio de propietarios (PRE, en revisión)
+## Intercambio rápido desde Inicio de propietarios (fusionado en PRE)
 
 La mejora de frontend `feat/owner-home-slot-exchange-20261211` añade **Inicio → Mis viviendas → Intercambiar vehículos** a las tarjetas de viviendas activas con coches Desasignados y QR vigente. Reutiliza el flujo de asignación de Slot 1/2 y confirmación del vehículo saliente; no duplica RPC ni altera SQL. Los QR de ambos coches se conservan y los de reserva **no dan autorización**.
 
-Documentos actualizados en este mismo trabajo: [manual ES](docs/user-manual/Manual_Usuario_Parking_Comunidad_ES.md), [manual EN](docs/user-manual/Community_Parking_User_Manual_EN.md), [ADR-24](docs/DECISIONS.md), [contexto](docs/PROJECT_CONTEXT.md), [contrato QR](docs/VEHICLE_QR_SLOT_EXCHANGE_2026-12-11.md) y [plan de PRE](docs/PREPRODUCTION_TEST_PLAN.md). **No está desplegado hasta fusionar y validar el PR.** PDF/DOCX históricos sin actualizar.
+Documentos actualizados en este mismo trabajo: [manual ES](docs/user-manual/Manual_Usuario_Parking_Comunidad_ES.md), [manual EN](docs/user-manual/Community_Parking_User_Manual_EN.md), [ADR-24](docs/DECISIONS.md), [contexto](docs/PROJECT_CONTEXT.md), [contrato QR](docs/VEHICLE_QR_SLOT_EXCHANGE_2026-12-11.md) y [plan de PRE](docs/PREPRODUCTION_TEST_PLAN.md). **Fusionado y publicado en PRE; la validación E2E y publicación PRO son independientes.** PDF/DOCX históricos sin actualizar.
+
+## Actualizacion operativa 11/12/2026
+
+La prueba ROOT de `1321LBC` llego al buzon tecnico y sus permisos temporales se revocaron. Objetivo de recuperacion: las 54 incidencias que siguen `Abierta`, sin fecha minima (14 live approved pending, 6 recovery held pending, 34 sin dispatch). No se autorizo envio general. PR #127 fusionado en PRE; PR #125 hacia PRO sigue abierto con conflictos. Los PDF/DOCX de manuales siguen historicos. [Estado vigente](docs/ESTADO_OPERATIVO_2026-12-11.md).

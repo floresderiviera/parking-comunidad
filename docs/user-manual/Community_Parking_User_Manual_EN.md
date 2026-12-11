@@ -1,7 +1,9 @@
+> **Vigencia 11/12/2026:** El estado historico de este documento puede estar superado. [Estado actual](../ESTADO_OPERATIVO_2026-12-11.md).
+
 # User manual — Parking Comunidad (feature update)
 
 **Language:** English · **Editorial date:** 11 December 2026  
-**Updated status:** PR #126 has been merged into `supabase-poc`, and migration `20261211143000` was applied and registered in the shared Supabase database. The new **Home screen swap shortcut** is in a separate, unmerged feature branch and still needs end-to-end testing. The pre-existing PDF/DOCX editions remain historic until regenerated.
+**Updated status:** PR #126 has been merged into `supabase-poc`, and migration `20261211143000` was applied and registered in the shared Supabase database. The new **Home screen swap shortcut** was merged into PRE through PR #127; E2E verification and PRO rollout remain separate. The pre-existing PDF/DOCX editions remain historic until regenerated.
 
 ## 1. Vehicle, parking slot and QR identity
 
@@ -83,7 +85,7 @@ A **Swap vehicles** button is shown within each active property card on the **Ho
 5. The existing `assignVehicleSlot` RPC assigns the selected car, releases the previous occupant if needed, and preserves **both original QR identities**.
 6. Check the vehicle states and verify that an Unassigned car is **not permitted to park**, despite retaining its QR.
 
-This is **not** replacement, deactivation or a temporary registration. It does not generate a QR or change email/cron configuration. This Home shortcut is in an **unmerged PRE feature branch**, pending CI and user acceptance. Executing a real swap changes the live shared database.
+This is **not** replacement, deactivation or a temporary registration. It does not generate a QR or change email/cron configuration. This Home shortcut was **merged into PRE via PR #127**, pending independent E2E verification and PRO rollout. Executing a real swap changes the live shared database.
 
 **Temporary plates and states:** the Temporaries action is only available for **Active** regular vehicles. Deactivated, Suspended and Unassigned cars cannot create new temporary periods. Existing historical periods remain available for administrative review. A plate already registered as a regular vehicle in any state **must never** be accepted as temporary for another car. Historical invalid periods should be reviewed; deleting car records is not a valid fix.
 
@@ -95,3 +97,11 @@ Parking Comunidad supports five event notifications: incident opening and closur
 An incident opening includes its **original photo** and a case link; a closing message links to the **authenticated official PDF** (no PDF attachment); weekly reports carry the XLSX attachment. Requests have no attachments. Resend acceptance does not prove delivery to an inbox.
 
 **Operational status:** all five messages still require a real delivery test and explicitly authorised server activation. Older open incidents may be notified only through a separately gated, exact-ID reviewed queue, provided the incident is still open and not previously emailed. Historic closures and held events are never released automatically. This manual does not authorise changing email secrets, Cron or database migrations.
+
+## 12. Current email status and recovery of open incidents (11 December 2026)
+
+**Owners:** an incident marked `Abierta / Open` does not mean that an email has already been sent. Once approved, each eligible incident may be notified with the plate, reason, original Madrid date/time, original photo and authenticated case link. Unverified historic property identity is shown as **No identificada**. A plate can have several distinct incidents.
+
+**ADMIN and ROOT:** the operator requests notice of **all incidents still Open, with no earliest-date limit**, after exact-ID review of recipient, original evidence and prior deliveries. The 11 December read-only inventory counted **54**: 14 live/approved/pending, 6 recovery/held/pending and 34 without a dispatch. Missing historic dispatches require a dedicated safe recovery method; held records are not automatically approved. Stale, merged or previously notified cases must not be sent blindly.
+
+**ROOT test:** one incident-creation email for `1321LBC` reached the authorized technical inbox without CC. Temporary privileges were revoked. No operational emails to residents are thereby confirmed. The five planned messages are incident opening/closure, request creation/resolution and weekly XLSX report. Operational sending remains disabled. Official PDF download through the application was confirmed; closure notices provide authenticated links instead of PDF attachments. PR #127 was merged to PRE, with PRO and E2E status separate. [Current state](../ESTADO_OPERATIVO_2026-12-11.md). Historic DOCX/PDF editions require checked regeneration.
