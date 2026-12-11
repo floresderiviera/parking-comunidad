@@ -32,7 +32,11 @@ function fixture(input={},options={}){
     incident_id:eid,followup_id:null,sha256:null,
     created_at:'2026-12-09T12:00:00.500Z'};
   const incident={id:eid,community_id:cid,state:'Abierta',
-    created_at:opened,photo_url:'storage:'+path,...options.incident};
+    created_at:opened,photo_url:'storage:'+path,
+    type:dispatch.type_label,
+    observed_plate:dispatch.event_snapshot?.observed_plate??null,
+    infraction_plate:dispatch.event_snapshot?.infraction_plate??null,
+    merged_into_incident_id:null,...options.incident};
   const memberships=[
     {user_id:owner,community_id:cid,state:'Activo',roles:['PROPIETARIO']},
     {user_id:UUID(2),community_id:cid,state:'Activo',roles:['ADMIN']},
@@ -237,4 +241,21 @@ test('official report uses one canonical renderer and a separate protected downl
   assert.match(worker,/INCIDENT_PRIMARY_PHOTO_NOT_REGISTERED/);
   assert.match(edge,/authenticatedOfficialPdfReader\(req,incident\)/);
   assert.match(edge,/prepareGroupedOfficialPdfs\(service,\{enabled:true,limit:1,incidentId:incident.id\}\)/);
+});
+
+test('a later ROOT/type correction makes the old notification obsolete without Resend',async()=>{
+  for(const changed of [
+    {type:'Estacionamiento o ubicación indebida'},
+    {observed_plate:'HM269WD'},
+    {merged_into_incident_id:UUID(42)}
+  ]){
+    const f=fixture({}, {incident:changed});
+    const result=await f.run();
+    assert.equal(result.sent,0);
+    assert.equal(result.blocked,1);
+    assert.equal(f.dispatch.state,'obsolete');
+    assert.match(f.dispatch.last_error,/STALE_INCIDENT_EVENT/);
+    assert.equal(f.sends.length,0);
+    assert.equal(f.uploads.length,0);
+  }
 });
