@@ -31,7 +31,7 @@ select ok(not exists (select 1 from public.vehicles where qr_token=(select qr_to
 select throws_ok($$update public.vehicles set state='Desasignado' where habitual_plate='QRB-222'$$,'Para volver a habilitar un vehículo suspendido, debe aprobarse una solicitud de activación.','Sin aprobacion no se levanta suspension');
 update public.vehicles set state='Baja' where habitual_plate='QRB-222';
 select is((select qr_state from public.vehicles where habitual_plate='QRB-222'),'Revocado','Baja sigue revocada');
-select throws_ok($$insert into public.temporary_periods(community_id,vehicle_id,temporary_plate,starts_at,ends_at) values ('e4100000-0000-4000-8000-000000000001','e4300000-0000-4000-8000-000000000001','QRB-222',date '2026-12-12',date '2026-12-12')$$,'La matrícula temporal coincide con un vehículo ya registrado en esta comunidad, independientemente de su estado.','Matricula registrada nunca es temporal');
+select throws_ok($$insert into public.temporary_periods(community_id,vehicle_id,temporary_plate,starts_at,ends_at) values ('e4100000-0000-4000-8000-000000000001','e4300000-0000-4000-8000-000000000003','QRB-222',date '2026-12-12',date '2026-12-12')$$,'La matrícula temporal coincide con un vehículo ya registrado en esta comunidad, independientemente de su estado.','Matricula registrada nunca es temporal');
 select set_config('app.allow_vehicle_reactivation','1',true);
 update public.vehicles set state='Desasignado',qr_token=null,qr_state=null where habitual_plate='QRB-222';
 select ok((select qr_token from public.vehicles where habitual_plate='QRB-222') is not null
