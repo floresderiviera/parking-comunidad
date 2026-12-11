@@ -369,3 +369,45 @@ FROM public.parking_notification_dispatch
 WHERE provider_message_id IS NOT NULL
 GROUP BY provider_message_id HAVING COUNT(*)>1;
 ```
+
+## Conciliación por corte de eventos - respuesta del operador (12/12/2026)
+
+**Fuente:** segunda consulta SQL de solo lectura ejecutada por el operador y compartida en conversación; la hora exacta de ejecución no está indicada. Los datos se interpretan sobre el estado de la cola al momento de la consulta, no sobre Resend en tiempo real.
+
+**Resultado `origin=live`, `release_state=approved`, corte UTC para NUEVOS `2026-12-11T21:08:19Z` aplicado simultáneamente a `created_at` y `event_at`:**
+
+| Evento | Clasificación | Estado | Total | «aplazados» en SQL original |
+|---|---|---|---:|---:|
+| incident.closed | anterior/fuera del corte | pending | 19 | 0 |
+| incident.closed | posterior al corte | pending | 3 | 3 |
+| incident.closed | posterior al corte | sent | 3 | 3 |
+| incident.created | anterior/fuera del corte | obsolete | 3 | 0 |
+| incident.created | anterior/fuera del corte | pending | 1 | 0 |
+| incident.created | anterior/fuera del corte | sent | 12 | 12 |
+
+**Hallazgos y decisión:**
+- Los **19 cierres antiguos pendientes** y **1 apertura antigua pendiente** no son elegibles para el circuito nuevo. No forzarlos cambiando `created_at`, `event_at`, cutoff, estados, aprobación o secretos.
+- Entre los **cierres posteriores al corte**, hay **3 `sent`** (ID proveedor acreditado por consulta previa) y **3 `pending` aplazados**. La consulta demuestra aceptación por proveedor, no entrega `delivered` al buzón. No hay filas nuevas de solicitudes en esta consulta, por lo que ambos circuitos de solicitud siguen sin evidencia de prueba real.
+- **Corrección de interpretación de aplazamientos:** `next_attempt_at` permanece en `2099-12-31T00:00:00Z` para estados `sent` tras reservar el envío; es deliberado porque la columna `next_attempt_at` es NOT NULL y previene reintentos. Por tanto **3 cierres y 12 aperturas `sent` NO son reintentos pendientes** aunque `next_attempt_at > now()`. Para contar aplazados usar `state='pending' AND next_attempt_at>now()`.
+- La devolución previa de una fecha de reintento `2026-12-12 00:59:59.999` Madrid no demuestra renovación real de cuota ni éxito de Cron. Falta comparar ejecución Cron posterior, cuota GET /usage, estado actual de tres cierres `pending` y 25 históricos `reviewed_open/pending`.
+- **Ninguna intervención remota autorizada:** clasificación documental, no se enviaron correos ni se cambiaron colas, frontend, SQL, Edge, Cron, secretos, PRO o informe semanal.
+
+### SQL siguiente: tres cierres posteriores al corte (solo lectura)
+
+```sql
+SELECT d.id AS dispatch_id,
+       d.state, d.release_state, d.attempts,
+       d.event_at AT TIME ZONE 'Europe/Madrid' AS fecha_evento_madrid,
+       d.next_attempt_at AT TIME ZONE 'Europe/Madrid' AS proximo_intento_madrid,
+       (d.next_attempt_at <= now()) AS reintento_ya_vencido,
+       d.last_error,
+       (d.provider_message_id IS NOT NULL) AS tiene_id_resend
+FROM public.parking_notification_dispatch d
+WHERE d.origin='live' AND d.event_type='incident.closed'
+  AND d.release_state='approved' AND d.state='pending'
+  AND d.created_at>=TIMESTAMPTZ '2026-12-11 21:08:19+00'
+  AND d.event_at>=TIMESTAMPTZ '2026-12-11 21:08:19+00'
+ORDER BY d.next_attempt_at,d.id;
+```
+
+**Mantenimiento:** este nuevo corte documental prevalece sobre fotografias anteriores del mismo archivo. No reabrir Q-01; PRO #125 sigue separado.
