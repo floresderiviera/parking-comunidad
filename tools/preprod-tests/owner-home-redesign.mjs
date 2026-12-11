@@ -11,6 +11,15 @@ for(let i=1;i<order.length;i++){
 }
 assert.equal(section.match(/owner-home-houses-section/g).length,1);
 assert.match(section,/owner-home-slot-qr/);
+assert.match(section,/owner-home-house-exchange/);
+assert.match(section,/owner-home-exchange-select/);
+assert.match(section,/ownerAssignSlot\(v,vs\)/);
+assert.match(section,/h\.Estado==='Activa'&&reserve\.length/);
+assert.match(section,/v\.Estado==='Desasignado'&&v\.QR_Estado==='Activo'&&!!v\.QR_Token/);
+assert.match(section,/current\.Estado!==v\.Estado/);
+const i18n=fs.readFileSync('assets/js/i18n.js','utf8');
+assert.match(i18n,/PARKING_I18N\.es\.ownerSwap=/);
+assert.match(i18n,/PARKING_I18N\.en\.ownerSwap=/);
 assert.match(section,/QR_Estado==='Activo'&&v.QR_Token/);
 assert.match(section,/v.Estado==='Activo'&&v.Tipo!=='Moto'/);
 assert.match(section,/if\(v.Estado==='Baja'\|\|v.Estado==='Suspendido'\)/);

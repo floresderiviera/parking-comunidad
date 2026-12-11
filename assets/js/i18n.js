@@ -2049,7 +2049,8 @@ PARKING_I18N.es.ownerSwap={
   close:'Cerrar',
   help:'Seleccioná el vehículo registrado sin plaza. Después elegí el slot y confirmá qué coche queda en reserva. Los QR no cambian.',
   none:'No hay vehículos en reserva disponibles para intercambiar.',
-  reserveCount:'{count} en reserva'
+  reserveCount:'{count} en reserva',
+  changed:'La asignación cambió mientras la revisabas. Volvé a intentarlo.'
 };
 PARKING_I18N.en.ownerSwap={
   action:'Swap vehicles',
@@ -2057,7 +2058,8 @@ PARKING_I18N.en.ownerSwap={
   close:'Close',
   help:'Select the registered vehicle without a parking slot. Then choose the slot and confirm which car goes on reserve. QR codes stay unchanged.',
   none:'There are no reserve vehicles available to swap.',
-  reserveCount:'{count} on reserve'
+  reserveCount:'{count} on reserve',
+  changed:'The slot assignment changed while you were reviewing it. Please try again.'
 };
 
 function i18nGet(object,path){
