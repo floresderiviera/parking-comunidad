@@ -785,6 +785,11 @@ Deno.serve(async (req:Request)=>{
       const quotaBudget=quotaEnabled
         ?new ResendQuotaBudget(Deno.env.get('PARKING_RESEND_USAGE_API_KEY')||'',10)
         :undefined;
+      // One-time read-only provider connectivity check with all send gates
+      // blocked. It never performs POST /emails or modifies outbox records.
+      const quotaPreflight=quotaBudget&&OPERATIONAL_EMAILS_DISABLED&&
+        Deno.env.get('PARKING_RESEND_USAGE_PREFLIGHT_ENABLED')==='true'
+        ?await quotaBudget.reserve(1,'operational'):null;
       const mailSettings={
         disabled:OPERATIONAL_EMAILS_DISABLED,
         quotaBudget,
@@ -823,6 +828,7 @@ Deno.serve(async (req:Request)=>{
         })
         :{mode:'REVIEWED_BACKLOG_DISABLED',sent:0,failed:0,blocked:0};
       return jsonResponse(200,{ok:true,local,reports,documents,outbox,reviewedBacklog,
+        ...(quotaPreflight?{quotaPreflight}:{}),
         dryRun:OPERATIONAL_EMAILS_DISABLED||Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false'},origin);
     }
     // The official PDF is authorized by the incident and stored privately.
