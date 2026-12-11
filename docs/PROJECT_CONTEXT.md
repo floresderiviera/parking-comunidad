@@ -247,3 +247,11 @@ El CI [48788040965](https://github.com/floresderiviera/parking-comunidad/actions
 
 ## Continuidad 11/12/2026 — ROOT cerrado, 54 abiertas
 Prueba ROOT de `1321LBC` recibida y permisos temporales revocados; no equivale a envío operativo al propietario. Inventario SQL: **54 incidencias Abiertas** sin fecha mínima (14 live approved pending, 6 recovery held pending, 34 sin dispatch), fotos referenciadas, sin `sent` en outbox legacy consultado. Los 34 sin dispatch no son elegibles en PR #128 sin desarrollo específico; los 6 held requieren revisión y aprobación individual. Correo operativo desactivado; cutoff de nuevos eventos intacto. PDF manual descargable, migración `20261209183000` no aplicada. #127 fusionado en PRE; #125 a PRO abierto con conflictos. [Estado vigente](ESTADO_OPERATIVO_2026-12-11.md).
+
+## Continuidad 11/12/2026 - mejora UX de cambio de coche en Inicio
+
+**Candidato en revisión, no publicado:** acciones por vivienda activa desde Inicio para sustituir un coche ya aparcado por uno en reserva, con una sola fuente de verdad: `assignVehicleSlot` ya existente. La nueva interfaz no usa el formulario genérico por defecto sino un panel visual dentro de la vivienda, en tres momentos: coche que entra, plaza elegida, «Antes/Después» y aceptación explícita. Mantener QR por vehículo y no dar permisos de estacionamiento a coche Desasignado. Incluye actualización de manual ES/EN, i18n, CSS móvil y pruebas. No tocar `main` ni PR #125 hasta aceptación específica. Documentar CI, merge, Pages y E2E cuando ocurran.
+
+## Continuidad 11/12/2026 - PR #139 y CI incompleto
+
+La preparación del asistente de cambio de coche desde Inicio quedó en el PR #139 (Draft). La primera ejecución `48890771950` muestra frontend **success** y database **failure** al iniciar el Supabase local del runner. No se ejecutó el paso SQL/RLS; no hay evidencia E2E con coches. Esta actualización documental se publica en la **misma rama del PR** para una nueva ejecución CI; no altera aplicación, backend remoto, notificaciones ni `main`. Registrar el resultado siguiente antes de aceptar el flujo.

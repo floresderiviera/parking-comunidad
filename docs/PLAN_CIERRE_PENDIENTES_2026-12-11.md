@@ -18,7 +18,7 @@ Cada tema tiene un ID estable, prioridad, estado, prueba de cierre y dependencia
 | D-01 | P1 | Sincronizar todos los Markdown y manuales ES/EN | **EN CURSO:** PR [#129](https://github.com/floresderiviera/parking-comunidad/pull/129) Draft, fuentes ES/EN actualizadas en rama | Contexto, decisiones, runbooks y manuales sin afirmaciones de despliegue obsoletas; revisión de diff; CI; PR fusionado tras revisión |
 | D-02 | P1 | Regenerar PDF/DOCX de manuales dentro de la aplicación | **PENDIENTE**; el botón en `assets/js/auth-navigation.js` abre los PDF ES/EN del repositorio | Dos DOCX fuentes y dos PDF regenerados desde contenido actual; render/QA visual, enlaces operativos PRE en ambos idiomas; PRO después de promoción separada |
 | R-01 | P1 | Promoción PRE → PRO | **BLOQUEADA:** PR [#125](https://github.com/floresderiviera/parking-comunidad/pull/125) Draft, conflicto de merge | Diff revisado, conflictos resueltos, tests/Smoke PRE/PRO, plan de reversión y promoción aprobada; no mezclar con cutover Sheets |
-| Q-01 | P2 | Intercambio rápido de vehículos desde Inicio | **PARCIAL:** PR #127 fusionado en PRE; backend QR/slots y reglas aplicados | Prueba E2E ROOT/OWNER/CONTROL relevante, QR conservado y Desasignado sin permiso; confirmación real PRE, luego PRO según release |
+| Q-01 | P2 | Intercambio rápido de vehículos desde Inicio | **PARCIAL:** #127 fusionado en PRE; UX guiada nueva preparada sin fusión/despliegue; E2E pendiente | Prueba E2E ROOT/OWNER/CONTROL relevante, QR conservado y Desasignado sin permiso; confirmación real PRE, luego PRO según release |
 | M-01 | P2 | Operación ROOT sobre incidencias (casos reales) | **IMPLEMENTADO PERO NO ACEPTADO E2E:** SQL ROOT #115 aplicado | Validar una corrección/unificación expresamente aprobada con auditoría y no pérdida de fotos; no repetir cierres históricos ni tocar casos reales sin visto bueno |
 | B-01 | P2 | Backups cifrados fuera de Supabase | **DRAFT:** PR [#41](https://github.com/floresderiviera/parking-comunidad/pull/41) | Seguridad, restauración verificable, retención y puesta en marcha aprobada; no confundir código de backup con backup operativo |
 | C-01 | P3 | Motor de cumplimiento v2 | **DRAFT aislado:** PR [#10](https://github.com/floresderiviera/parking-comunidad/pull/10) | Política funcional aceptada, persistencia SQL versionada, paridad y UI, pruebas E2E antes de activación |
@@ -369,3 +369,17 @@ Esta seccion refleja el estado **posterior** a los apartados historicos anterior
 **Preparación:** capítulos en ES/EN sobre acceso, Inicio, viviendas, vehículos, QR, slots, temporales, reemplazo/baja, permanencia prolongada, solicitudes, incidencias, comprobación y seguimientos de Control, herramientas de Administración, informes, correos y FAQ. Diez ilustraciones SVG de interfaz, índice navegable e impresión desde visor Pages; prueba offline de cobertura y exclusión de términos internos. Propuesta en rama de revisión, sin cambios de backend, DNS, PDFs oficiales, correos ni `main`.
 
 **Aceptación pendiente:** CI verde, verificación visual de ilustraciones y navegación del visor en Pages, comprobar ambos idiomas, legibilidad móvil y exactitud de los procedimientos con perfiles autorizados. No confundir la preparación documental con despliegue o aceptación final.
+
+## Q-01 - Mejora guiada «Cambiar coche de plaza» desde Inicio (11/12/2026)
+
+**Avance preparado (NO cerrado):** en la tarjeta de cada vivienda activa se muestra la acción, deshabilitada con explicación si todavía no existe coche registrado sin plaza. Al abrirla, el propietario elige matrícula en reserva y Slot 1/2 dentro de la propia tarjeta, revisa «Antes / Después» y el efecto sobre el coche saliente, y debe marcar una casilla de comprensión. Los QR permanecen asociados a cada vehículo. La interfaz revalida el estado/QR y ambas plazas antes de invocar `assignVehicleSlot`; no se repite automáticamente una petición con respuesta ambigua. Incluye ES/EN, CSS móvil y pruebas offline.
+
+**Regla de mantenimiento documental:** actualizar al menos `ESTADO_OPERATIVO_2026-12-11.md`, `PLAN_CIERRE_PENDIENTES_2026-12-11.md`, `DECISIONS.md`, contrato funcional de QR/plazas, `PROJECT_CONTEXT.md` y los dos manuales de usuario tras cada avance/merge/deploy, distinguiendo siempre «propuesto / CI / fusionado / publicado / validado». No confundir un PR o CI con aceptación funcional.
+
+**Falta:** CI verde, revisión visual desde Inicio móvil/desktop, casos con slot libre/ocupado y dos viviendas, permisos OWNER/CONTROL, QR idénticos antes/después, rechazo de Desasignado en Control y evidencia de auditoría. Sin aplicar cambios sobre coches reales sin confirmación; `main` y #125 siguen independientes.
+
+## Q-01 - Seguimiento de CI del PR #139 (11/12/2026)
+
+- Job frontend: **verde** para commit `99b699d7`, incluyendo pruebas de aplicación, i18n, build y Deno.
+- Job database: **rojo durante `supabase start`**, antes de ejecutar la validación de migraciones/RLS (run `48890771950`). Causa exacta de arranque sin verificar; no declarar fallo funcional ni validación de base de datos superada.
+- Siguiente comprobación: nueva ejecución al actualizar esta continuidad. Si vuelve a fallar el inicio, consultar el primer error de dicho paso en GitHub Actions antes de cambiar el código del repositorio. Q-01 sigue abierto.

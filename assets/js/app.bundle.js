@@ -2044,22 +2044,58 @@ function startParkingI18nObserver(){
 
 // Inicio propietario: acción por vivienda para intercambiar QR permanentes.
 PARKING_I18N.es.ownerSwap={
-  action:'Intercambiar vehículos',
-  title:'Intercambiar vehículos',
-  close:'Cerrar',
-  help:'Seleccioná el vehículo registrado sin plaza. Después elegí el slot y confirmá qué coche queda en reserva. Los QR no cambian.',
-  none:'No hay vehículos en reserva disponibles para intercambiar.',
-  reserveCount:'{count} en reserva',
-  changed:'La asignación cambió mientras la revisabas. Volvé a intentarlo.'
+  action:'Cambiar coche de plaza',
+  title:'Cambiar qué coche aparca',
+  close:'Cancelar',
+  help:'Solo coches ya registrados en esta vivienda. Elige el que está en reserva y después la plaza que va a ocupar.',
+  none:'No hay coches registrados en reserva. Añade primero el otro coche en esta vivienda.',
+  noReserveHelp:'Para cambiar de coche, añade primero el coche que falta. No se utiliza matrícula temporal.',
+  onReserve:'Sin plaza · en reserva',
+  chooseCar:'¿Qué coche quieres que aparque?',
+  chooseSlot:'¿En qué plaza va a aparcar?',
+  occupied:'La ocupa {plate}',
+  free:'Libre',
+  review:'3. Comprueba cómo quedarán las plazas',
+  before:'Antes',
+  after:'Después',
+  outgoing:'El coche {plate} pasará a reserva y NO podrá aparcar hasta tener plaza.',
+  noOutgoing:'La plaza estaba libre. No se retirará ningún coche.',
+  qrUnchanged:'Cada coche conserva su QR original. No se intercambian ni se regeneran códigos.',
+  agree:'He comprobado las matrículas y entiendo qué coche podrá aparcar y cuál quedará en reserva.',
+  selectCarAndSlot:'Selecciona un coche y después una plaza para ver el resultado antes de confirmar.',
+  confirmExchange:'Confirmar cambio de coche',
+  confirmFree:'Confirmar asignación de plaza',
+  saving:'Comprobando y guardando…',
+  done:'Plazas actualizadas: {plate} ya ocupa la plaza elegida.',
+  changed:'La situación de esta vivienda cambió. Se ha actualizado Inicio; revisa de nuevo antes de confirmar.',
+  uncertain:'No se pudo confirmar el resultado. Revisa Inicio antes de volver a intentarlo; no se repetirá automáticamente.'
 };
 PARKING_I18N.en.ownerSwap={
-  action:'Swap vehicles',
-  title:'Swap vehicles',
-  close:'Close',
-  help:'Select the registered vehicle without a parking slot. Then choose the slot and confirm which car goes on reserve. QR codes stay unchanged.',
-  none:'There are no reserve vehicles available to swap.',
-  reserveCount:'{count} on reserve',
-  changed:'The slot assignment changed while you were reviewing it. Please try again.'
+  action:'Change parked car',
+  title:'Change which car may park',
+  close:'Cancel',
+  help:'Only cars already registered to this property. Select the reserved car and then the parking slot it will occupy.',
+  none:'There is no registered reserve car. Add the other car to this property first.',
+  noReserveHelp:'To change cars, first add the new car to this property. Do not use a temporary plate.',
+  onReserve:'No slot · on reserve',
+  chooseCar:'Which car do you want to park?',
+  chooseSlot:'Which parking slot will it take?',
+  occupied:'Occupied by {plate}',
+  free:'Free',
+  review:'3. Check how the slots will look',
+  before:'Before',
+  after:'After',
+  outgoing:'Car {plate} will move to reserve and CANNOT park until it has a slot.',
+  noOutgoing:'This slot was free. No car will be removed.',
+  qrUnchanged:'Each car keeps its original QR. Codes are never swapped or regenerated.',
+  agree:'I checked both plates and understand which car can park and which is on reserve.',
+  selectCarAndSlot:'Select a car, then a slot to see what will happen before confirming.',
+  confirmExchange:'Confirm car change',
+  confirmFree:'Confirm slot assignment',
+  saving:'Checking and saving…',
+  done:'Slots updated: {plate} now occupies the selected slot.',
+  changed:'This property changed while you were reviewing. Home has been refreshed; check again before confirming.',
+  uncertain:'The outcome could not be confirmed. Check Home before trying again; the action will not be retried automatically.'
 };
 
 function i18nGet(object,path){
@@ -6735,6 +6771,112 @@ async function ownerRequests(){try{const {reqs}=await ownerData(),ui=viewUiState
 
 
 // 1.2.12.2 - Inicio propietario alineado visualmente con Resumen ADMIN
+// Cambio de coche guiado dentro de Inicio. Solo escribe despues de aceptar el resumen.
+function ownerHomeSwapWizard(house,vehicles){
+  const panel=[...document.querySelectorAll('.owner-home-exchange-panel')]
+    .find(el=>el.dataset.houseId===String(house.ID_Vivienda));
+  if(!panel||house.Estado!=='Activa')return;
+  const cars=vehicles.filter(v=>v.ID_Vivienda===house.ID_Vivienda&&v.Tipo!=='Moto');
+  const reserve=cars.filter(v=>v.Estado==='Desasignado'&&!v.Slot&&v.QR_Estado==='Activo'&&!!v.QR_Token);
+  if(!reserve.length){toast(t('ownerSwap.none'),true);return}
+  const occupants={};
+  for(const n of ['1','2']){
+    const rows=cars.filter(v=>v.Estado==='Activo'&&String(v.Slot||'')===n);
+    if(rows.length>1){toast(t('ownerSwap.changed'),true);return}
+    occupants[n]=rows[0]||null;
+  }
+  document.querySelectorAll('.owner-home-exchange-panel').forEach(el=>{
+    el.hidden=true;el.innerHTML='';
+  });
+  let incomingId='',slot='',saving=false;
+  const plate=v=>v?.MatriculaHabitual||'—';
+  const close=()=>{if(saving)return;panel.innerHTML='';panel.hidden=true};
+  const render=()=>{
+    panel.hidden=false;
+    const incoming=reserve.find(v=>v.ID_Vehiculo===incomingId);
+    const outgoing=occupants[slot]||null;
+    const options=reserve.map(v=>`<label class="owner-swap-choice">
+      <input type="radio" name="owner-home-incoming" value="${esc(v.ID_Vehiculo)}" ${incomingId===v.ID_Vehiculo?'checked':''}>
+      <span><b>${esc(plate(v))}</b><small>${esc(t('ownerSwap.onReserve'))}</small></span>
+    </label>`).join('');
+    const slots=['1','2'].map(n=>`<label class="owner-swap-choice">
+      <input type="radio" name="owner-home-slot" value="${n}" ${slot===n?'checked':''} ${incoming?'':'disabled'}>
+      <span><b>Slot ${n}</b><small>${esc(occupants[n]?t('ownerSwap.occupied',{plate:plate(occupants[n])}):t('ownerSwap.free'))}</small></span>
+    </label>`).join('');
+    const slotText=(n,v)=>`Slot ${n}: ${v?plate(v):t('ownerSwap.free')}`;
+    const summary=incoming&&slot?`<section class="owner-swap-preview" aria-live="polite">
+      <h5>${esc(t('ownerSwap.review'))}</h5>
+      <div class="owner-swap-preview-grid">
+        <div><b>${esc(t('ownerSwap.before'))}</b>
+          <p>${esc(slotText('1',occupants['1']))}</p><p>${esc(slotText('2',occupants['2']))}</p></div>
+        <div><b>${esc(t('ownerSwap.after'))}</b>
+          <p>${esc(slotText('1',slot==='1'?incoming:occupants['1']))}</p>
+          <p>${esc(slotText('2',slot==='2'?incoming:occupants['2']))}</p></div>
+      </div>
+      <p class="owner-swap-consequence">${esc(outgoing?t('ownerSwap.outgoing',{plate:plate(outgoing)}):t('ownerSwap.noOutgoing'))}</p>
+      <p>${esc(t('ownerSwap.qrUnchanged'))}</p>
+      <label class="owner-swap-agreement"><input type="checkbox" id="owner-swap-agree">
+        <span>${esc(t('ownerSwap.agree'))}</span></label>
+    </section>`:`<p class="owner-swap-hint">${esc(t('ownerSwap.selectCarAndSlot'))}</p>`;
+    panel.innerHTML=`<section class="card owner-swap-wizard" aria-label="${esc(t('ownerSwap.title'))}">
+      <div class="owner-swap-top">
+        <h4>${esc(t('ownerSwap.title'))} · ${esc(housingShort(house))}</h4>
+        <button type="button" class="secondary owner-swap-cancel" aria-label="${esc(t('ownerSwap.close'))}">×</button>
+      </div>
+      <p>${esc(t('ownerSwap.help'))}</p>
+      <fieldset class="owner-swap-choice-list"><legend>1. ${esc(t('ownerSwap.chooseCar'))}</legend>${options}</fieldset>
+      <fieldset class="owner-swap-choice-list owner-swap-slots"><legend>2. ${esc(t('ownerSwap.chooseSlot'))}</legend>${slots}</fieldset>
+      ${summary}
+      <div class="owner-swap-buttons">
+        <button type="button" class="secondary owner-swap-cancel">${esc(t('ownerSwap.close'))}</button>
+        <button type="button" id="owner-swap-confirm" disabled>${esc(outgoing?t('ownerSwap.confirmExchange'):t('ownerSwap.confirmFree'))}</button>
+      </div>
+    </section>`;
+    panel.querySelectorAll('.owner-swap-cancel').forEach(b=>b.onclick=close);
+    panel.querySelectorAll('input[name="owner-home-incoming"]').forEach(r=>{
+      r.onchange=()=>{incomingId=r.value;slot='';render()};
+    });
+    panel.querySelectorAll('input[name="owner-home-slot"]').forEach(r=>{
+      r.onchange=()=>{slot=r.value;render()};
+    });
+    const checkbox=panel.querySelector('#owner-swap-agree');
+    const commit=panel.querySelector('#owner-swap-confirm');
+    if(checkbox)checkbox.onchange=()=>{commit.disabled=!checkbox.checked};
+    commit.onclick=async()=>{
+      if(saving||!incoming||!['1','2'].includes(slot)||!checkbox?.checked)return;
+      saving=true;commit.disabled=true;commit.textContent=t('ownerSwap.saving');
+      let attempted=false;
+      try{
+        const fresh=await ownerData(true);
+        const home=fresh.hs.find(h=>h.ID_Vivienda===house.ID_Vivienda);
+        const target=fresh.vs.find(v=>v.ID_Vehiculo===incoming.ID_Vehiculo);
+        const same=fresh.vs.filter(v=>v.ID_Vivienda===house.ID_Vivienda&&v.Tipo!=='Moto');
+        const match=(a,b)=>a?.ID_Vehiculo===b?.ID_Vehiculo&&(!a||a.QR_Token===b.QR_Token);
+        const occupancySafe=['1','2'].every(n=>{
+          const rows=same.filter(v=>v.Estado==='Activo'&&String(v.Slot||'')===n);
+          return rows.length<=1&&match(occupants[n],rows[0]||null);
+        });
+        if(!home||home.Estado!=='Activa'||!target||target.ID_Vivienda!==house.ID_Vivienda||
+           target.Tipo==='Moto'||target.Estado!=='Desasignado'||!!target.Slot||
+           target.QR_Estado!=='Activo'||target.QR_Token!==incoming.QR_Token||!occupancySafe){
+          toast(t('ownerSwap.changed'),true);await ownerHome();return;
+        }
+        attempted=true;
+        await call('assignVehicleSlot',{ID_Vehiculo:target.ID_Vehiculo,Slot:slot,
+          confirmReplace:!!occupants[slot]});
+        await ownerData(true);await ownerHome();
+        toast(t('ownerSwap.done',{plate:plate(target)}));
+      }catch(e){
+        toast(attempted?t('ownerSwap.uncertain'):String(e.message||e),true);
+        if(attempted){try{await ownerData(true);await ownerHome()}catch(_){}}
+        else{saving=false;render()}
+      }
+    };
+  };
+  render();
+  panel.scrollIntoView({behavior:'smooth',block:'center'});
+}
+
 async function ownerHome(){
   try{
     const {hs,vs,reqs,incs}=await ownerData();
@@ -6799,7 +6941,7 @@ async function ownerHome(){
 
       const occupied=[slot1,slot2].filter(Boolean).length;
       const free=Math.max(0,2-occupied);
-      const reserve=cars.filter(v=>v.Estado==='Desasignado'&&v.QR_Estado==='Activo'&&!!v.QR_Token);
+      const reserve=cars.filter(v=>v.Estado==='Desasignado'&&v.QR_Estado==='Activo'&&!!v.QR_Token&&!v.Slot);
 
       const slotHtml=(n,v)=>`
         <div class="owner-home-slot ${v?'occupied':'free'}">
@@ -6831,9 +6973,11 @@ async function ownerHome(){
             </div>
 
             <div class="owner-home-house-actions">
-              ${h.Estado==='Activa'&&reserve.length
-                ? `<button type="button" class="secondary owner-home-house-exchange"
-                    data-id="${esc(h.ID_Vivienda)}">${esc(t('ownerSwap.action'))}</button>`
+              ${h.Estado==='Activa'
+                ? `<button type="button" class="owner-home-house-exchange"
+                    data-id="${esc(h.ID_Vivienda)}" ${reserve.length?'':'disabled'}
+                    title="${esc(reserve.length?t('ownerSwap.action'):t('ownerSwap.none'))}">
+                    ${esc(t('ownerSwap.action'))}</button>`
                 : ''}
               <button
                 class="secondary owner-home-house-vehicles"
@@ -6869,7 +7013,9 @@ async function ownerHome(){
               moto${activeMotos.length===1?'':'s'} activa${activeMotos.length===1?'':'s'}
             </span>
             ${reserve.length? `<span>${esc(t('ownerSwap.reserveCount',{count:reserve.length}))}</span>`:''}
+            ${h.Estado==='Activa'&&!reserve.length?`<span>${esc(t('ownerSwap.noReserveHelp'))}</span>`:''}
           </div>
+          <div class="owner-home-exchange-panel" data-house-id="${esc(h.ID_Vivienda)}" hidden></div>
         </article>`;
     }).join('');
 
@@ -7068,34 +7214,8 @@ async function ownerHome(){
     });
     document.querySelectorAll('.owner-home-house-exchange').forEach(button=>{
       button.onclick=()=>{
-        const houseId=button.dataset.id;
-        const house=houses.find(h=>h.ID_Vivienda===houseId);
-        const reserve=vs.filter(v=>v.ID_Vivienda===houseId&&v.Tipo!=='Moto'&&
-          v.Estado==='Desasignado'&&v.QR_Estado==='Activo'&&!!v.QR_Token);
-        if(!house||house.Estado!=='Activa'||!reserve.length){
-          toast(t('ownerSwap.none'),true);
-          return;
-        }
-        const editor=$('#owner-editor');
-        editor.innerHTML=`<section class="card owner-home-action-picker">
-          <div class="head"><h3>${esc(t('ownerSwap.title'))} · ${esc(housingShort(house))}</h3>
-            <button type="button" class="secondary" id="owner-home-exchange-close">${esc(t('ownerSwap.close'))}</button></div>
-          <p>${esc(t('ownerSwap.help'))}</p>
-          <div class="actions">
-            ${reserve.map(v=>`<button type="button" class="secondary owner-home-exchange-select"
-              data-vehicle-id="${esc(v.ID_Vehiculo)}">${esc(v.MatriculaHabitual)}</button>`).join('')}
-          </div>
-        </section>`;
-        $('#owner-home-exchange-close').onclick=()=>editor.innerHTML='';
-        document.querySelectorAll('.owner-home-exchange-select').forEach(select=>{
-          select.onclick=()=>{
-            const v=reserve.find(x=>x.ID_Vehiculo===select.dataset.vehicleId);
-            if(!v)return;
-            // Reutiliza el selector de slot y la confirmación existente.
-            ownerAssignSlot(v,vs);
-          };
-        });
-        editor.scrollIntoView({behavior:'smooth',block:'start'});
+        const house=houses.find(h=>h.ID_Vivienda===button.dataset.id);
+        if(house)ownerHomeSwapWizard(house,vs);
       };
     });
     document.querySelectorAll('.owner-home-slot-qr').forEach(button=>{

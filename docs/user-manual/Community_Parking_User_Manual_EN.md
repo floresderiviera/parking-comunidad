@@ -96,24 +96,28 @@ A property has **two simultaneous parking slots for cars**. More than two cars m
 
 Every car has **its own QR**, which must never be swapped with another car's code. Exchanging a parking slot between two registered cars **does not change either QR**. Suspension or deactivation invalidates the previous QR. **Motorcycles do not use QR codes.**
 
-## 6. Assign, exchange or release a parking slot
+## 6. Change the car that parks from Home
 
-To use an **Unassigned** car:
+If you have a registered car **without a slot**, you can put it in a parking slot from **Inicio → Mis viviendas (Home → My properties)**. There is no need to deactivate it or register it as a temporary plate.
 
-1. Open **Mis vehículos**, find the car and choose **Asignar slot (Assign slot)**.
-2. Choose **Slot 1** or **Slot 2**.
-3. Check whether the slot is free or occupied by another registration plate.
-4. If it is occupied, carefully read the message and confirm which car will give up the slot.
-5. Check the new states: the incoming car is **Active** and takes the slot; the outgoing car becomes **Unassigned**. **Neither QR changes.**
+1. Open **Inicio (Home)** and find **your property** card.
+2. Choose **Cambiar coche de plaza (Change parked car)**. If the button is disabled, register the other car to that property first.
+3. Under **1. ¿Qué coche quieres que aparque? (Which car should park?)**, select the car that is **on reserve**.
+4. Under **2. ¿En qué plaza va a aparcar? (Which slot?)**, select **Slot 1** or **Slot 2**. The app shows whether it is free or which car currently occupies it.
+5. Carefully review the **Antes / Después (Before / After)** panel: it shows which car will occupy each slot and which car will be placed on reserve.
+6. Tick the confirmation box **only after checking both registration plates**. Until then, the final button remains disabled.
+7. Select **Confirmar cambio de coche (Confirm car change)** or **Confirmar asignación de plaza (Confirm slot assignment)**. The application returns to the refreshed Home screen.
 
 ![Illustration of assigning or exchanging a slot](media/plazas-es.svg)
-*Always check both registration plates before confirming.*
+*Illustrative example: always check the registration plates shown in your own property.*
 
-If **Intercambiar vehículos (Swap vehicles)** is displayed on **Inicio → Mis viviendas**, you can start by choosing the reserve car from that property card. Otherwise, use the actions available under **Mis vehículos**.
+**What changes:** when the selected slot is occupied, the outgoing car becomes **Desasignado (Unassigned)** and **cannot park** until it has another slot. The incoming car becomes Active and occupies the selected slot. If the slot was free, no other car is displaced.
 
-To free a slot without replacing the car, choose **Acciones → Liberar slot (Release slot)** and confirm. The car keeps its QR but **cannot park until a slot is assigned again**.
+**What stays the same:** both cars retain **their own QR codes**. Never swap printed QR codes, and do not use a temporary registration plate to exchange already-registered cars.
 
-Do not use a temporary registration plate to exchange cars already registered as regular vehicles.
+If someone changes the slot allocation while you are reviewing it, the application asks you to check the latest information again. **If an error appears after confirmation, check Home before retrying** rather than pressing the button repeatedly.
+
+You may also use **Mis vehículos → Acciones → Asignar slot (My vehicles → Actions → Assign slot)** to manage slots from the vehicle list. **Liberar slot (Release slot)** frees a parking slot while keeping the car's QR; the car then loses parking permission.
 
 ## 7. Use a temporary registration plate
 

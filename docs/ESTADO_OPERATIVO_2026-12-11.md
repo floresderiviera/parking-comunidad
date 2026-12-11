@@ -275,3 +275,16 @@ Esta seccion refleja el estado **posterior** a los apartados historicos anterior
 - **Cron confirmado:** job #1 `parking-notifications-every-15min`, cada 15 min. Ticks **22:15 y 22:30 Madrid** del 11/12: `status_code=200`, `timed_out=false`, `error_msg=null`, `outbox={mode:GROUPED,sent:0,failed:0,blocked:0}`, `reviewedBacklog={mode:GROUPED,sent:0,failed:0,blocked:0,quotaDeferred:1}`, `reports=[]` y `dryRun=false`. Resultado: **ambas vias activas sin envio en esos ticks**; histórico aplazado por cuota. `reports=[]` en viernes es esperado. No afirmar recepcion real, `delivered`, del semanal o de los cuatro tipos sin futura evidencia por evento.
 - **Dominio Resend:** `parking-comunidad.cloudns.ph` `Verified`, Forge `Ready`, **Enable Sending ON**, **Enable Receiving OFF** (captura del operador). Se elimino unicamente el MX entrante `receive-euw1.forge.rmta.net` en ClouDNS; permanecen DKIM/SPF/CNAME. No alterar envio Supabase ni resto DNS por esta configuracion.
 - **Limites:** no tocar `main`, Sheets, Cron, migraciones, generador PDF, reenviar antiguos o modificar secretos sin una nueva decision. La habilitacion operativa no equivale a una prueba de entrega; validar primer email real elegible y el primer lunes semanal cuando existan.
+
+## Avance UX - Cambio de coche guiado en Inicio (11/12/2026)
+
+**Estado:** preparado como cambio de frontend/documentación para revisión en rama; **no fusionado ni desplegado** en este corte. La función actual en PRE existe por #127, pero el cambio aquí propuesto la hace explícita en la tarjeta de cada vivienda: selector de coche en reserva, selector Slot 1/2, lectura visible «Antes / Después», consecuencia sobre el coche saliente, QR conservados y casilla de aceptación previa al botón final. Se comprueba de nuevo la vivienda, coche entrante, QR y los dos ocupantes de plazas antes de invocar la RPC existente `assignVehicleSlot`; se actualiza Inicio después. Si el resultado de red es ambiguo, no se reintenta automáticamente.
+
+Sin SQL, Edge, Cron, mail, migraciones, ni cambios en `main`. El frontend y los manuales ES/EN forman parte del mismo avance; la ejecución real sobre vehículos permanece **sin autorizar** y pendiente de E2E con usuario propietario y control. Limitación conocida: el preflight del cliente no sustituye la operación atómica del servidor ni elimina por completo una carrera concurrente entre comprobación y escritura; no presentar como garantía absoluta.
+
+## PR #139 - resultado CI inicial y revisión aislada (11/12/2026)
+
+- **No fusionado / no desplegado.** Commit bajo revisión `99b699d7c473f0b06d7a0f96fa5e729b65ae0adf`.
+- Ejecución `48890771950`: job **frontend success** (npm test, i18n, build, Deno); job **database failure** en el paso `Start isolated Supabase`, **antes** del paso de comprobación SQL/RLS. El mensaje exacto de arranque no está disponible en la lectura API consultada; no atribuirlo a migraciones ni a infraestructura sin log.
+- Se actualiza documentación del mismo PR para registrar el fallo, generar nueva revisión CI y observar si el problema se repite **sin tocar SQL, código funcional ni Supabase remoto**.
+- Q-01 continúa pendiente de CI completo, QA visual y prueba E2E explícitamente autorizada con los perfiles correspondientes. No modificar el flujo de notificaciones por este fallo del CI.
