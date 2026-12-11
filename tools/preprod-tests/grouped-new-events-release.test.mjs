@@ -62,7 +62,7 @@ test('kill switch, grouped disabled and historical cutoff each fail closed witho
  }
 });
 test('missing, malformed and non-forward automatic cutoff never query database',async()=>{
- for(const invalid of [null,'','2026-12-12T00:00:00Z',baseline,before,'garbage']){
+ for(const invalid of [null,'','2026-12-12T00:00:00Z',baseline,'2026-12-08T19:27:08.999Z','garbage']){
    const f=fixture([row(1)],{newEventsCutoff:invalid});
    const out=await processGroupedDispatch(f.service,'https://parking.example.invalid',f.settings,{send:f.send});
    assert.equal(out.mode,'NEW_EVENTS_CUTOFF_NOT_CONFIGURED');
