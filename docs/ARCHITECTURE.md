@@ -134,3 +134,7 @@ Las cuatro plantillas de correo (incidencia creada/cerrada, solicitud creada/res
 No añadir a `DWELLING` la cadena `(vivienda vinculada actualmente; sin constancia histórica)` ni ninguna anotación explicativa. Mantener separada la **procedencia**: `dwellingSource` = `sealed` / `corroborated` / `current` / `unknown`, y `dwellingVerified` como antes. La UI administrativa puede explicar que `current` no acredita asociación en la fecha del hecho. Las comprobaciones de comunidad, coincidencia única por matrícula original, propietario, evento original y sello oficial no se reducen. Destinatarios no se derivan de la vivienda actual; el texto compacto no convierte la asociación en prueba histórica.
 
 Cambio únicamente de **presentación** y contrato de variable. No retroalimentar este label hacia incidentes, responsables históricos, PDFs sellados ni datos persistidos. Los cierres de eventos anteriores no se envían retroactivamente. Requiere CI, merge y nuevo deploy Edge `parking-notifications`; no SQL.
+
+## Estado de despliegue — 11/12/2026
+
+El SQL ROOT `20261210204000` está aplicado y protegido en la base compartida; la documental `20261209183000` sigue sin aplicar. Edge `parking-notifications` v74 ACTIVE y Pages PRE en `957913e`. Gates de correo y Cron permanecen bloqueados. No confundir estos despliegues con la integración productiva de Sheet/Apps Script: staging/JIT se validaron históricamente, pero el cutover continúa bloqueado. Ver [continuidad](CONTINUIDAD_QR_PARKING_2026-12-11_POST_ROLLOUT_PR115.md) y [estado de cutover](../MIGRATION_STATUS.md).

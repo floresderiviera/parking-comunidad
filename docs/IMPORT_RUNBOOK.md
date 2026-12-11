@@ -88,3 +88,7 @@ Comparar el reporte APPLY con el dry-run. Validar especialmente:
 ## Secretos y evidencias
 
 El `service_role` solo vive en CI/terminal seguro. El bucket `parking-private` acepta JPEG, PNG, WebP y PDF hasta 10 MiB. Los objetos se guardan como `<community_uuid>/<incident_uuid>/<archivo>` y nunca como URL pública permanente.
+
+## Nota 11/12/2026 — no hay autorización de corte productivo
+
+La importación y Auth JIT del histórico están validados en staging, pero no equivalen a paridad funcional integral ni a un cutover. `tools/sheet-import` sigue teniendo dry-run por defecto y exige credenciales privilegiadas, checksum confirmado de XLSX y autorización independiente para APPLY. No repetir APPLY en el Supabase compartido por el rollout #115. Cualquier GO exige nuevo XLSX, reconciliación, cierre de bloqueos E2E/funcionales en [estado raíz](../MIGRATION_STATUS.md), revisión de rollback y aprobación de corte. Mantener Apps Script/Sheet productivos y URLs/QR físicos. [Continuidad](CONTINUIDAD_QR_PARKING_2026-12-11_POST_ROLLOUT_PR115.md).
