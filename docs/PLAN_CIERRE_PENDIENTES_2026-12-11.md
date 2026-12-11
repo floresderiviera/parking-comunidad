@@ -377,3 +377,9 @@ Esta seccion refleja el estado **posterior** a los apartados historicos anterior
 **Regla de mantenimiento documental:** actualizar al menos `ESTADO_OPERATIVO_2026-12-11.md`, `PLAN_CIERRE_PENDIENTES_2026-12-11.md`, `DECISIONS.md`, contrato funcional de QR/plazas, `PROJECT_CONTEXT.md` y los dos manuales de usuario tras cada avance/merge/deploy, distinguiendo siempre «propuesto / CI / fusionado / publicado / validado». No confundir un PR o CI con aceptación funcional.
 
 **Falta:** CI verde, revisión visual desde Inicio móvil/desktop, casos con slot libre/ocupado y dos viviendas, permisos OWNER/CONTROL, QR idénticos antes/después, rechazo de Desasignado en Control y evidencia de auditoría. Sin aplicar cambios sobre coches reales sin confirmación; `main` y #125 siguen independientes.
+
+## Q-01 - Seguimiento de CI del PR #139 (11/12/2026)
+
+- Job frontend: **verde** para commit `99b699d7`, incluyendo pruebas de aplicación, i18n, build y Deno.
+- Job database: **rojo durante `supabase start`**, antes de ejecutar la validación de migraciones/RLS (run `48890771950`). Causa exacta de arranque sin verificar; no declarar fallo funcional ni validación de base de datos superada.
+- Siguiente comprobación: nueva ejecución al actualizar esta continuidad. Si vuelve a fallar el inicio, consultar el primer error de dicho paso en GitHub Actions antes de cambiar el código del repositorio. Q-01 sigue abierto.
