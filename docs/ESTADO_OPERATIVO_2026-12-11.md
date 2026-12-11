@@ -140,3 +140,25 @@ La consulta SQL actual confirmó que la migración `20261209183000_official_docu
 **Evidencia aportada por el operador:** Supabase Edge `parking-notifications` v126 desplegada correctamente; Cron #1 `parking-notifications-every-15min` activo (`*/15 * * * *`). El `tick` de 20:30 Madrid devolvió HTTP 200 y `quotaPreflight={"reason":"QUOTA_OK","allowed":true,"retryAt":"2026-12-11T19:45:05.758Z"}`, `dryRun=true` y `reviewedBacklog.mode="REVIEWED_BACKLOG_DISABLED"`. **Esto valida conectividad real de Usage API con Full Access sin haber enviado correos**. No prueba que haya capacidad para un aviso histórico: estos reservan diez destinatarios diarios para nuevos eventos. Última cuota Free aportada: 95/100 destinatarios diarios y 104/3000 mensuales.
 
 **Situación antes de la activación:** 28/54 con `sent` e ID Resend; 26 históricos `reviewed_open` pendientes según el último balance. Las banderas de envío están cerradas. Para la **habilitación inicial una única vez**, ver [AUTOMATIZACION_DIARIA_CUOTAS_RESEND_2026-12-11.md](AUTOMATIZACION_DIARIA_CUOTAS_RESEND_2026-12-11.md), apartado 8. No repetir envíos de los 28 registrados, no habilitar todavía `PARKING_GROUPED_NEW_EVENTS_ENABLED` ni el semanal. Registrar los nuevos resultados después de cada ejecución, distinguiendo `sent` de `delivered`.
+
+
+## Activación de auto-drain confirmada por el operador — 11/12/2026, posterior al tick de 20:30 Madrid
+
+La persona operadora compartió captura de dos llamadas `supabase secrets set --remote=tefnzjvylcvffnorgzls`, ambas con `Finished supabase secrets set.`. La primera configuró, **con envíos bloqueados**, `PARKING_REVIEWED_OPEN_INCIDENT_BACKLOG_ENABLED=true`, `PARKING_REVIEWED_OPEN_INCIDENT_AUTO_DRAIN_ENABLED=true`, `PARKING_REVIEWED_OPEN_INCIDENT_AUTO_COMMUNITY_ID=0068edd8-0a83-4579-a9c1-1a3e099c8512`, `PARKING_RESEND_QUOTA_GUARD_ENABLED=true`, `PARKING_RESEND_USAGE_PREFLIGHT_ENABLED=false`, `PARKING_GROUPED_ALLOWED_DISPATCH_IDS=none`, `PARKING_GROUPED_NEW_EVENTS_ENABLED=false` y `PARKING_GROUPED_WEEKLY_AUTO_ENABLED=false`. La segunda **habilitó envíos reales** poniendo `OPERATIONAL_EMAILS_DISABLED=false`, `PARKING_EMAIL_DRY_RUN=false` y `PARKING_GROUPED_EMAIL_ENABLED=true`.
+
+La última consulta del operador de `net._http_response` devolvió únicamente ticks **20:30, 20:15 y 20:00** con `reviewedBacklog.mode=REVIEWED_BACKLOG_DISABLED`. Esas respuestas corresponden a **antes de guardar los secretos nuevos**; **no son evidencia de que falle la activación**, pero **tampoco confirman todavía la primera ejecución del modo automático**. El próximo tick elegible es posterior al cambio (programación `*/15 * * * *`). **No volver a ejecutar `secrets set` ni el Cron manualmente**. Comprobar respuestas a partir de `2026-12-11 19:30:01+00` para excluir el último tick previo.
+
+Consulta recomendada, solo lectura:
+
+```sql
+SELECT created AT TIME ZONE 'Europe/Madrid' AS fecha,
+       status_code, timed_out, error_msg,
+       content::jsonb -> 'reviewedBacklog' AS historicas,
+       content::jsonb ->> 'dryRun' AS dry_run
+FROM net._http_response
+WHERE created > '2026-12-11 19:30:01+00'::timestamptz
+  AND content LIKE '%"reviewedBacklog"%'
+ORDER BY created DESC LIMIT 5;
+```
+
+Con último contador Free **95/100 diarios**, reserva automática de 10 destinatarios para operativa nueva, es esperable `mode=GROUPED`, `sent=0`, `quotaDeferred=1` hasta la renovación efectiva de la ventana informada por Resend. Si hay envíos, conciliar cantidad `sent` e ID Resend; si aparece `failed` o respuesta ambigua, cerrar gates y revisar antes de reintentar. **El balance anterior a este tick era 28/54 enviados y 26 reviewed_open pendientes; no afirmar cambios hasta ver consultas nuevas.** La automatización de nuevos eventos y la del semanal siguen desactivadas; se habilitarán por separado tras QA.
