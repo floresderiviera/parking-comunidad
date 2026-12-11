@@ -793,12 +793,16 @@ Deno.serve(async (req:Request)=>{
     // The official PDF is authorized by the incident and stored privately.
     // Historic incidents may legitimately have no notification recipients.
     if(action==='operational-preflight') {
-      // Read-only, authenticated ADMIN view: never sends, queues, uploads,
+      // Read-only, authenticated ROOT view: never sends, queues, uploads,
       // approves historic recovery or modifies Cron/Edge secrets.
       const communityId=String(body.community_id||'');
       if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(communityId))
         throw new Error('Invalid community id');
-      await authenticatedAdmin(req,communityId);
+      const reviewer=await authenticatedAdmin(req,communityId);
+      const reviewerProfile=assertData<RecordRow>(await service.from('profiles')
+        .select('is_root,state').eq('user_id',reviewer).single(),'ROOT preflight profile');
+      if(reviewerProfile.is_root!==true||reviewerProfile.state!=='Activo')
+        throw new Error('ROOT required for mail preflight');
       const templates=await inspectResendTemplates(
         Deno.env.get('RESEND_PREFLIGHT_API_KEY')||'');
       const queue=await service.from('parking_notification_dispatch')
@@ -831,8 +835,8 @@ Deno.serve(async (req:Request)=>{
       },origin);
     }
     if(action==='admin-email-test') {
-      // ROOT may list/preview; a non-ROOT requires ADMIN membership.
-      // Sending always additionally requires an active ADMIN membership.
+      // Only a verified active ROOT may inspect or perform a one-shot test.
+      // Neither ADMIN alone nor a client-supplied recipient is sufficient.
       // Never claims, approves or mutates a real dispatch.
       const communityId=String(body.community_id||'');
       if(!/^[a-f0-9]{8}-[a-f0-9-]{27,}$/i.test(communityId))
@@ -841,7 +845,7 @@ Deno.serve(async (req:Request)=>{
       const access=(req.headers.get('authorization')||'').replace(/^Bearer\s+/i,'');
       const auth=await service.auth.getUser(access);
       if(auth.error||!auth.data.user||auth.data.user.id!==caller)
-        throw new Error('Invalid ADMIN session');
+        throw new Error('Invalid ROOT session');
       const memberResult=await service.from('community_members')
         .select('roles,state').eq('community_id',communityId)
         .eq('user_id',caller).maybeSingle();
@@ -853,9 +857,15 @@ Deno.serve(async (req:Request)=>{
       const email=String(profile.email||'').trim().toLowerCase();
       if(profile.state!=='Activo'||!email||
          email!==String(auth.data.user.email||'').trim().toLowerCase())
-        throw new Error('Verified active ADMIN email required');
+        throw new Error('Verified active ROOT login required');
       const command=String(body.command||'');
-      const {activeAdmin}=authorizeAdminMailTestAccess(profile,memberResult.data,command);
+      const {isRoot}=authorizeAdminMailTestAccess(profile,memberResult.data,command);
+      const rootAllowed=Deno.env.get('PARKING_TEST_MAIL_ALLOWED_ROOT_ID')===caller;
+      const configured=String(Deno.env.get('PARKING_TEST_MAIL_ALLOWED_EMAIL')||'')
+        .trim().toLowerCase();
+      const testRecipient=rootAllowed&&
+        /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(configured)&&
+        !configured.endsWith('.invalid')?configured:null;
       if(command==='list'){
         const candidates=await listAdminMailCandidates(service,communityId);
         return jsonResponse(200,{ok:true,readOnly:true,candidates},origin);
@@ -870,23 +880,27 @@ Deno.serve(async (req:Request)=>{
         return jsonResponse(200,{ok:true,...preview},origin);
       }
       const dispatchId=String(body.dispatch_id||'');
-      const common={communityId,dispatchId,adminEmail:email,appUrl};
+      // Only an exact server-side allowlist can override the ROOT login's
+      // address. Without it, previews remain read-only and show no test target.
+      const common={communityId,dispatchId,adminEmail:testRecipient||email,appUrl};
       if(command==='preview'){
         const preview=await previewAdminMailTest(service,common);
-        const permitted=activeAdmin&&Deno.env.get('PARKING_TEST_MAIL_ENABLED')==='true'&&
+        const permitted=isRoot&&!!testRecipient&&Deno.env.get('PARKING_TEST_MAIL_ENABLED')==='true'&&
           Deno.env.get('OPERATIONAL_EMAILS_DISABLED')==='true'&&
           Deno.env.get('PARKING_EMAIL_DRY_RUN')==='true'&&
           Deno.env.get('PARKING_GROUPED_EMAIL_ENABLED')!=='true'&&
           Deno.env.get('PARKING_TEST_MAIL_LINKS_VERIFIED')==='true'&&
-          Deno.env.get('PARKING_TEST_MAIL_ALLOWED_ADMIN_ID')===caller&&
-          Deno.env.get('PARKING_TEST_MAIL_ALLOWED_EMAIL')?.toLowerCase()===email&&
+          rootAllowed&&
+          Deno.env.get('PARKING_TEST_MAIL_ALLOWED_EMAIL')?.trim().toLowerCase()===testRecipient&&
           (Deno.env.get('PARKING_TEST_MAIL_ALLOWED_DISPATCH_IDS')||'')
             .split(',').map(x=>x.trim().toLowerCase()).includes(dispatchId.toLowerCase());
-        return jsonResponse(200,{ok:true,...preview,sendEnabled:!!permitted},origin);
+        return jsonResponse(200,{ok:true,...preview,
+          testTo:testRecipient,sendEnabled:!!permitted},origin);
       }
       if(command==='send'){
+        if(!testRecipient)throw new Error('ROOT test recipient is not authorized');
         const result=await sendAdminMailTest(service,{
-          ...common,adminId:caller,
+          ...common,adminId:caller,isRoot,
           reviewedFingerprint:String(body.reviewed_fingerprint||''),
           confirmedRecipient:String(body.confirmed_recipient||''),
           confirmation:String(body.confirmation||''),
@@ -896,7 +910,7 @@ Deno.serve(async (req:Request)=>{
             PARKING_EMAIL_DRY_RUN:Deno.env.get('PARKING_EMAIL_DRY_RUN'),
             PARKING_GROUPED_EMAIL_ENABLED:Deno.env.get('PARKING_GROUPED_EMAIL_ENABLED'),
             PARKING_TEST_MAIL_LINKS_VERIFIED:Deno.env.get('PARKING_TEST_MAIL_LINKS_VERIFIED'),
-            PARKING_TEST_MAIL_ALLOWED_ADMIN_ID:Deno.env.get('PARKING_TEST_MAIL_ALLOWED_ADMIN_ID'),
+            PARKING_TEST_MAIL_ALLOWED_ROOT_ID:Deno.env.get('PARKING_TEST_MAIL_ALLOWED_ROOT_ID'),
             PARKING_TEST_MAIL_ALLOWED_EMAIL:Deno.env.get('PARKING_TEST_MAIL_ALLOWED_EMAIL'),
             PARKING_TEST_MAIL_ALLOWED_DISPATCH_IDS:Deno.env.get('PARKING_TEST_MAIL_ALLOWED_DISPATCH_IDS')
           },

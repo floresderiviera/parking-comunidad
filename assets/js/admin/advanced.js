@@ -216,9 +216,11 @@ async function configurationView(initialTab='identity'){
   try{
     const editable=canConfigure();
     const systemAccess=canViewSystem();
+    // Operational mail testing is ROOT-only; an ADMIN cannot access this tab.
+    const mailTestAccess=state.user?.IsRoot===true&&systemAccess;
     if(!editable)initialTab='data';
     if(initialTab==='system'&&!systemAccess)initialTab=editable?'identity':'data';
-    if(initialTab==='mail-test'&&!systemAccess)initialTab=editable?'identity':'data';
+    if(initialTab==='mail-test'&&!mailTestAccess)initialTab=editable?'identity':'data';
     if(initialTab==='compliance'&&!editable)initialTab='data';
     const s=editable?await call('getSettings'):appSettings();
     $('#main').innerHTML=`<div class="head"><div><div class="eyebrow">CONFIGURACIÓN</div><h1>Configuración</h1><div class="muted">${systemAccess?'Identidad, carga inicial de datos y estado técnico del sistema.':editable?'Identidad y carga inicial de viviendas y propietarios.':'Carga inicial de viviendas y propietarios.'}</div></div></div>
@@ -227,7 +229,7 @@ async function configurationView(initialTab='identity'){
         ${editable?'<button type="button" class="config-tab" data-config-tab="compliance">Índice de Cumplimiento</button>':''}
         <button type="button" class="config-tab" data-config-tab="data">Datos</button>
         ${systemAccess?'<button type="button" class="config-tab" data-config-tab="system">Sistema</button>':''}
-        ${systemAccess?'<button type="button" class="config-tab" data-config-tab="mail-test">Pruebas de correo</button>':''}
+        ${mailTestAccess?'<button type="button" class="config-tab" data-config-tab="mail-test">Pruebas de correo</button>':''}
       </div>
       <div id="config-panel"></div>`;
     const panel=$('#config-panel'),tabs=[...document.querySelectorAll('[data-config-tab]')];
@@ -296,7 +298,7 @@ async function configurationView(initialTab='identity'){
     }
 
     async function renderMailTest(){
-      if(!systemAccess)return editable?renderIdentity():renderData();
+      if(!mailTestAccess)return editable?renderIdentity():renderData();
       setActive('mail-test');
       await adminMailTestView(panel);
     }

@@ -374,8 +374,8 @@ export function createRouter({
         // Read-only Resend metadata check: never invoke the worker or send lane.
         case 'adminMailPreflight': {
           const boot=await appBootstrap();
-          if(!boot.user.IsRoot&&!boot.roles?.includes('ADMIN'))
-            throw new Error('ADMIN requerido para revisar plantillas de correo.');
+          if(boot.user.IsRoot!==true)
+            throw new Error('ROOT requerido para revisar plantillas de correo.');
           const community=await sb.from('communities').select('id')
             .eq('slug','parking-comunidad').limit(1);
           if(community.error||!community.data?.length)
@@ -393,8 +393,8 @@ export function createRouter({
         // parking_official_pdf_single_button_v1: issue a short-lived signed URL via server-side authorization.
         case 'adminMailTest': {
           const boot=await appBootstrap();
-          if(!boot.user.IsRoot&&!boot.roles?.includes('ADMIN'))
-            throw new Error('ADMIN requerido para pruebas de correo.');
+          if(boot.user.IsRoot!==true)
+            throw new Error('ROOT requerido para pruebas de correo.');
           const community=await sb.from('communities').select('id')
             .eq('slug','parking-comunidad').limit(1);
           if(community.error||!community.data?.length)

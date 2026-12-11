@@ -71,7 +71,7 @@ test('user must click read-only check, no automatic send or worker',()=>{
  assert.match(ui,/call\('adminMailPreflight'\)/);
  assert.match(router,/case 'adminMailPreflight':/);
  assert.match(router,/action:'operational-preflight'/);
- assert.match(router,/if\(!boot\.user\.IsRoot&&!boot\.roles\?\.includes\('ADMIN'\)\)/);
+ assert.match(router,/if\(boot\.user\.IsRoot!==true\)/);
  assert.match(edge,/if\(action==='operational-preflight'\)/);
  assert.match(edge,/preflightSendsNoMail:true/);
  assert.match(edge,/RESEND_PREFLIGHT_API_KEY/);

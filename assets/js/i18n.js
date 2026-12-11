@@ -1214,7 +1214,7 @@ Object.assign(PARKING_UI_EN_EXACT,{
   "Disponible": "Available",
   "No disponible o no verificado": "Unavailable or unverified",
   "La vista previa utiliza las mismas variables y evidencia del envío; no confirma que la aplicación principal esté actualizada.": "The preview uses the same variables and evidence as sending; it does not confirm the main app is updated.",
-  "Enviar UNA prueba a mi correo verificado": "Send ONE test to my verified email",
+  "Enviar UNA prueba al destinatario autorizado": "Send ONE test to the authorized recipient",
   "Solo después de tu confirmación, sin modificar la cola real.": "Only after your confirmation, without modifying the live queue.",
   "Envío deshabilitado: requiere lista de eventos, autorización independiente y validación de enlaces.": "Sending disabled: an event allowlist, independent approval and verified links are required.",
   "No reintentar: una respuesta incierta exige conciliación manual.": "Do not retry: an uncertain response needs manual reconciliation.",

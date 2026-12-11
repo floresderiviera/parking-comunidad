@@ -36,7 +36,7 @@ const app='https://floresderiviera.github.io/parking-comunidad/index.html';
 const safeEnv={
   PARKING_TEST_MAIL_ENABLED:'true',OPERATIONAL_EMAILS_DISABLED:'true',
   PARKING_EMAIL_DRY_RUN:'true',PARKING_GROUPED_EMAIL_ENABLED:'false',
-  PARKING_TEST_MAIL_LINKS_VERIFIED:'true',PARKING_TEST_MAIL_ALLOWED_ADMIN_ID:admin,
+  PARKING_TEST_MAIL_LINKS_VERIFIED:'true',PARKING_TEST_MAIL_ALLOWED_ROOT_ID:admin,
   PARKING_TEST_MAIL_ALLOWED_EMAIL:'admin@example.invalid',
   PARKING_TEST_MAIL_ALLOWED_DISPATCH_IDS:did
 };
@@ -98,39 +98,36 @@ function fixture({dispatch={},incident={},request={},vehicles=[],additionalDispa
       }
     })}
   };
-  const common={communityId:cid,dispatchId:did,adminEmail:'admin@example.invalid',appUrl:app};
+  const common={communityId:cid,dispatchId:did,adminEmail:'admin@example.invalid',isRoot:true,appUrl:app};
   const send=(mail,_config)=>{sends.push(mail);return Promise.resolve('resend-synthetic-accepted')};
   return {service,tables,assets,mutations,reads,sends,common,send};
 }
-test('ROOT can list/preview without membership but cannot send',()=>{
+test('ROOT can list, preview and request one-shot send without ADMIN membership',()=>{
   const root={is_root:true,state:'Activo'};
   const noMember=null;
   assert.deepEqual(authorizeAdminMailTestAccess(root,noMember,'list'),
     {isRoot:true,activeAdmin:false});
   assert.deepEqual(authorizeAdminMailTestAccess(root,noMember,'preview'),
     {isRoot:true,activeAdmin:false});
-  assert.throws(()=>authorizeAdminMailTestAccess(root,noMember,'send'),
-    /ROOT alone is read-only/);
+  assert.equal(authorizeAdminMailTestAccess(root,noMember,'send').isRoot,true);
   const inactive={state:'Inactivo',roles:['ADMIN']};
   assert.equal(authorizeAdminMailTestAccess(root,inactive,'preview').activeAdmin,false);
-  assert.throws(()=>authorizeAdminMailTestAccess(root,inactive,'send'),
-    /ROOT alone is read-only/);
+  assert.equal(authorizeAdminMailTestAccess(root,inactive,'send').isRoot,true);
   assert.throws(()=>authorizeAdminMailTestAccess({...root,state:'Inactivo'},noMember,'preview'),
     /Active profile/);
 });
 
-test('ADMIN member permissions are strict regardless of role visible in frontend',()=>{
+test('ADMIN is denied all mail test operations, even when active',()=>{
   const user={is_root:false,state:'Activo'};
   const activeAdmin={state:'Activo',roles:['ADMIN']};
-  assert.equal(authorizeAdminMailTestAccess(user,activeAdmin,'list').activeAdmin,true);
-  assert.equal(authorizeAdminMailTestAccess(user,activeAdmin,'preview').activeAdmin,true);
-  assert.equal(authorizeAdminMailTestAccess(user,activeAdmin,'send').activeAdmin,true);
-  assert.equal(authorizeAdminMailTestAccess({is_root:true,state:'Activo'},activeAdmin,'send').activeAdmin,true);
+  for(const action of ['list','preview','preview-synthetic','send'])
+    assert.throws(()=>authorizeAdminMailTestAccess(user,activeAdmin,action),/ROOT required/);
+  assert.equal(authorizeAdminMailTestAccess({is_root:true,state:'Activo'},activeAdmin,'send').isRoot,true);
   for(const member of [null,{state:'Activo',roles:['PROPIETARIO']},
     {state:'Inactivo',roles:['ADMIN']},{state:'Activo',roles:[]}]) {
     for(const action of ['list','preview','send']){
       assert.throws(()=>authorizeAdminMailTestAccess(user,member,action),
-        /Active ADMIN membership required/);
+        /ROOT required/);
     }
   }
   assert.throws(()=>authorizeAdminMailTestAccess(user,activeAdmin,'sendall'),/Invalid ADMIN/);
@@ -358,7 +355,7 @@ test('plate snapshot is never replaced by a current vehicle lookup',async()=>{
 test('all independent gates fail closed before writes or provider calls',async()=>{
   for(const key of ['PARKING_TEST_MAIL_ENABLED','OPERATIONAL_EMAILS_DISABLED',
     'PARKING_EMAIL_DRY_RUN','PARKING_TEST_MAIL_LINKS_VERIFIED',
-    'PARKING_TEST_MAIL_ALLOWED_ADMIN_ID','PARKING_TEST_MAIL_ALLOWED_EMAIL',
+    'PARKING_TEST_MAIL_ALLOWED_ROOT_ID','PARKING_TEST_MAIL_ALLOWED_EMAIL',
     'PARKING_TEST_MAIL_ALLOWED_DISPATCH_IDS']){
     const f=fixture();
     const p=await previewAdminMailTest(f.service,f.common);
@@ -476,7 +473,7 @@ test('frontend ADMIN and edge routes are present, operational flags untouched',(
   assert.match(edge,/authorizeAdminMailTestAccess\(profile,memberResult.data,command\)/);
   assert.match(edge,/memberResult\.data/);
   assert.match(edge,/\.maybeSingle\(\)/);
-  assert.match(edge,/const permitted=activeAdmin&&/);
+  assert.match(edge,/const permitted=isRoot&&!!testRecipient&&/);
   assert.match(route,/case 'adminMailTest'/);
   assert.match(view,/Previsualizar sin enviar/);
   assert.match(view,/reviewedFingerprint/);
@@ -559,9 +556,9 @@ test('synthetic preview is authorized as read-only and never grants SEND',()=>{
   const adminUser={is_root:false,state:'Activo'};
   const member={state:'Activo',roles:['ADMIN']};
   assert.equal(authorizeAdminMailTestAccess(root,null,'preview-synthetic').isRoot,true);
-  assert.equal(authorizeAdminMailTestAccess(adminUser,member,'preview-synthetic').activeAdmin,true);
-  assert.throws(()=>authorizeAdminMailTestAccess(adminUser,null,'preview-synthetic'),/ADMIN/);
-  assert.throws(()=>authorizeAdminMailTestAccess(root,null,'send'),/read-only/);
+  assert.throws(()=>authorizeAdminMailTestAccess(adminUser,member,'preview-synthetic'),/ROOT required/);
+  assert.throws(()=>authorizeAdminMailTestAccess(adminUser,null,'preview-synthetic'),/ROOT required/);
+  assert.equal(authorizeAdminMailTestAccess(root,null,'send').isRoot,true);
 });
 
 test('synthetic incident previews cover opening and closure templates without real attachments',()=>{
@@ -631,4 +628,51 @@ test('corrected plate and merged incidents cannot be manually emailed even with 
     assert.ok(p.staleReason);
     assert.equal(f.mutations.length,0);
   }
+});
+
+test('ROOT one-shot can only send to an independently configured exact recipient',async()=>{
+  const f=fixture();
+  const external='reviewer@example.test';
+  const review={...f.common,adminEmail:external};
+  const p=await previewAdminMailTest(f.service,review);
+  assert.equal(p.testTo,external);
+  const args={...review,adminId:admin,env:{...safeEnv,PARKING_TEST_MAIL_ALLOWED_EMAIL:external},
+    resend:mailConfig,reviewedFingerprint:p.fingerprint,
+    confirmedRecipient:external,confirmation:'ENVIAR PRUEBA'};
+  const sent=await sendAdminMailTest(f.service,args,{send:f.send});
+  assert.equal(sent.testTo,external);
+  assert.equal(f.sends.length,1);
+  assert.equal(f.sends[0].recipient,external);
+  assert.deepEqual(f.sends[0].cc,[]);
+  assert.equal(f.tables.parking_notification_dispatch[0].state,'pending');
+  assert.equal(f.mutations.length,1);
+  await assert.rejects(sendAdminMailTest(f.service,args,{send:f.send}),/already reserved/);
+  assert.equal(f.sends.length,1);
+});
+
+test('direct mail send requires ROOT even when allowlist, fingerprint and flags match',async()=>{
+  const f=fixture();
+  const p=await previewAdminMailTest(f.service,f.common);
+  await assert.rejects(sendAdminMailTest(f.service,{
+    ...f.common,isRoot:false,adminId:admin,env:safeEnv,
+    resend:mailConfig,reviewedFingerprint:p.fingerprint,
+    confirmedRecipient:f.common.adminEmail,confirmation:'ENVIAR PRUEBA'
+  },{send:f.send}),/ROOT required/);
+  assert.equal(f.mutations.length,0);
+  assert.equal(f.sends.length,0);
+});
+
+test('mail review tab is ROOT-only; technical system retains its own guard',()=>{
+  const read=path=>fs.readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+  const advanced=read('assets/js/admin/advanced.js');
+  const router=read('assets/js/supabase/router.js');
+  const edge=read('supabase/functions/parking-notifications/index.ts');
+  assert.match(advanced,/const mailTestAccess=state\.user\?\.IsRoot===true&&systemAccess/);
+  assert.match(advanced,/\$\{mailTestAccess\?'<button type="button" class="config-tab" data-config-tab="mail-test"/);
+  assert.match(advanced,/async function renderMailTest\(\)\{\s*if\(!mailTestAccess\)/);
+  assert.match(advanced,/async function renderSystem\(\)\{\s*if\(!systemAccess\)/);
+  assert.match(router,/if\(boot\.user\.IsRoot!==true\)/);
+  assert.match(edge,/if\(reviewerProfile\.is_root!==true/);
+  assert.match(edge,/const permitted=isRoot&&!!testRecipient&&/);
+  assert.doesNotMatch(edge,/const permitted=activeAdmin&&/);
 });

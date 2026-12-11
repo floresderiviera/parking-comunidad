@@ -11,9 +11,9 @@ import {incidentDispatchConsistency} from './incident-dispatch-consistency.ts';
 import type {ResendMail,ResendConfig} from './resend-mail.ts';
 
 type Row=Record<string,any>;
-// ROOT is already allowed to inspect community incidents through the established
-// admin authorization path; this lane must not demand an extra membership for
-// read-only commands. Sending remains limited to an active ADMIN member.
+// ROOT-only mail review and one-shot test. Active ADMIN membership does
+// not grant mail test permissions. The destination is configured by a secret,
+// never selected freely in the browser or derived from the ROOT login.
 export function authorizeAdminMailTestAccess(
   profile:{is_root?:boolean;state?:string},
   member:{roles?:unknown;state?:string}|null,
@@ -26,10 +26,8 @@ export function authorizeAdminMailTestAccess(
   const isRoot=profile.is_root===true;
   const activeAdmin=member?.state==='Activo'&&Array.isArray(member.roles)&&
     member.roles.includes('ADMIN');
-  if(!isRoot&&!activeAdmin)
-    throw new Error('Active ADMIN membership required');
-  if(command==='send'&&!activeAdmin)
-    throw new Error('An active ADMIN membership is required to send a test; ROOT alone is read-only');
+  if(!isRoot)
+    throw new Error('ROOT required for mail test operations');
   return {isRoot,activeAdmin:!!activeAdmin};
 }
 
@@ -270,20 +268,21 @@ export function previewSyntheticIncidentEmail(scenario:string,appUrl:string){
 
 export async function sendAdminMailTest(service:any,args:{
   communityId:string;dispatchId:string;adminId:string;adminEmail:string;
-  appUrl:string;reviewedFingerprint:string;confirmedRecipient:string;
+  isRoot:boolean;appUrl:string;reviewedFingerprint:string;confirmedRecipient:string;
   confirmation:string;env:Record<string,string|undefined>;resend:ResendConfig;
 },dependencies:{send:(mail:ResendMail,config:ResendConfig)=>Promise<string>}={send:sendViaResend}){
   const id=assertId(args.dispatchId),env=args.env;
+  if(args.isRoot!==true)throw new Error('ROOT required for manual send');
   if(env.PARKING_TEST_MAIL_ENABLED!=='true'||
      env.OPERATIONAL_EMAILS_DISABLED!=='true'||
      env.PARKING_EMAIL_DRY_RUN!=='true'||
      env.PARKING_GROUPED_EMAIL_ENABLED==='true'||
      env.PARKING_TEST_MAIL_LINKS_VERIFIED!=='true')
     throw new Error('Manual test lane is disabled');
-  if(env.PARKING_TEST_MAIL_ALLOWED_ADMIN_ID!==args.adminId||
+  if(env.PARKING_TEST_MAIL_ALLOWED_ROOT_ID!==args.adminId||
      env.PARKING_TEST_MAIL_ALLOWED_EMAIL?.toLowerCase()!==args.adminEmail.toLowerCase()||
      !allowlisted(env.PARKING_TEST_MAIL_ALLOWED_DISPATCH_IDS,id))
-    throw new Error('ADMIN or dispatch is not approved for a one-shot test');
+    throw new Error('ROOT or dispatch is not approved for a one-shot test');
   if(args.confirmation!=='ENVIAR PRUEBA'||
      args.confirmedRecipient?.toLowerCase()!==args.adminEmail.toLowerCase()||
      !/^[a-f0-9]{64}$/.test(args.reviewedFingerprint||''))
@@ -298,7 +297,7 @@ export async function sendAdminMailTest(service:any,args:{
   validateResendInput(x.mail,args.resend);
   const lock=String(args.communityId)+'/mail-tests/one-shot/'+x.id+'.json';
   const stamped=new TextEncoder().encode(JSON.stringify({
-    purpose:'MANUAL_ADMIN_TEST_ONLY',dispatchId:id,adminId:args.adminId,
+    purpose:'MANUAL_ROOT_TEST_ONLY',dispatchId:id,rootId:args.adminId,
     eventType:x.row.event_type,createdAt:new Date().toISOString()
   }));
   const reserved=await service.storage.from(reports).upload(lock,stamped,{
