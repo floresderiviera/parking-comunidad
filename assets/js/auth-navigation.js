@@ -7,6 +7,59 @@ function preferredUiRole(roles=userRoles()){return roles.includes('ADMIN')?'ADMI
 function activeUiRole(){const roles=userRoles(),saved=loadUiState().activeRole;if(saved&&roles.includes(saved))return saved;return preferredUiRole(roles)}
 function setActiveUiRole(role){if(!userRoles().includes(role))return;saveUiState({activeRole:role});state.activeRole=role;shell();go(defaultViewForRole(role))}
 function restoredStartView(){const ui=loadUiState(),role=activeUiRole(),view=ui.view||'';const adminViews=['dashboard','search','dataReview','users','housing','vehicles','incidents','requests','audit','config','profile'];const allowed={ADMIN:adminViews,CONTROL:['control','search','incidents','profile'],PROPIETARIO:['ownerHome','ownerHousing','ownerVehicles','ownerIncidents','ownerRequests','profile']};return (allowed[role]||[]).includes(view)?view:defaultViewForRole(role)}
+// Keep the emailed PDF_URL stable. With a valid session, request the private
+// signed PDF and download it directly: never render the incident details page.
+// Without a session, login preserves the URL and resumes this action afterward.
+function officialPdfEmailLinkIncidentId(){
+  const params=new URLSearchParams(location.search);
+  const id=params.get('openIncident')||'';
+  return params.get('viewPdf')==='1'&&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id)
+    ?id:'';
+}
+async function handleOfficialPdfEmailDownload(){
+  const id=officialPdfEmailLinkIncidentId();
+  if(!id)return false;
+  const app=$('#app');
+  app.innerHTML='<main class="login"><section class="card">'+
+    '<h1>'+esc(t('mailPdf.title'))+'</h1>'+
+    '<p id="mail-pdf-status" role="status" aria-live="polite"></p>'+
+    '<button type="button" class="secondary" id="mail-pdf-retry" hidden>'+
+      esc(t('mailPdf.retry'))+'</button>'+
+    '<button type="button" class="secondary" id="mail-pdf-home">'+
+      esc(t('common.home'))+'</button></section></main>';
+  const status=app.querySelector('#mail-pdf-status');
+  const retry=app.querySelector('#mail-pdf-retry');
+  const home=app.querySelector('#mail-pdf-home');
+  const cleanUrl=()=>{
+    const url=new URL(location.href);
+    url.searchParams.delete('viewPdf');
+    url.searchParams.delete('openIncident');
+    return url.pathname+url.search+url.hash;
+  };
+  home.onclick=()=>location.assign(cleanUrl());
+  let pending=false;
+  const download=async()=>{
+    if(pending)return;
+    pending=true;retry.hidden=true;retry.disabled=true;
+    status.textContent=t('mailPdf.downloading');
+    try{
+      await downloadIncidentPdfFromEmailLink(id);
+      // Avoid duplicate downloads and do not leave a CASE_URL behind.
+      history.replaceState(history.state,'',cleanUrl());
+      status.textContent=t('mailPdf.started');
+      // Browsers can silently suppress an automatic download; offer a manual retry.
+      retry.hidden=false;retry.disabled=false;
+    }catch(error){
+      status.textContent=t('mailPdf.failed')+' '+String(error?.message||'');
+      retry.hidden=false;retry.disabled=false;
+    }finally{pending=false;}
+  };
+  retry.onclick=download;
+  await download();
+  return true;
+}
+
 async function init(){if(new URLSearchParams(location.search).get('resetPassword')==='1')return recoveryPassword();
   applyParkingSettings(appSettings());
   let publicState={};
@@ -24,6 +77,7 @@ async function init(){if(new URLSearchParams(location.search).get('resetPassword
   try{
     const data=await call('bootstrap');state.user=data.user;state.cache.bootstrap=data;applyParkingSettings(data.settings);
     if(publicState?.maintenance?.enabled&&!state.user?.IsRoot)return renderMaintenanceScreen(publicState);
+    if(await handleOfficialPdfEmailDownload())return;
     state.activeRole=activeUiRole();shell();
     const deep=new URLSearchParams(location.search);
     const incident=deep.get('openIncident'),request=deep.get('openRequest');
@@ -348,6 +402,8 @@ function login(message=''){
           renderMaintenanceScreen(publicState);
           return;
         }
+
+        if(await handleOfficialPdfEmailDownload())return;
 
         const roles=userRoles();
         const startRole=

@@ -2,6 +2,13 @@ const PARKING_LANGUAGE_KEY='parking_language';
 
 const PARKING_I18N={
   es:{
+    mailPdf:{
+      title:'Descarga del PDF oficial',
+      downloading:'Preparando descarga segura…',
+      started:'Descarga iniciada. Puedes cerrar esta pestaña.',
+      retry:'Descargar de nuevo',
+      failed:'No se pudo completar la descarga.'
+    },
     language:{
       es:'Español',
       en:'English',
@@ -95,6 +102,13 @@ const PARKING_I18N={
   },
 
   en:{
+    mailPdf:{
+      title:'Official PDF download',
+      downloading:'Preparing secure download…',
+      started:'Download started. You can close this tab.',
+      retry:'Download again',
+      failed:'The download could not be completed.'
+    },
     language:{
       es:'Español',
       en:'English',
@@ -2482,6 +2496,59 @@ function preferredUiRole(roles=userRoles()){return roles.includes('ADMIN')?'ADMI
 function activeUiRole(){const roles=userRoles(),saved=loadUiState().activeRole;if(saved&&roles.includes(saved))return saved;return preferredUiRole(roles)}
 function setActiveUiRole(role){if(!userRoles().includes(role))return;saveUiState({activeRole:role});state.activeRole=role;shell();go(defaultViewForRole(role))}
 function restoredStartView(){const ui=loadUiState(),role=activeUiRole(),view=ui.view||'';const adminViews=['dashboard','search','dataReview','users','housing','vehicles','incidents','requests','audit','config','profile'];const allowed={ADMIN:adminViews,CONTROL:['control','search','incidents','profile'],PROPIETARIO:['ownerHome','ownerHousing','ownerVehicles','ownerIncidents','ownerRequests','profile']};return (allowed[role]||[]).includes(view)?view:defaultViewForRole(role)}
+// Keep the emailed PDF_URL stable. With a valid session, request the private
+// signed PDF and download it directly: never render the incident details page.
+// Without a session, login preserves the URL and resumes this action afterward.
+function officialPdfEmailLinkIncidentId(){
+  const params=new URLSearchParams(location.search);
+  const id=params.get('openIncident')||'';
+  return params.get('viewPdf')==='1'&&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id)
+    ?id:'';
+}
+async function handleOfficialPdfEmailDownload(){
+  const id=officialPdfEmailLinkIncidentId();
+  if(!id)return false;
+  const app=$('#app');
+  app.innerHTML='<main class="login"><section class="card">'+
+    '<h1>'+esc(t('mailPdf.title'))+'</h1>'+
+    '<p id="mail-pdf-status" role="status" aria-live="polite"></p>'+
+    '<button type="button" class="secondary" id="mail-pdf-retry" hidden>'+
+      esc(t('mailPdf.retry'))+'</button>'+
+    '<button type="button" class="secondary" id="mail-pdf-home">'+
+      esc(t('common.home'))+'</button></section></main>';
+  const status=app.querySelector('#mail-pdf-status');
+  const retry=app.querySelector('#mail-pdf-retry');
+  const home=app.querySelector('#mail-pdf-home');
+  const cleanUrl=()=>{
+    const url=new URL(location.href);
+    url.searchParams.delete('viewPdf');
+    url.searchParams.delete('openIncident');
+    return url.pathname+url.search+url.hash;
+  };
+  home.onclick=()=>location.assign(cleanUrl());
+  let pending=false;
+  const download=async()=>{
+    if(pending)return;
+    pending=true;retry.hidden=true;retry.disabled=true;
+    status.textContent=t('mailPdf.downloading');
+    try{
+      await downloadIncidentPdfFromEmailLink(id);
+      // Avoid duplicate downloads and do not leave a CASE_URL behind.
+      history.replaceState(history.state,'',cleanUrl());
+      status.textContent=t('mailPdf.started');
+      // Browsers can silently suppress an automatic download; offer a manual retry.
+      retry.hidden=false;retry.disabled=false;
+    }catch(error){
+      status.textContent=t('mailPdf.failed')+' '+String(error?.message||'');
+      retry.hidden=false;retry.disabled=false;
+    }finally{pending=false;}
+  };
+  retry.onclick=download;
+  await download();
+  return true;
+}
+
 async function init(){if(new URLSearchParams(location.search).get('resetPassword')==='1')return recoveryPassword();
   applyParkingSettings(appSettings());
   let publicState={};
@@ -2499,6 +2566,7 @@ async function init(){if(new URLSearchParams(location.search).get('resetPassword
   try{
     const data=await call('bootstrap');state.user=data.user;state.cache.bootstrap=data;applyParkingSettings(data.settings);
     if(publicState?.maintenance?.enabled&&!state.user?.IsRoot)return renderMaintenanceScreen(publicState);
+    if(await handleOfficialPdfEmailDownload())return;
     state.activeRole=activeUiRole();shell();
     const deep=new URLSearchParams(location.search);
     const incident=deep.get('openIncident'),request=deep.get('openRequest');
@@ -2823,6 +2891,8 @@ function login(message=''){
           renderMaintenanceScreen(publicState);
           return;
         }
+
+        if(await handleOfficialPdfEmailDownload())return;
 
         const roles=userRoles();
         const startRole=
@@ -4925,6 +4995,39 @@ async function downloadIncidentPdfFile(url,row){
     anchor.remove();
   }finally{setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);}
 }
+// Email PDF_URL is a private, authenticated download request, not a document
+// address or public Storage URL. The authenticated server grants short-lived
+// access only to authorized ADMIN/PROPIETARIO users; no incident page is opened.
+async function downloadIncidentPdfFromEmailLink(incidentId){
+  const id=String(incidentId||'');
+  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id))
+    throw new Error('Identificador de incidencia no válido.');
+  const result=await call('downloadIncidentPdf',{id});
+  if(result?.missing||!result?.url)
+    throw new Error('El PDF oficial todavía no está disponible.');
+  const apiUrl=window.parkingSupabase?.supabaseUrl;
+  const signed=new URL(result.url);
+  if(!apiUrl||signed.protocol!=='https:'||
+     signed.origin!==new URL(apiUrl).origin||
+     !signed.pathname.startsWith('/storage/v1/object/sign/parking-private-reports/'))
+    throw new Error('El enlace del PDF oficial no es válido.');
+  const response=await fetch(signed.href,{cache:'no-store'});
+  if(!response.ok)throw new Error('No se pudo descargar el PDF oficial.');
+  const blob=await response.blob();
+  if(blob.size<5||await blob.slice(0,5).text()!=='%PDF-'||
+     (blob.type&&!/pdf|octet-stream/i.test(blob.type)))
+    throw new Error('El documento recibido no es un PDF válido.');
+  const url=URL.createObjectURL(blob);
+  try{
+    const anchor=document.createElement('a');
+    anchor.href=url;
+    anchor.download='Informe_Incidencia_'+id+'.pdf';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  }finally{setTimeout(()=>URL.revokeObjectURL(url),30000);}
+}
+
 async function generateIncidentPdf(row,housingLabel='',options={}){
   // parking_pdf_pre_restauracion_v1: conservar el formato documental PRE.
   // Un único documento; autorización a destinatarios se gestiona en servidor.

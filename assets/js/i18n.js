@@ -2,6 +2,13 @@ const PARKING_LANGUAGE_KEY='parking_language';
 
 const PARKING_I18N={
   es:{
+    mailPdf:{
+      title:'Descarga del PDF oficial',
+      downloading:'Preparando descarga segura…',
+      started:'Descarga iniciada. Puedes cerrar esta pestaña.',
+      retry:'Descargar de nuevo',
+      failed:'No se pudo completar la descarga.'
+    },
     language:{
       es:'Español',
       en:'English',
@@ -95,6 +102,13 @@ const PARKING_I18N={
   },
 
   en:{
+    mailPdf:{
+      title:'Official PDF download',
+      downloading:'Preparing secure download…',
+      started:'Download started. You can close this tab.',
+      retry:'Download again',
+      failed:'The download could not be completed.'
+    },
     language:{
       es:'Español',
       en:'English',
