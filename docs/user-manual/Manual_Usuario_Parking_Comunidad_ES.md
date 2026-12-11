@@ -106,3 +106,12 @@ Se añade una acción **«Intercambiar vehículos» dentro de cada tarjeta de vi
 **No es un reemplazo de vehículo ni una baja.** No genera QR, no envía correos y no añade una RPC nueva. La mejora está en PR de PRE pendiente de validación, no debe darse por disponible hasta su merge y despliegue. Esta prueba, si se ejecuta con coches reales, **cambia los slots de verdad**.
 
 **Temporales y estados:** desde «Mis vehículos» la acción «Temporales» se ofrece exclusivamente para vehículos **Activos**. En Baja, Suspendido y Desasignado no se pueden crear períodos nuevos; sus períodos anteriores, si existen, deben conservarse para auditoría y revisión administrativa. Una matrícula ya registrada como habitual en cualquier estado **nunca** se admite como matrícula temporal de otro coche. Las filas históricas creadas antes de la validación requieren revisión; no se borran vehículos como solución.
+
+
+## 12. Avisos por correo operativo (fase de activación controlada)
+
+Parking Comunidad contempla cinco avisos: creación y cierre de incidencia; creación y resolución (aprobación/rechazo) de solicitud; e informe semanal a administradores. Para incidencias y solicitudes, se utiliza el propietario **histórico y verificado** cuando consta y, en copia, los administradores activos de la comunidad; si no existe un propietario válido, se usa un administrador como destinatario principal. El correo presenta matrícula, vivienda («No identificada» si no se acredita), fecha y hora.
+
+La apertura de incidencia incluye la **foto original** y el enlace al expediente; el cierre incluye un **enlace autenticado al PDF oficial** (no adjunta PDF); el informe semanal incorpora el XLSX. Las solicitudes no adjuntan archivos. Un correo aceptado por Resend no implica entrega confirmada al buzón.
+
+**Estado operativo:** los cinco avisos requieren verificación de envío real y habilitación explícita del servidor. La recuperación de aperturas anteriores al corte se prepara por un circuito separado, con IDs individualmente revisados, únicamente si el expediente sigue abierto y no fue notificado. No se envían automáticamente cierres históricos ni eventos retenidos. Este manual no autoriza activar correos, secretos, Cron o migraciones.

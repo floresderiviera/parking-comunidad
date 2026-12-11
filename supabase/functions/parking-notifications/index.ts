@@ -776,7 +776,7 @@ Deno.serve(async (req:Request)=>{
       });
       // Legacy per-recipient outbox is NEVER processed by the scheduler.
       // Only the grouped worker may send operational email, behind 3 gates.
-      const outbox=await processGroupedDispatch(service,appUrl,{
+      const mailSettings={
         disabled:OPERATIONAL_EMAILS_DISABLED,
         enabled:Deno.env.get('PARKING_GROUPED_EMAIL_ENABLED')==='true',
         dryRun:Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false',
@@ -790,8 +790,22 @@ Deno.serve(async (req:Request)=>{
           apiKey:Deno.env.get('RESEND_API_KEY')||'',
           from:Deno.env.get('RESEND_FROM_EMAIL')||''
         }
-      });
-      return jsonResponse(200,{ok:true,local,reports,documents,outbox,dryRun:OPERATIONAL_EMAILS_DISABLED||Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false'},origin);
+      };
+      const outbox=await processGroupedDispatch(service,appUrl,mailSettings);
+      // A second, independently enabled lane for individually reviewed
+      // historical OPENING notices only. Disabled unless explicitly configured.
+      // It never weakens the automatic cutoff or releases HELD recovery.
+      const reviewedBacklog=Deno.env.get('PARKING_REVIEWED_OPEN_INCIDENT_BACKLOG_ENABLED')==='true'
+        ?await processGroupedDispatch(service,appUrl,{
+          ...mailSettings,
+          newEventsEnabled:false,
+          approvedDispatchIds:Deno.env.get('PARKING_REVIEWED_OPEN_INCIDENT_DISPATCH_IDS'),
+          reviewedOpenIncidentOrigin:Deno.env.get('PARKING_REVIEWED_OPEN_INCIDENT_ORIGIN') as 'live'|'recovery',
+          weeklyAutoEnabled:false
+        })
+        :{mode:'REVIEWED_BACKLOG_DISABLED',sent:0,failed:0,blocked:0};
+      return jsonResponse(200,{ok:true,local,reports,documents,outbox,reviewedBacklog,
+        dryRun:OPERATIONAL_EMAILS_DISABLED||Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false'},origin);
     }
     // The official PDF is authorized by the incident and stored privately.
     // Historic incidents may legitimately have no notification recipients.
@@ -829,7 +843,10 @@ Deno.serve(async (req:Request)=>{
         cutoffPresent:outboxSendNotBefore()!==null,
         newEventsEnabled:Deno.env.get('PARKING_GROUPED_NEW_EVENTS_ENABLED')==='true',
         newEventsCutoff:Deno.env.get('PARKING_GROUPED_NEW_EVENTS_NOT_BEFORE')||null,
-        weeklyAutoEnabled:Deno.env.get('PARKING_GROUPED_WEEKLY_AUTO_ENABLED')==='true'
+        weeklyAutoEnabled:Deno.env.get('PARKING_GROUPED_WEEKLY_AUTO_ENABLED')==='true',
+        reviewedOpenIncidentBacklogEnabled:Deno.env.get('PARKING_REVIEWED_OPEN_INCIDENT_BACKLOG_ENABLED')==='true',
+        reviewedOpenIncidentIdsConfigured:!!Deno.env.get('PARKING_REVIEWED_OPEN_INCIDENT_DISPATCH_IDS'),
+        reviewedOpenIncidentOrigin:Deno.env.get('PARKING_REVIEWED_OPEN_INCIDENT_ORIGIN')||null
       };
       return jsonResponse(200,{
         ok:true,readOnly:true,templates,queueAvailable:!queue.error,

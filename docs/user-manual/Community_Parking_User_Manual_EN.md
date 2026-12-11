@@ -86,3 +86,12 @@ A **Swap vehicles** button is shown within each active property card on the **Ho
 This is **not** replacement, deactivation or a temporary registration. It does not generate a QR or change email/cron configuration. This Home shortcut is in an **unmerged PRE feature branch**, pending CI and user acceptance. Executing a real swap changes the live shared database.
 
 **Temporary plates and states:** the Temporaries action is only available for **Active** regular vehicles. Deactivated, Suspended and Unassigned cars cannot create new temporary periods. Existing historical periods remain available for administrative review. A plate already registered as a regular vehicle in any state **must never** be accepted as temporary for another car. Historical invalid periods should be reviewed; deleting car records is not a valid fix.
+
+
+## 11. Operational email notifications (controlled-release phase)
+
+Parking Comunidad supports five event notifications: incident opening and closure, request creation and resolution (approval/rejection), and weekly administrator reports. Incident and request notifications use the **verified original owner** when available, with active community administrators copied; when no valid original owner exists, an administrator is used as the primary recipient. Messages include plate, property (or “No identificada” when unverified), local date and time.
+
+An incident opening includes its **original photo** and a case link; a closing message links to the **authenticated official PDF** (no PDF attachment); weekly reports carry the XLSX attachment. Requests have no attachments. Resend acceptance does not prove delivery to an inbox.
+
+**Operational status:** all five messages still require a real delivery test and explicitly authorised server activation. Older open incidents may be notified only through a separately gated, exact-ID reviewed queue, provided the incident is still open and not previously emailed. Historic closures and held events are never released automatically. This manual does not authorise changing email secrets, Cron or database migrations.
