@@ -18,7 +18,7 @@ export function authorizeAdminMailTestAccess(
   member:{roles?:unknown;state?:string}|null,
   command:string
 ):{isRoot:boolean;activeAdmin:boolean}{
-  if(!['list','preview','send'].includes(command))
+  if(!['list','preview','preview-synthetic','send'].includes(command))
     throw new Error('Invalid ADMIN mail test action');
   if(profile?.state!=='Activo')
     throw new Error('Active profile required');
@@ -159,6 +159,55 @@ export async function previewAdminMailTest(service:any,args:{
     prodLinkWarning:'Los enlaces apuntan a la aplicación principal, no a PRE.'
   };
 }
+// Pure fixtures exercise the production template builder without any dispatch,
+// database read/write, storage access, Resend call or real address.
+// The action is always authorized like an ADMIN preview, never like SEND.
+export function previewSyntheticRequestEmail(scenario:string,appUrl:string){
+  if(!['created','approved','rejected'].includes(scenario))
+    throw new Error('Unsupported synthetic request scenario');
+  const community='00000000-0000-4000-8000-000000000101';
+  const owner='00000000-0000-4000-8000-000000000102';
+  const admin='00000000-0000-4000-8000-000000000103';
+  const requestId='00000000-0000-4000-8000-000000000104';
+  const createdAt='2026-12-09T12:30:00.000Z';
+  const resolvedAt='2026-12-10T09:00:00.000Z';
+  const isCreated=scenario==='created';
+  const state=isCreated?'Pendiente':scenario==='approved'?'Aprobada':'Rechazada';
+  const eventType=isCreated?'request.created':'request.resolved';
+  const row={
+    id:'00000000-0000-4000-8000-000000000105',
+    community_id:community,entity_id:requestId,owner_user_id:owner,
+    event_type:eventType,event_at:isCreated?createdAt:resolvedAt,
+    type_label:'Alta de vehículo',state_label:state,
+    period_start:null,period_end:null,attachment_path:null
+  } as const;
+  const members=[
+    {user_id:owner,community_id:community,email:'owner@example.invalid',
+      profile_state:'Activo',membership_state:'Activo',roles:['PROPIETARIO']},
+    {user_id:admin,community_id:community,email:'admin@example.invalid',
+      profile_state:'Activo',membership_state:'Activo',roles:['ADMIN']}
+  ];
+  const fields={plate:'1234ABC',dwelling:'Bloque 3, 2 A',createdAt,
+    observedPlate:null,dwellingVerified:true};
+  const mail=makeGroupedEmail(row,members,appUrl,fields);
+  return {
+    readOnly:true,synthetic:true,contractVersion:'mail-release-e1-v1',
+    edgeCapabilities:{compactDwelling:true,requestPreview:true},
+    dispatchId:'synthetic:'+scenario,eventType,
+    reason:row.type_label,eventAt:row.event_at,
+    plate:fields.plate,observedPlate:null,
+    dwellingLabel:fields.dwelling,dwellingVerified:true,
+    dwellingSource:'request-original',currentDwellingLabel:null,
+    currentDwellingSource:null,registrationAt:createdAt,
+    currentState:state,template:mail.template,
+    photoDataUrl:null,photoFilename:null,originalTo:mail.recipient,
+    originalCc:mail.cc,testTo:null,testCc:[],closedPdfReady:false,
+    eligible:false,previewOnly:true,sendEnabled:false,fingerprint:null,
+    message:'Datos ficticios. Ningun correo se ha enviado ni puede enviarse.',
+    prodLinkWarning:'Enlace de ejemplo: no corresponde a una solicitud real.'
+  };
+}
+
 export async function sendAdminMailTest(service:any,args:{
   communityId:string;dispatchId:string;adminId:string;adminEmail:string;
   appUrl:string;reviewedFingerprint:string;confirmedRecipient:string;

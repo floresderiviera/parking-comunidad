@@ -4,8 +4,8 @@ import { sendWithPrimaryFailover } from './primary-failover-mail.ts';
 import { processGroupedDispatch } from './grouped-dispatch-worker.ts';
 import { prepareGroupedOfficialPdfs } from './grouped-official-document-preparer.ts';
 import { inspectResendTemplates } from './template-preflight.ts';
-import {listAdminMailCandidates,previewAdminMailTest,sendAdminMailTest,
-  authorizeAdminMailTestAccess} from './admin-mail-test.ts';
+import {listAdminMailCandidates,previewAdminMailTest,previewSyntheticRequestEmail,
+  sendAdminMailTest,authorizeAdminMailTestAccess} from './admin-mail-test.ts';
 import { diagnoseMailAppConnection } from './apps-script-diagnostic.ts';
 import { isAllowedOrigin, jsonResponse, optionsResponse, corsHeaders } from '../_shared/http.ts';
 
@@ -859,6 +859,12 @@ Deno.serve(async (req:Request)=>{
       if(command==='list'){
         const candidates=await listAdminMailCandidates(service,communityId);
         return jsonResponse(200,{ok:true,readOnly:true,candidates},origin);
+      }
+      if(command==='preview-synthetic'){
+        // Real auth/role checks above; fixture builder has no access to service,
+        // queue, Storage, send pathways or the real community's data.
+        const preview=previewSyntheticRequestEmail(String(body.scenario||''),appUrl);
+        return jsonResponse(200,{ok:true,...preview},origin);
       }
       const dispatchId=String(body.dispatch_id||'');
       const common={communityId,dispatchId,adminEmail:email,appUrl};

@@ -6,8 +6,8 @@ import fs from 'node:fs';
 const {buildSync}=createRequire(import.meta.url)('esbuild');
 const result=buildSync({entryPoints:[new URL('../../supabase/functions/parking-notifications/admin-mail-test.ts',import.meta.url).pathname],
   write:false,bundle:true,format:'esm',platform:'neutral',target:'es2022'}).outputFiles[0].text;
-const {listAdminMailCandidates,previewAdminMailTest,sendAdminMailTest,
-  authorizeAdminMailTestAccess}=await import(
+const {listAdminMailCandidates,previewAdminMailTest,previewSyntheticRequestEmail,
+  sendAdminMailTest,authorizeAdminMailTestAccess}=await import(
   'data:text/javascript;base64,'+Buffer.from(result).toString('base64')
 );
 const uuid=n=>String(n).padStart(8,'0')+'-0000-4000-8000-000000000001';
@@ -510,4 +510,52 @@ test('E1 resolved request preview exposes result and timestamps without SEND',as
   assert.equal(p.template.variables.RESOLVED_AT,'10/12/2026, 10:00');
   assert.equal(f.mutations.length,0);
   assert.equal(f.sends.length,0);
+});
+
+test('synthetic request previews reuse grouped templates without any database or Resend call',()=>{
+  const expected=[
+    {scenario:'created',event:'request.created',alias:'parking-request-notice',
+      status:'Pendiente',keys:['REFERENCE','REQUEST_TYPE','PLATE','DWELLING','CREATED_AT','CASE_URL']},
+    {scenario:'approved',event:'request.resolved',alias:'solicitud-resuelta',
+      status:'Aprobada',keys:['REFERENCE','REQUEST_TYPE','PLATE','DWELLING','CREATED_AT','RESOLVED_AT','RESULT','CASE_URL']},
+    {scenario:'rejected',event:'request.resolved',alias:'solicitud-resuelta',
+      status:'Rechazada',keys:['REFERENCE','REQUEST_TYPE','PLATE','DWELLING','CREATED_AT','RESOLVED_AT','RESULT','CASE_URL']}
+  ];
+  for(const item of expected){
+    const p=previewSyntheticRequestEmail(item.scenario,app);
+    assert.equal(p.synthetic,true);
+    assert.equal(p.readOnly,true);
+    assert.equal(p.previewOnly,true);
+    assert.equal(p.sendEnabled,false);
+    assert.equal(p.eligible,false);
+    assert.equal(p.fingerprint,null);
+    assert.equal(p.dispatchId,'synthetic:'+item.scenario);
+    assert.equal(p.contractVersion,'mail-release-e1-v1');
+    assert.equal(p.eventType,item.event);
+    assert.equal(p.template.id,item.alias);
+    assert.deepEqual(Object.keys(p.template.variables).sort(),item.keys.sort());
+    assert.equal(p.template.variables.PLATE,'1234ABC');
+    assert.equal(p.template.variables.DWELLING,'Bloque 3, 2 A');
+    assert.equal(p.template.variables.CREATED_AT,'09/12/2026, 13:30');
+    assert.equal(p.originalTo,'owner@example.invalid');
+    assert.deepEqual(p.originalCc,['admin@example.invalid']);
+    assert.equal(p.testTo,null);
+    assert.match(p.template.variables.CASE_URL,/^https:\/\/floresderiviera\.github\.io\/parking-comunidad\/index\.html\?openRequest=/);
+    if(item.scenario!=='created'){
+      assert.equal(p.template.variables.RESOLVED_AT,'10/12/2026, 10:00');
+      assert.equal(p.template.variables.RESULT,item.status);
+    }
+    assert.equal(p.currentState,item.status);
+  }
+  assert.throws(()=>previewSyntheticRequestEmail('send',app),/Unsupported synthetic/);
+  assert.throws(()=>previewSyntheticRequestEmail('created','https://example.invalid/'),/production app/i);
+});
+test('synthetic preview is authorized as read-only and never grants SEND',()=>{
+  const root={is_root:true,state:'Activo'};
+  const adminUser={is_root:false,state:'Activo'};
+  const member={state:'Activo',roles:['ADMIN']};
+  assert.equal(authorizeAdminMailTestAccess(root,null,'preview-synthetic').isRoot,true);
+  assert.equal(authorizeAdminMailTestAccess(adminUser,member,'preview-synthetic').activeAdmin,true);
+  assert.throws(()=>authorizeAdminMailTestAccess(adminUser,null,'preview-synthetic'),/ADMIN/);
+  assert.throws(()=>authorizeAdminMailTestAccess(root,null,'send'),/read-only/);
 });
