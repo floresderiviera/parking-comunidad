@@ -2042,6 +2042,24 @@ function startParkingI18nObserver(){
   );
 }
 
+// Inicio propietario: acción por vivienda para intercambiar QR permanentes.
+PARKING_I18N.es.ownerSwap={
+  action:'Intercambiar vehículos',
+  title:'Intercambiar vehículos',
+  close:'Cerrar',
+  help:'Seleccioná el vehículo registrado sin plaza. Después elegí el slot y confirmá qué coche queda en reserva. Los QR no cambian.',
+  none:'No hay vehículos en reserva disponibles para intercambiar.',
+  reserveCount:'{count} en reserva'
+};
+PARKING_I18N.en.ownerSwap={
+  action:'Swap vehicles',
+  title:'Swap vehicles',
+  close:'Close',
+  help:'Select the registered vehicle without a parking slot. Then choose the slot and confirm which car goes on reserve. QR codes stay unchanged.',
+  none:'There are no reserve vehicles available to swap.',
+  reserveCount:'{count} on reserve'
+};
+
 function i18nGet(object,path){
   return String(path||'')
     .split('.')
