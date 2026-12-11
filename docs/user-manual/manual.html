@@ -42,14 +42,14 @@
   </nav>
   <aside id="contents" aria-label="Índice del manual" hidden><details><summary id="toc-summary">Índice del manual</summary><ol id="toc-list"></ol></details></aside>
   <main id="manual" aria-live="polite" aria-busy="true"><p>Cargando manual…</p></main>
-  <footer><span id="footnote"></span> · <a id="fallback" target="_blank" rel="noopener noreferrer" href="#">Ver fuente en GitHub</a></footer>
+  <footer><span id="footnote"></span> · <a id="fallback" target="_blank" rel="noopener noreferrer" href="#">Ver texto del manual</a></footer>
   <script>
     document.addEventListener('DOMContentLoaded',async function(){
       'use strict';
       const lang=new URLSearchParams(location.search).get('lang')==='en'?'en':'es';
       const isEn=lang==='en';
       const filename=isEn?'Community_Parking_User_Manual_EN.md':'Manual_Usuario_Parking_Comunidad_ES.md';
-      const source='https://github.com/floresderiviera/parking-comunidad/blob/supabase-poc/docs/user-manual/'+filename;
+      const source=new URL(filename,location.href).href;
       document.documentElement.lang=lang;
       document.title=(isEn?'User manual':'Manual de usuario')+' · Parking Comunidad';
       document.getElementById(lang).setAttribute('aria-current','page');
@@ -57,10 +57,10 @@
       document.getElementById('print-guide').textContent=isEn?'Print':'Imprimir';
       document.getElementById('print-guide').addEventListener('click',()=>window.print());
       document.getElementById('toc-summary').textContent=isEn?'Contents':'Índice del manual';
-      document.getElementById('footnote').textContent=isEn?'Shared manual for PRE and PRO, maintained in GitHub.':'Manual compartido para PRE y PRO, mantenido en GitHub.';
+      document.getElementById('footnote').textContent=isEn?'Guide for community parking users.':'Guía para los usuarios del parking de la comunidad.';
       const fallback=document.getElementById('fallback');
       fallback.href=source;
-      fallback.textContent=isEn?'View source in GitHub':'Ver fuente en GitHub';
+      fallback.textContent=isEn?'View guide as text':'Ver texto del manual';
       const manual=document.getElementById('manual');
       try{
         const response=await fetch(new URL(filename,location.href),{credentials:'omit',cache:'no-store'});
