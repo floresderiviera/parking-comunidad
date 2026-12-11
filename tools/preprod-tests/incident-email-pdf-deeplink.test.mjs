@@ -49,7 +49,11 @@ test('closure adds PDF_URL, creation CID, requests and weekly remain unchanged',
   assert.match(worker,/content_id:'incident-photo'/);
   assert.match(worker,/photoFilename\(row\.type_label,contentType\)/);
   assert.match(worker,/PARKING_GROUPED_ALLOWED_DISPATCH_IDS|approvedDispatchIds/);
-  assert.match(worker,/\.eq\('origin','live'\)/);
+  // Future traffic remains live-only; the reviewed historical lane explicitly
+  // scopes an alternate origin and never changes the default automatic lane.
+  assert.ok(worker.includes("const selectedOrigin=reviewed||'live'"));
+  assert.ok(worker.includes(".eq('origin',selectedOrigin)"));
+  assert.ok(worker.includes('const auto=settings.newEventsEnabled===true'));
   assert.match(worker,/row\.event_type==='weekly\.report'\?await artifact\(service,row\):\[\]/);
   assert.match(mail,/if\(eventType==='incident.closed'\)/);
 });

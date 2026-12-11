@@ -18,6 +18,10 @@ export type GroupedWorkerSettings={
   newEventsCutoff?:string|null;
   weeklyAutoEnabled?:boolean;
   documentEnabled?:boolean;
+  // Separate, opt-in lane for exact reviewed open incident IDs only.
+  // Never uses the automatic future-event selection or the broad manual lane.
+  reviewedOpenIncidentOrigin?:'live'|'recovery'|null;
+  reviewedOpenIncidentOnly?:boolean; // mandatory for this dedicated lane
 };
 export type GroupedWorkerDependencies={
   send:(mail:ResendMail,env:ResendConfig)=>Promise<string>;
@@ -225,31 +229,60 @@ export async function processGroupedDispatch(
   const newCutoff=settings.newEventsCutoff||null;
   if(auto&&(!validGroupedCutoff(newCutoff)||Date.parse(newCutoff)<=Date.parse(cutoff)))
     return {mode:'NEW_EVENTS_CUTOFF_NOT_CONFIGURED',sent:0,failed:0,blocked:0};
+  // Backlog is NOT the historic automatic lane. It requires a different, explicit
+  // origin plus an exact reviewed dispatch allowlist, and can never include
+  // requests, closures, already-sent items, or newly-generated events.
+  const reviewed=settings.reviewedOpenIncidentOrigin??null;
+  const isReviewed=settings.reviewedOpenIncidentOnly===true;
+  // Do not silently fall through to the broader manual lane when the backlog
+  // gate is enabled but the origin secret is absent, blank or malformed.
+  if((isReviewed&&reviewed!=='live'&&reviewed!=='recovery')||
+     (!isReviewed&&reviewed!==null))
+    return {mode:'REVIEWED_BACKLOG_NOT_CONFIGURED',sent:0,failed:0,blocked:0};
+  if(isReviewed&&(auto||!validGroupedCutoff(newCutoff)||
+      Date.parse(newCutoff)<=Date.parse(cutoff)))
+    return {mode:'REVIEWED_BACKLOG_NOT_CONFIGURED',sent:0,failed:0,blocked:0};
   const liveCutoff=auto?(newCutoff as string):cutoff;
   const types=settings.weeklyAutoEnabled===true
     ?[...NEW_EVENT_TYPES,'weekly.report']:NEW_EVENT_TYPES;
   const ids=auto?[]:releaseIds(settings.approvedDispatchIds);
-  if(!auto&&!ids.length)return {mode:'GROUPED_BATCH_NOT_CONFIGURED',sent:0,failed:0,blocked:0};
-  // Automatic mode is mutually exclusive with the manually reviewed ID lane.
-  // It only selects new, pending, approved LIVE events; never failed, sending,
-  // held or recovery rows, even if a legacy event is imported late.
+  if(!auto&&!ids.length)return {mode:isReviewed?'REVIEWED_BACKLOG_IDS_MISSING':'GROUPED_BATCH_NOT_CONFIGURED',sent:0,failed:0,blocked:0};
+  const selectedOrigin=reviewed||'live';
+  // Future automatic: only new LIVE approved pending events.
+  // Reviewed historical LIVE: older than new cutoff, newer than legacy cutoff.
+  // Reviewed recovery: approved by a separate administrative action and within
+  // the original Dec 7-8 window. HELD recovery records never enter this query.
   let selection=service.from('parking_notification_dispatch').select('*')
-    .eq('origin','live').eq('release_state','approved');
+    .eq('origin',selectedOrigin).eq('release_state','approved');
   if(auto)selection=selection.in('state',['pending']).in('event_type',types)
     .gte('created_at',liveCutoff).gte('event_at',liveCutoff);
-  else selection=selection.in('id',ids).in('state',['pending','failed','sending'])
+  else if(isReviewed){
+    selection=selection.in('id',ids).eq('event_type','incident.created')
+      .eq('state','pending').gte('created_at',cutoff)
+      .lt('created_at',newCutoff as string);
+    selection=reviewed==='recovery'
+      ?selection.gte('event_at',RECOVERY_START).lt('event_at',RECOVERY_END)
+      :selection.gte('event_at',cutoff).lt('event_at',newCutoff as string);
+  }else selection=selection.in('id',ids).in('state',['pending','failed','sending'])
     .gte('created_at',cutoff);
   const rows=read<Row[]>(await selection.order('created_at',{ascending:true}).limit(100),'grouped queue')||[];
-  if(settings.dryRun)return {mode:auto?'DRY_RUN_NEW_EVENTS':'DRY_RUN',sent:0,failed:0,blocked:rows.length};
+  if(settings.dryRun)return {mode:isReviewed?'DRY_RUN_REVIEWED_BACKLOG':auto?'DRY_RUN_NEW_EVENTS':'DRY_RUN',
+    sent:0,failed:0,blocked:rows.length};
   let sent=0,failed=0,blocked=0;
   for(const row of rows){
     if(sent+failed>=limit)break;
-    if(!row.created_at||!Number.isFinite(Date.parse(row.created_at))||
-       Date.parse(row.created_at)<Date.parse(liveCutoff)||
-       row.release_state!=='approved'||row.origin!=='live'||
+    const eventTime=Date.parse(String(row.event_at||''));
+    const createdTime=Date.parse(String(row.created_at||''));
+    const reviewedStart=reviewed==='recovery'?RECOVERY_START:cutoff;
+    const reviewedEnd=reviewed==='recovery'?RECOVERY_END:(newCutoff as string);
+    if(!Number.isFinite(createdTime)||createdTime<Date.parse(liveCutoff)||
+       row.release_state!=='approved'||row.origin!==selectedOrigin||
        (auto&&(row.state!=='pending'||!types.includes(row.event_type)||
-          !Number.isFinite(Date.parse(String(row.event_at||'')))||
-          Date.parse(row.event_at)<Date.parse(liveCutoff)))){
+          !Number.isFinite(eventTime)||eventTime<Date.parse(liveCutoff)))||
+       (isReviewed&&(row.event_type!=='incident.created'||row.state!=='pending'||
+          createdTime>=Date.parse(newCutoff as string)||
+          !Number.isFinite(eventTime)||eventTime<Date.parse(reviewedStart)||
+          eventTime>=Date.parse(reviewedEnd)))){
       blocked++;continue;
     }
     const now=Date.now();
@@ -259,13 +292,20 @@ export async function processGroupedDispatch(
       state:'sending',locked_until:new Date(now+120000).toISOString(),
       attempts:row.attempts+1
     }).eq('id',row.id).eq('state',row.state).eq('attempts',row.attempts)
-      .eq('origin','live').eq('release_state','approved').gte('created_at',liveCutoff);
+      .eq('origin',selectedOrigin).eq('release_state','approved').gte('created_at',liveCutoff);
     if(auto)claimQuery=claimQuery.in('event_type',types).gte('event_at',liveCutoff);
+    if(isReviewed)claimQuery=claimQuery.eq('event_type','incident.created')
+      .lt('created_at',newCutoff as string)
+      .gte('event_at',reviewed==='recovery'?RECOVERY_START:cutoff)
+      .lt('event_at',reviewed==='recovery'?RECOVERY_END:(newCutoff as string));
     const claim=await claimQuery.select('id').maybeSingle();
     if(claim.error||!claim.data)continue;
     let sendAttempted=false;
     try{
       const caseRow=await verifyCase(service,row);
+      if(isReviewed&&(!caseRow||!Number.isFinite(Date.parse(String(caseRow.created_at||'')))||
+          Date.parse(String(caseRow.created_at))!==Date.parse(String(row.event_at))))
+        throw new Error('REVIEWED_OPEN_INCIDENT_TIMESTAMP_MISMATCH');
       const consistency=incidentDispatchConsistency(row,caseRow);
       if(!consistency.consistent){
         const retired=await service.from('parking_notification_dispatch').update({

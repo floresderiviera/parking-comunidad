@@ -1,0 +1,70 @@
+# Recuperación controlada de aperturas y automatización futura · 11/12/2026
+
+**Estado: CÓDIGO PROPUESTO. No hay autorización implícita de envío ni de SQL.**
+**Destino:** PR Draft a `supabase-poc`; Supabase es compartido con PRO.
+
+## Contrato de los cinco correos
+
+| Evento | Activación | Evidencia |
+|---|---|---|
+| `incident.created` | Apertura nueva o ID antiguo revisado explícitamente | fotografía original CID, enlace al expediente |
+| `incident.closed` | Cierre nuevo posterior al corte automático | enlace autenticado al PDF oficial, sin PDF adjunto |
+| `request.created` | Solicitud nueva | datos de solicitud, sin adjuntos |
+| `request.resolved` | Resolución nueva | aprobación/rechazo, sin adjuntos |
+| `weekly.report` | Informe semanal listo y opt-in semanal específico | XLSX privado |
+
+El código existente ya automatiza cuatro eventos futuros con `PARKING_GROUPED_NEW_EVENTS_ENABLED` y `PARKING_GROUPED_NEW_EVENTS_NOT_BEFORE`. El semanal requiere además `PARKING_GROUPED_WEEKLY_AUTO_ENABLED=true`. No cambian los cinco alias HTML originales.
+
+## Nueva vía de aperturas antiguas con revisión individual
+
+Solo se activa al configurar **ambos** parámetros bajo cambio aprobado:
+
+- `PARKING_REVIEWED_OPEN_INCIDENT_BACKLOG_ENABLED=true`: habilita el segundo procesamiento independiente.
+- `PARKING_REVIEWED_OPEN_INCIDENT_ORIGIN=live` o `recovery`: un único origen por lote; nunca permite otros valores.
+- `PARKING_REVIEWED_OPEN_INCIDENT_DISPATCH_IDS=<lista exacta de UUIDs revisados>`: no hay selección por fecha que libere el histórico completo; máximo 100, sin duplicados.
+
+La vía requiere igualmente kill switch OFF, modo agrupado ON, dry-run OFF y cortes de fecha válidos. En `live`, solo procesa `incident.created` creados y ocurridos entre el corte histórico (incluido) y el nuevo corte automático (excluido). En `recovery`, únicamente los eventos `incident.created` ocurridos del 07/12 00:00 Madrid al 08/12 19:27:09 UTC, creados en cola antes del nuevo corte, con `release_state=approved` **mediante aprobación operativa independiente y explícita**. La vía nunca convierte `held` en `approved`.
+
+En ambas variantes: `pending` solamente, `origin` exacto, motivo/matrícula inmutables coincidentes, evento con timestamp original, incidencia todavía `Abierta` y no absorbida, sin correo previo enviado por outbox legacy, destinatarios resueltos mediante propietario histórico verificado y ADMIN activos, foto original íntegra/digest cuando aplique. La verificación se repite antes de llamar a Resend. Incidencias ya cerradas, corregidas con cambio de identidad, obsoletas, fallidas o enviadas permanecen sin envío. Un resultado Resend ambiguo exige conciliación, no reintento automático.
+
+**El procesamiento futuro no se amplía:** sigue usando ambas fechas >= `PARKING_GROUPED_NEW_EVENTS_NOT_BEFORE` y `origin=live`/ `approved`/`pending`. Ninguna lista antigua altera ese criterio. El Cron devuelve un resumen separado `reviewedBacklog` sin exponer direcciones de correo.
+
+## Auditoría previa al envío (SQL SOLO LECTURA)
+
+```sql
+SELECT d.id AS dispatch_id, d.origin, d.release_state, d.state AS estado_correo,
+       d.event_at AT TIME ZONE 'Europe/Madrid' AS fecha_original,
+       i.id AS incidencia, i.state AS estado_incidencia,
+       i.type AS tipo_actual, d.type_label AS tipo_original,
+       i.observed_plate AS matricula_actual, d.event_snapshot->>'observed_plate' AS matricula_evento,
+       i.photo_url IS NOT NULL AS tiene_referencia_foto,
+       d.owner_user_id IS NOT NULL AS propietario_historico_referenciado,
+       EXISTS (
+         SELECT 1 FROM public.parking_notification_outbox o
+         WHERE o.community_id=d.community_id AND o.entity_id=d.entity_id
+           AND o.event_type='incident.created' AND o.state='sent'
+       ) AS aviso_legacy_ya_enviado
+FROM public.parking_notification_dispatch d
+JOIN public.incidents i ON i.id=d.entity_id AND i.community_id=d.community_id
+WHERE d.community_id='0068edd8-0a83-4579-a9c1-1a3e099c8512'::uuid
+  AND d.event_type='incident.created'
+  AND d.state='pending' AND i.state='Abierta'
+ORDER BY d.event_at,d.id;
+```
+
+Antes de elegir IDs: cotejar domicilio histórico, destinatarios reales Para/CC, documento y fotografía auténticos y que no exista correo enviado por otro medio. La consulta SQL no demuestra integridad de bytes ni recepción.
+
+## Bloqueo actual de cierres con PDF oficial
+
+En el último Cron observado: `documents.mode=DISABLED`. El procedimiento **no** activa por código `PARKING_DOCUMENT_PREPARATION_ENABLED`: habilitarlo es un cambio operativo separado. La migración `20261209183000_official_document_event_seal.sql` permanecía sin aplicar según la última verificación remota; requiere `migration list`, `db push --dry-run` y aprobación exclusiva (el SQL de vehículos llegó después en el historial). Para incidencias anteriores al cutover documental, no construir un PDF supuestamente sellado a posteriori. Los cierres antiguos sin PDF canónico se bloquean; los futuros requieren prueba del enlace autenticado.
+
+## Secuencia de release explícito y reversible
+
+1. Revisar CI frontend / Deno / pgTAP; no fusionar sin verde.
+2. Desplegar Edge **con envíos deshabilitados**, conservando secretos y fecha de corte. Verificar `operational-preflight`, 5/5 templates y lista de candidatos. Aún no enviar.
+3. Revisar íntegramente el lote por ID y destinatarios (propietario en Para, ADMIN CC), casos abiertos, foto CID y enlaces. Separar `live` y `recovery`; mantener los 13 retenidos y los cierres administrativos recientes fuera de cualquier lote.
+4. Si se autoriza enviar, validar primero un solo caso controlado, exactamente un intento y recibo verificado en Resend. No seleccionar un destinatario de producción para una prueba sin aprobación.
+5. Configurar el lote mínimo revisado y activar la vía con autorización operativa. Deshabilitar `PARKING_REVIEWED_OPEN_INCIDENT_BACKLOG_ENABLED` al completar, sin borrar registros.
+6. Validar después el recorrido de los cuatro eventos futuros, la preparación del PDF y, por separado, el envío semanal. Cortar inmediatamente ante duplicados, error de destinatarios, PDF ausente o estado inconsistente.
+
+**No modifica SQL, cron, secretos, plantillas, cola o destinatarios ahora.**
