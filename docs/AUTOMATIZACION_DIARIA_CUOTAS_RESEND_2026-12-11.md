@@ -203,3 +203,14 @@ ORDER BY created DESC LIMIT 5;
 ```
 
 Con último contador Free **95/100 diarios**, reserva automática de 10 destinatarios para operativa nueva, es esperable `mode=GROUPED`, `sent=0`, `quotaDeferred=1` hasta la renovación efectiva de la ventana informada por Resend. Si hay envíos, conciliar cantidad `sent` e ID Resend; si aparece `failed` o respuesta ambigua, cerrar gates y revisar antes de reintentar. **El balance anterior a este tick era 28/54 enviados y 26 reviewed_open pendientes; no afirmar cambios hasta ver consultas nuevas.** La automatización de nuevos eventos y la del semanal siguen desactivadas; se habilitarán por separado tras QA.
+
+
+## Primera ejecución automática real confirmada — 11/12/2026, 20:45 Madrid
+
+**Evidencia SQL facilitada por el operador:** entrada de `net._http_response` para el tick de las **20:45:00.270702 (Europe/Madrid)**: `status_code=200`, `timed_out=false`, `error_msg=null`, `reviewedBacklog={"mode":"GROUPED","sent":0,"failed":0,"blocked":0,"quotaDeferred":1}`, `dryRun=false`.
+
+**Conclusión verificada:** la nueva vía de recuperación histórica está **habilitada y ha ejecutado** correctamente; al consultar la cuota ha **aplazado** un aviso sin intentar enviarlo ni consumir cuota nueva. Esto demuestra el freno automático por cuota, **no todavía la reanudación efectiva tras el reinicio del contador de Resend**. No reejecutar comandos `supabase secrets set`, ni activar otro Cron, ni cargar listas manuales de IDs. Cron existente: `parking-notifications-every-15min` (`*/15 * * * *`).
+
+**Balance posterior a este tick:** permanecen **28 de 54 con envío previamente registrado y 26 reviewed_open pendientes según el último recuento**; el tick de las 20:45 envió **0**. Última captura Resend Free anterior al tick: **95/100 diarios y 104/3000 mensuales**; no afirmar que sean los valores actuales. La reserva de 10 destinatarios para eventos nuevos explica que el histórico se aplace cuando solo quedan cinco disponibles. La autorización del sistema es automática, no es necesario habilitarlo mañana de nuevo.
+
+**Seguimiento no invasivo:** en la próxima ventana con cuota disponible, revisar el `reviewedBacklog` del Cron y la evolución de `parking_notification_dispatch` por `origin=reviewed_open` (sent/pending/failed y `provider_message_id`). No confundir aceptación de Resend (`sent`) con entrega final al buzón (`delivered`). Si se detectan `failed` o respuesta de aceptación ambigua, cerrar los gates y conciliar antes de repetir. La **automatización de nuevos eventos y la del semanal continúan desactivadas** hasta QA propio.
