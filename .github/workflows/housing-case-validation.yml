@@ -10,6 +10,7 @@ on:
 permissions:
   contents: read
   statuses: write
+  issues: write
 
 jobs:
   frontend:
@@ -104,6 +105,23 @@ jobs:
             --data @status.json || true
           exit "$result"
 
+      - name: PR compiler diagnostic (temporary)
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo 'CI Deno check failure (temporary diagnostic; no secrets):'
+            echo '\`\`\`'
+            if [ -f deno-check.log ]; then
+              sed -E 's/\x1B\[[0-9;]*[[:alpha:]]//g' deno-check.log | grep -m3 -A9 -B2 -E 'error:|TS[0-9]+' | head -c 10000 || true
+            fi
+            echo
+            echo '\`\`\`'
+          } > pr-diagnostic.txt
+          gh issue comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file pr-diagnostic.txt
+
   database:
     runs-on: ubuntu-latest
     timeout-minutes: 18
@@ -139,3 +157,20 @@ jobs:
             "https://api.github.com/repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
             --data @db-status.json || true
           exit "$result"
+
+      - name: PR database diagnostic (temporary)
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo 'CI isolated database failure (temporary diagnostic; synthetic fixtures only):'
+            echo '\`\`\`'
+            if [ -f db-check.log ]; then
+              grep -m4 -A12 -B2 -Ei 'error:|not ok|failed|ERROR ' db-check.log | head -c 12000 || tail -n 40 db-check.log
+            fi
+            echo
+            echo '\`\`\`'
+          } > pr-db-diagnostic.txt
+          gh issue comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file pr-db-diagnostic.txt
