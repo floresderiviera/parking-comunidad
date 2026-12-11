@@ -23,6 +23,7 @@ const row={id:did,entity_id:eid,community_id:cid,owner_user_id:owner,
 const settings={disabled:false,enabled:true,dryRun:false,
   cutoff:'2026-12-08T19:27:09.000Z',
   approvedDispatchIds:did,documentEnabled:false,
+  designatedAdminEmail:'a-admin@example.invalid',
   resend:{apiKey:'re_offline_fake_key_123456789',from:'notificaciones@parking-comunidad.cloudns.ph'}};
 const app='https://floresderiviera.github.io/parking-comunidad/index.html';
 function fixture(input={},options={}){
@@ -132,7 +133,7 @@ test('one live creation sends primary private photo inline, no PDF, once',async(
   assert.equal(f.sends.length,1);
   const mail=f.sends[0];
   assert.equal(mail.recipient,'owner@example.invalid');
-  assert.deepEqual(mail.cc,['a-admin@example.invalid','b-admin@example.invalid']);
+  assert.deepEqual(mail.cc,['a-admin@example.invalid']);
   assert.equal(mail.template.id,'incident-notification');
   assert.equal(mail.attachments.length,1);
   assert.equal(mail.attachments[0].content_id,'incident-photo');

@@ -32,7 +32,7 @@ Archivos afectados por el cambio propuesto:
 - `supabase/functions/parking-notifications/grouped-dispatch-worker.ts`: propaga la dirección configurada para la resolución de destinatarios y la identidad visible del incidente.
 - `supabase/functions/parking-notifications/index.ts`: lee `PARKING_GROUPED_ADMIN_EMAIL` en la Edge Function y la inyecta al worker; **no** se configura una dirección por defecto en código.
 - `tools/preprod-tests/grouped-mail-contract.test.mjs`: prueba propietario Para, único administrador CC, no propietario, propietario == admin, validación de ADMIN activo, miembros de otras comunidades, cierre/solicitudes/semanal.
-- `tools/preprod-tests/grouped-reviewed-correction-release.test.mjs` y `tools/preprod-tests/grouped-delivery-persistence.test.mjs`: adaptan las pruebas existentes al nuevo parámetro.
+- `tools/preprod-tests/grouped-reviewed-correction-release.test.mjs`, `tools/preprod-tests/grouped-delivery-persistence.test.mjs` y `tools/preprod-tests/incident-event-pdf.test.mjs`: adaptan las pruebas de corrección, persistencia y flujo real de correo (incluida la CC única), evitando expectativas obsoletas de tres ADMIN.
 
 **Secret de despliegue:** `PARKING_GROUPED_ADMIN_EMAIL` = dirección confirmada arriba. Configurarlo **solo** en el proyecto remoto correcto, con kill switch activo. El nombre del secreto puede constar en GitHub; **no subir volcados de secretos, API keys, direcciones privadas de propietarios ni los buzones personales de los otros administradores**. La dirección empresarial de administración se documenta aquí por decisión expresa.
 
@@ -98,3 +98,12 @@ supabase secrets set \
 - Si falta buzón ADMIN activo, **fallar sin enviar**, no habilitar el resto de ADMIN como destinatarios temporales.
 - No modificar las cinco plantillas Resend ni su diseño original, no poner datos privados de CSV o propietarios en repositorio público, no tocar manuales PDF/QR ni la migración documental `20261209183000` aún no aplicada.
 - Mantener actualizados al cierre: `docs/ESTADO_OPERATIVO_2026-12-11.md`, `docs/PLAN_CIERRE_PENDIENTES_2026-12-11.md` y esta política; aportar evidencia de commit, checks CI, función remota, lotes y cuota actual. Cualquier estado por fecha en documentos anteriores queda subordinado a la evidencia posterior.
+
+## 7. Implementación en GitHub: PR #132
+
+**PR:** https://github.com/floresderiviera/parking-comunidad/pull/132 · rama `feat/single-admin-operational-notification-recipient` → `supabase-poc`.
+
+- Se incluyeron el resolvedor único, propagación del secreto, regresiones y los cuatro archivos de documentación operativa.
+- **Primera ejecución CI:** `frontend` falló porque el test offline `tools/preprod-tests/incident-event-pdf.test.mjs` seguía construyendo el worker **sin** el nuevo buzón designado y esperando dos ADMIN en CC. **Se corrigió ese test en el mismo PR**; no se relajó la validación del destinatario en producción.
+- Revalidar y registrar en el PR el CI final (frontend, base de datos, preview). **No confundir el estado del primer CI con el de la ejecución final.**
+- Este documento queda como referencia de continuidad; no afirmar producción habilitada sin evidencias remotas posteriores.
