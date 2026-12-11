@@ -16,7 +16,10 @@ export type PreflightResult={
   templates:Array<{
     event:string;alias:string;published:boolean;variablesMatch:boolean;
     senderMatches:boolean;expectedVariables:string[];actualVariables:string[];
-    missingVariables:string[];extraVariables:string[];error?:string
+    missingVariables:string[];extraVariables:string[];error?:string;
+    htmlSha256?:string|null;htmlBytes?:number;
+    unusedDeclaredVariables?:string[];currentVersionId?:string|null;
+    hasUnpublishedVersions?:boolean|null
   }>
 };
 export async function inspectResendTemplates(
@@ -55,12 +58,35 @@ export async function inspectResendTemplates(
         item.variables.every(name=>actual.has(name));
       const senderMatches=String(document?.from||'').toLowerCase()
         .includes(expectedSender.toLowerCase());
+      // Resend's GET template response includes HTML. Expose a fingerprint
+      // and structural checks only; never return, log or persist the HTML.
+      // No baseline is bundled, so a fingerprint is NOT proof of visual parity.
+      const html=typeof document?.html==='string'?document.html:'';
+      const text=typeof document?.text==='string'?document.text:'';
+      const subject=typeof document?.subject==='string'?document.subject:'';
+      const htmlBytes=html?new TextEncoder().encode(html):new Uint8Array();
+      const htmlSha256=htmlBytes.length
+        ?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',htmlBytes)))
+          .map(value=>value.toString(16).padStart(2,'0')).join('')
+        :null;
+      const references=new Set<string>();
+      for(const token of (html+'\n'+text+'\n'+subject)
+        .matchAll(/\{\{\{?\s*([A-Z][A-Z0-9_]*)\s*\}\}\}?/g))
+        references.add(token[1]);
+      const unusedDeclaredVariables=htmlBytes.length
+        ?[...item.variables].filter(name=>!references.has(name)):[];
+      const currentVersionId=typeof document?.current_version_id==='string'
+        ?document.current_version_id:null;
+      const hasUnpublishedVersions=typeof document?.has_unpublished_versions==='boolean'
+        ?document.has_unpublished_versions:null;
       const expectedVariables:string[]=[...item.variables];
       const actualVariables:string[]=[...actual].sort();
       const missingVariables=expectedVariables.filter(name=>!actual.has(name));
       const extraVariables=actualVariables.filter(name=>!expectedVariables.includes(name));
       return {event:item.event,alias:item.alias,published,variablesMatch,senderMatches,
-        expectedVariables,actualVariables,missingVariables,extraVariables};
+        expectedVariables,actualVariables,missingVariables,extraVariables,
+        htmlSha256,htmlBytes:htmlBytes.length,unusedDeclaredVariables,
+        currentVersionId,hasUnpublishedVersions};
     }catch(error){
       return {event:item.event,alias:item.alias,
         published:false,variablesMatch:false,senderMatches:false,

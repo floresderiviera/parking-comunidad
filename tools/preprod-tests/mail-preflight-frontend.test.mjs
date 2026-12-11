@@ -107,3 +107,20 @@ test('preview contract rejects a legacy Edge even if variables look valid',()=>{
  assert.equal(context.verifyAdminEmailPreviewContract({...base,contractVersion:'legacy'}),false);
  assert.equal(context.verifyAdminEmailPreviewContract({...base,edgeCapabilities:{compactDwelling:true,requestPreview:false}}),false);
 });
+
+test('HTML fingerprints are shown read-only, without rendering provider HTML',()=>{
+ const audited=result();
+ audited.templates.templates[0].htmlSha256='a'.repeat(64);
+ audited.templates.templates[0].htmlBytes=2048;
+ audited.templates.templates[0].unusedDeclaredVariables=['PLATE'];
+ audited.templates.templates[0].hasUnpublishedVersions=true;
+ const rendered=context.formatResendPreflight(audited);
+ assert.match(rendered,/HTML SHA-256: a{64}/);
+ assert.match(rendered,/Variables declaradas sin uso: PLATE/);
+ assert.match(rendered,/cambios en borrador no publicados/);
+ assert.match(rendered,/NO valida el diseño HTML frente al original/);
+ const hostile=result();
+ hostile.templates.templates[0].unusedDeclaredVariables=['<svg onload=alert(1)>'];
+ assert.doesNotMatch(context.formatResendPreflight(hostile),/<svg/);
+ assert.match(context.formatResendPreflight(hostile),/&lt;svg/);
+});

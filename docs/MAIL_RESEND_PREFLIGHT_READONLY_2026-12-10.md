@@ -53,3 +53,9 @@ Las secciones anteriores recogen el estado **histórico del PR #111** y ya no de
 ## Actualización 11/12/2026
 
 Tras #115, Edge v74 ACTIVE y `RESEND_PREFLIGHT_API_KEY` configurada; preflight PRE **5/5**: aliases publicados, variables y remitentes coincidentes; ya no aparece HTTP 401. Cuatro gates de envío bloqueados y Cron inactivo. No deducir paridad visual de HTML/CID, enlaces o recepción; no habilitar envíos. La credencial Full access requiere decisión posterior para su revocación sin modificarla automáticamente. Ver [continuidad](CONTINUIDAD_QR_PARKING_2026-12-11_POST_ROLLOUT_PR115.md).
+
+
+## Entrega 2 (PR #117) — auditoría de huella HTML sin envío
+Se amplía el mismo GET autenticado de metadatos de cinco aliases de Resend, sin solicitudes nuevas al proveedor, para calcular **SHA-256 de los bytes UTF-8 del campo `html` devuelto**. La respuesta al navegador solo incluye digest, longitud, variables declaradas no referenciadas y metadatos de versión/borrador; **nunca incluye HTML, credencial o contenido de mensajes**. El contrato anterior 5/5 sigue indicando publicación, remitente y variables. El nuevo diagnóstico no altera `ready` ni aprueba una publicación.
+
+**Limitación esencial:** la huella no demuestra equivalencia visual ni identifica por sí sola cuál es el HTML realmente renderizado para un envío si hay versiones en borrador. Hasta comparar contra los ZIP originales y realizar QA de render sin envío, conservar el estado **HTML no validado visualmente**. La falta de HTML en la respuesta produce huella no disponible, no un falso positivo. Ningún correo, SQL, Cron, secreto o dato real cambia mediante este PR.

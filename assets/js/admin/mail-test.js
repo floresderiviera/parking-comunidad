@@ -29,9 +29,18 @@ function formatResendPreflight(result){
     ];
     const diff=[t.missingVariables?.length?'Faltan: '+t.missingVariables.join(', '):'',
       t.extraVariables?.length?'Sobran: '+t.extraVariables.join(', '):''].filter(Boolean).join(' · ');
+    const htmlHash=typeof t.htmlSha256==='string'&&/^[a-f0-9]{64}$/.test(t.htmlSha256)
+      ?'HTML SHA-256: '+t.htmlSha256:uiText('HTML SHA-256: no disponible');
+    const unused=Array.isArray(t.unusedDeclaredVariables)&&t.unusedDeclaredVariables.length
+      ?uiText('Variables declaradas sin uso:')+' '+t.unusedDeclaredVariables.join(', '):'';
+    const draft=t.hasUnpublishedVersions===true
+      ?uiText('Hay cambios en borrador no publicados'):'';
+
     return '<div class="diagnostic-row"><b>'+esc(t.alias)+'</b>'+
       '<small>'+esc(t.event)+' · '+esc(label)+' · '+esc(flags.join(' · '))+
-      (diff?' · '+esc(diff):'')+(t.error?' · '+esc(t.error):'')+'</small></div>';
+      (diff?' · '+esc(diff):'')+' · '+esc(htmlHash)+
+      (unused?' · '+esc(unused):'')+(draft?' · '+esc(draft):'')+
+      (t.error?' · '+esc(t.error):'')+'</small></div>';
   };
   const gates=result.gates||{};
   const safe=gates.killSwitchDisabled===false&&
@@ -52,7 +61,7 @@ function formatResendPreflight(result){
     '<p class="muted">Cola (solo lectura): '+esc(result.queueAvailable?
       String(Number(counts.pending||0))+' pendientes · '+
       String(Number(counts.held||0))+' retenidos':'No disponible')+'</p>'+
-    '<p class="muted">Esto verifica publicación, nombres de variables y remitente. NO valida el diseño HTML, la fotografía CID, los enlaces finales ni autoriza enviar.</p>';
+    '<p class="muted">Esto verifica publicación, variables, remitente y huella SHA-256 del HTML disponible. NO valida el diseño HTML frente al original, la fotografía CID, los enlaces finales ni autoriza enviar.</p>';
 }
 // Manual Resend test UX: ADMIN/Sistema only. Loading and preview are read-only.
 // Sending is separately gated in the Edge; disabled until explicit approval.

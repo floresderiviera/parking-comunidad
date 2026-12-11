@@ -66,3 +66,46 @@ test('unauthorized metadata key fails closed with explicit diagnostic',async()=>
   assert.equal(result.templates.length,5);
   assert.match(result.templates[0].error,/Resend metadata key unauthorized \(HTTP 401\)/);
 });
+
+test('preflight audits Resend HTML fingerprint and unused variables without exposing HTML',async()=>{
+  const alias='parking-request-notice';
+  const markup='<html><p>{{{PLATE}}}</p><a href="{{{CASE_URL}}}">{{{REFERENCE}}}</a></html>';
+  const result=await inspectResendTemplates(key,undefined,async(url)=>{
+    const current=url.split('/').pop();
+    const html=current===alias?markup:
+      '<html>'+declarations[current].map(name=>'{{{'+name+'}}}').join(' ')+'</html>';
+    return {ok:true,status:200,json:async()=>({
+      status:'published',from:'Parking <notificaciones@parking-comunidad.cloudns.ph>',
+      subject:'Comunidad',html,text:'',current_version_id:'synthetic-version',
+      has_unpublished_versions:true,
+      variables:declarations[current].map(key=>({key,type:'string'}))
+    })};
+  });
+  assert.equal(result.ready,true,'content audit is advisory until an original baseline is available');
+  const item=result.templates.find(x=>x.alias===alias);
+  assert.match(item.htmlSha256,/^[a-f0-9]{64}$/);
+  assert.equal(item.htmlBytes,new TextEncoder().encode(markup).length);
+  assert.deepEqual(item.unusedDeclaredVariables,['REQUEST_TYPE','DWELLING','CREATED_AT']);
+  assert.equal(item.currentVersionId,'synthetic-version');
+  assert.equal(item.hasUnpublishedVersions,true);
+  assert.equal(JSON.stringify(result).includes(markup),false,'never return provider HTML to browser');
+  const weekly=result.templates.find(x=>x.alias==='weekly-incident-report');
+  assert.deepEqual(weekly.unusedDeclaredVariables,[]);
+});
+test('preflight does not assert visual parity when HTML is not returned',async()=>{
+  const result=await inspectResendTemplates(key,undefined,async(url)=>{
+    const alias=url.split('/').pop();
+    return {ok:true,status:200,json:async()=>({
+      status:'published',from:'Parking <notificaciones@parking-comunidad.cloudns.ph>',
+      variables:declarations[alias].map(key=>({key,type:'string'}))
+    })};
+  });
+  assert.equal(result.ready,true,'metadata-only result remains compatible');
+  for(const item of result.templates){
+    assert.equal(item.htmlSha256,null);
+    assert.equal(item.htmlBytes,0);
+    assert.deepEqual(item.unusedDeclaredVariables,[]);
+    assert.equal(item.currentVersionId,null);
+    assert.equal(item.hasUnpublishedVersions,null);
+  }
+});

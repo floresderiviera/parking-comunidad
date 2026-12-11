@@ -350,6 +350,10 @@ const PARKING_UI_EN_EXACT={
   'Corrección / unificación ROOT aplicada.': 'ROOT correction / merge applied.',
 
   'Previsualización de correos operativos': 'Operational email preview',
+  'HTML SHA-256: no disponible': 'HTML SHA-256: unavailable',
+  'Variables declaradas sin uso:': 'Declared variables not used:',
+  'Hay cambios en borrador no publicados': 'There are unpublished draft changes',
+  'Esto verifica publicación, variables, remitente y huella SHA-256 del HTML disponible. NO valida el diseño HTML frente al original, la fotografía CID, los enlaces finales ni autoriza enviar.': 'This verifies publication, variables, sender and SHA-256 fingerprint of available HTML. It does NOT validate the HTML design against the original, CID photo, final links or authorize sending.',
   'Consulta eventos reales sin alterar su cola o utiliza ejemplos sintéticos de incidencias y solicitudes, sin escribir registros ni enviar correos.': 'Review real events without changing their queue, or use synthetic incident and request examples without writing records or sending emails.',
   'Ejemplo sintético · Solicitud creada': 'Synthetic example · Request created',
   'Ejemplo sintético · Solicitud aprobada': 'Synthetic example · Request approved',
