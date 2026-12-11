@@ -89,6 +89,16 @@ jobs:
           cp main-src/dist/assets/js/supabase/entry.js \
             _site/assets/js/supabase/entry.js
 
+          # Publicar un UNICO manual compartido por PRE y PRO en la
+          # ruta raiz, usando siempre las fuentes vigentes en supabase-poc.
+          mkdir -p _site/docs/user-manual
+          cp pre-src/docs/user-manual/manual.html _site/docs/user-manual/manual.html
+          cp pre-src/docs/user-manual/Manual_Usuario_Parking_Comunidad_ES.md _site/docs/user-manual/Manual_Usuario_Parking_Comunidad_ES.md
+          cp pre-src/docs/user-manual/Community_Parking_User_Manual_EN.md _site/docs/user-manual/Community_Parking_User_Manual_EN.md
+          test -s _site/docs/user-manual/manual.html
+          test -s _site/docs/user-manual/Manual_Usuario_Parking_Comunidad_ES.md
+          test -s _site/docs/user-manual/Community_Parking_User_Manual_EN.md
+
           # PREPRODUCCION: siempre sale de supabase-poc.
           mkdir -p _site/preproduccion
 

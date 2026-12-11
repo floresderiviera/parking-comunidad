@@ -106,3 +106,9 @@ El operador solicita **priorizar notificaciones** y evitar PR fragmentados: cons
 ## ADR-28 - 11/12/2026: cierre de incidencia por enlace oficial existente, sin otra puerta PDF en el worker
 
 El operador solicita conservar el generador y la descarga de PDF tal como funcionan, sin otro sellado ni una validacion duplicada en el worker. La plantilla `incidencia-cerrada` ya utiliza `PDF_URL` hacia PRO y el operador comprobo la descarga real del PDF. El PR propuesto elimina **solo** el control previo de Storage para `incident.closed` en el worker agrupado. Mantiene URL, descarga autenticada, permisos, controles de seleccion/envio, cuotas e historial. Si el PDF aun no existe al abrir el enlace, la aplicacion seguira devolviendo `PDF_NOT_FOUND`. Estado: **propuesto en PR; no fusionado ni desplegado**. No tocar `main`, migraciones, Cron, secretos, 21 cierres historicos ni recuperacion automatica.
+
+## ADR-29 - 11/12/2026: un solo manual Markdown en GitHub Pages para PRE y PRO
+
+El operador establece **una edición compartida**, no dos manuales por rama. Las fuentes `Manual_Usuario_Parking_Comunidad_ES.md` y `Community_Parking_User_Manual_EN.md` residen en `supabase-poc`, desde donde el workflow Pages las copia a la **ruta raíz común** junto con `manual.html`. PRE y PRO utilizarán `https://floresderiviera.github.io/parking-comunidad/docs/user-manual/manual.html?lang=es|en`. No requiere API GitHub, tokens, migraciones ni servicios nuevos. Toda función exclusivamente PRE debe quedar identificada en el texto compartido.
+
+La aplicación PRE podrá usar el visor tras fusionar el PR y publicar Pages. PRO utilizará el mismo visor cuando se promueva su frontend; mientras tanto conservará su botón PDF antiguo. Los PDF/DOCX previos se archivan y no se regeneran. **No se modifica el generador ni la descarga del PDF oficial de incidencias.** Criterios de aceptación: CI, URL compartida, ES/EN, accesibilidad básica y móvil.

@@ -476,14 +476,9 @@ function login(message=''){
 
 function isMobileViewport(){return window.matchMedia&&window.matchMedia('(max-width:720px)').matches}
 function userManualUrl(){
-  const file=currentLanguage()==='en'
-    ?'Community_Parking_User_Manual_EN.pdf'
-    :'Manual_Usuario_Parking_Comunidad_ES.pdf';
-
-  return new URL(
-    `./docs/user-manual/${file}`,
-    location.href
-  ).href;
+  const language=currentLanguage()==='en'?'en':'es';
+  // One shared Pages manual for PRE and PRO.
+  return 'https://floresderiviera.github.io/parking-comunidad/docs/user-manual/manual.html?lang='+language;
 }
 
 function openUserManual(){
