@@ -281,3 +281,22 @@ Todos los bloques críticos deben estar OK:
 - responsive.
 
 Lo único que debe quedar fuera es el cutover productivo y la última sincronización de datos.
+
+## 17. QR permanente y swaps por vivienda — candidato PR #126 (pendiente de validación)
+
+Estas pruebas se ejecutan **después** de revisar y aplicar la migración concreta en una base aislada. En la base compartida requieren autorización independiente.
+
+1. Vivienda con Slot 1 y 2 ocupados; nuevo coche propio queda Desasignado, con QR individual legible e imprimible, sin autorización.
+2. Cambiar Slot 1 entre un Activo y el Desasignado: operación transaccional, ocupación única, ambos `qr_token` estables. Escanear los dos QR físicos y comparar resultados.
+3. Liberar Slot y recuperarlo: no cambia QR ni identidad; si hay conflicto de plaza, exige confirmación.
+4. Escanear QR de Desasignado: `VEHICULO DESASIGNADO`, no `AUTORIZADO`. Diferenciar escaneo QR de búsqueda de matrícula y dejar trazabilidad.
+5. Suspendido y Baja liberan Slot e invalidan el token. Propietario no puede volver a activar o asignar el vehículo de forma directa.
+6. Tras **solicitud aprobada por ADMIN**, reactivación genera QR nuevo, diferente al anterior, y coche Desasignado sin plaza. QR físico antiguo nunca vuelve a autorizar.
+7. Reemplazo físico de coche no hereda QR anterior.
+8. En `temporary_periods`, impedir matricular como temporal un vehículo ya registrado en cualquier estado, incluyendo Baja. Mantener temporales legítimos y rechazo de solapamiento.
+9. Control de permisos: PROPIETARIO no intercambia coches de viviendas ajenas, ADMIN no ignora revocaciones, CONTROL únicamente comprueba y registra.
+10. Comprobación del manual [ES](user-manual/Manual_Usuario_Parking_Comunidad_ES.md) / [EN](user-manual/Community_Parking_User_Manual_EN.md), exactitud de mensajes y funcionamiento móvil.
+11. `supabase test db` con `037_temporary_plate_registered_any_state.sql` y `038_qr_retention_slot_exchange.sql`, `node --test tools/preprod-tests/vehicle-qr-retention.test.mjs`, `npm run test:local-gate`, `npm run check:frontend`.
+12. **No declarar GO** hasta CI de DB/frontend correcto, revisión de migración, despliegue autorizado, E2E real y regeneración/verificación de manuales PDF/DOCX.
+
+No incluir en esta aceptación activación de correos, weekly, `recovery/held`, cambios de `main`, migración documental ni cutover Sheet→Supabase.

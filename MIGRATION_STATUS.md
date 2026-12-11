@@ -134,3 +134,14 @@ El cutover posterior deberá comenzar con un XLSX fresco + freeze breve + dry-ru
 ## Adenda 11/12/2026 — sin corte productivo Sheet→Supabase
 
 El rollout técnico #115 avanzó respecto al corte de octubre: `supabase-poc@957913e`, Pages PRE activo, ROOT `20261210204000` aplicada en la base compartida, documental `20261209183000` no aplicada, Edge `parking-notifications` v74 ACTIVE, preflight Resend 5/5, envíos bloqueados y Cron inactivo. [Continuidad completa](docs/CONTINUIDAD_QR_PARKING_2026-12-11_POST_ROLLOUT_PR115.md). **No equivale a GO de Sheet→Supabase**: los datos/JIT están validados en staging, pero no se ha acreditado paridad funcional productiva total ni todos los E2E/consumidores legacy. `tools/sheet-import` usa dry-run por defecto y exige credenciales más `--confirm-checksum` para APPLY. No ejecutar importación, cambio de Apps Script/Sheet, `main`, URL /exec, TinyURL, QR físicos o credenciales históricas sin resolver bloqueos, refrescar XLSX/checksum, reconciliar y aprobar expresamente el cutover.
+
+## Anexo posterior al informe de octubre — 11/12/2026 (PR #126)
+
+El corte Sheet→Supabase sigue **NO autorizado**. GitHub `main` y el backend Apps Script/Sheet no se sustituyen por fusionar cambios PRE.
+
+- PR #123: la migración `20261211121500_temporary_plate_registered_any_state.sql` fue confirmada como **aplicada remotamente por el operador**. Rechaza temporales con matrícula habitual ya registrada en la comunidad en cualquier estado.
+- PR #126: regla de **QR permanente en Desasignado** e intercambio sin regeneración de token; suspensión/Baja invalidan QR y ADMIN debe aprobar reactivación con QR nuevo. **Solo existe como código Draft; la migración `20261211143000` NO está aplicada**. Validación SQL y E2E pendientes; no ejecutar `db push` indiscriminado.
+- PR #125 hacia `main`: Draft separado, ramas divergentes; sin promoción completada.
+- Manuales Markdown ES/EN y documentos de contexto actualizados en PR #126; **PDF/DOCX originales aún no regenerados ni validados**, por lo que la documentación binaria tampoco puede darse por cerrada.
+
+Consultar [manual](docs/user-manual/README.md), [plan de PRE](docs/PREPRODUCTION_TEST_PLAN.md), [contexto](docs/PROJECT_CONTEXT.md) y [decisión ADR-22](docs/DECISIONS.md).
