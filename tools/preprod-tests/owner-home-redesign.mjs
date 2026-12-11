@@ -16,7 +16,7 @@ assert.match(section,/owner-home-exchange-select/);
 assert.match(section,/ownerAssignSlot\(v,vs\)/);
 assert.match(section,/h\.Estado==='Activa'&&reserve\.length/);
 assert.match(section,/v\.Estado==='Desasignado'&&v\.QR_Estado==='Activo'&&!!v\.QR_Token/);
-assert.match(section,/current\.Estado!==v\.Estado/);
+assert.match(src,/current\.Estado!==v\.Estado/);
 const i18n=fs.readFileSync('assets/js/i18n.js','utf8');
 assert.match(i18n,/PARKING_I18N\.es\.ownerSwap=/);
 assert.match(i18n,/PARKING_I18N\.en\.ownerSwap=/);
