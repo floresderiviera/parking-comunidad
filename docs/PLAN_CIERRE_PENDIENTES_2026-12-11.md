@@ -408,3 +408,11 @@ Esta seccion refleja el estado **posterior** a los apartados historicos anterior
 **Pendiente de contrastar:** discriminar por `created_at` Y `event_at` los 22 cierres `live/pending` y el 1 `live/incident.created/pending`; comprobar saldo/renovación de cuota real, logs Cron, entrega de Resend, duplicados por identidad del evento, y revisiones puntuales de `held/obsolete`. Nunca liberar los 7 retenidos sin decisión explícita. No reintentar `sent`.
 
 **SQL y detalle:** `ESTADO_OPERATIVO_2026-12-11.md`, apartado «Auditoría de notificaciones - agregación aportada por operador (12/12/2026)».
+
+## N-06 - Cortes reales de cierres nuevos vs antiguos (12/12/2026)
+
+El operador compartió la consulta de agrupación por `created_at` y `event_at` respecto del corte `2026-12-11T21:08:19Z`: **3 cierres nuevos enviados** (sent con ID proveedor según auditoría anterior), **3 cierres nuevos aprobados/pending** aplazados, **19 cierres antiguos aprobados/pending** fuera de nuevo automático. Una apertura antigua `live/approved/pending` está igualmente excluida; 12 aperturas antiguas `sent` y 3 `obsolete` no deben reenviarse. No hay nuevas solicitudes en la agregación: recepción real de `request.created`/`request.resolved` sigue sin acreditar.
+
+**Advertencia de métrica:** el SQL original `next_attempt_at > now()` contabiliza erróneamente como «aplazados» 3 cierres y 12 aperturas `sent` porque su reserva de envío se conserva en 2099. Solo contar `pending` o mostrar por separado el estado. No cambiar registros sent ni la columna NOT NULL.
+
+**Siguiente comprobación:** consultar solo los tres cierres nuevos `pending`, su `next_attempt_at`, `attempts`, `last_error`, confirmar cuota real y ticks Cron posteriores al reinicio previsto. Revisar también los 25 históricos `reviewed_open/pending`, sin envío forzado. El SQL está en `ESTADO_OPERATIVO_2026-12-11.md`. No liberar los 19 cierres antiguos por automatismo ni adelantar el cutoff.
