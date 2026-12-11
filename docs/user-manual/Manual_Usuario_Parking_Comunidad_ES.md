@@ -1,136 +1,331 @@
-# Manual de usuario — Parking Comunidad
+# Manual de usuario de Parking Comunidad
+*Urbanización Flores de Riviera*
 
-**Edición compartida para PRE y PRO · Español · Actualización: 11/12/2026**
+Esta guía explica cómo utilizar el parking desde el móvil o el ordenador. Encontrarás instrucciones para **propietarios**, **personal de control** y **administración**. Las opciones que ves dependen de tu perfil y de los permisos de tu cuenta.
 
-Este manual se mantiene en GitHub. Tanto la aplicación de preproducción como la de producción consultan **el mismo manual publicado**, que puede incluir funciones aún no disponibles en PRO. Cada función indica su estado cuando es distinto entre entornos.
+**Sobre las imágenes:** son ejemplos ilustrativos de la interfaz, realizados con datos ficticios. Las matrículas, viviendas y resultados que aparecen no pertenecen a expedientes reales.
 
-**Intercambio de vehículos:** integrado en PRE mediante los PR #126 y #127; la comprobación funcional final y su publicación en PRO siguen pendientes. Cambiar plazas de vehículos reales afecta a la base de datos compartida.
+## 1. Empezar: entrar, recuperar acceso y moverte por la aplicación
 
-## 1. Conceptos básicos
+### Acceder a tu cuenta
+1. Abre el enlace de Parking Comunidad que te haya facilitado la comunidad.
+2. Introduce el **correo electrónico** asociado a tu usuario y tu contraseña.
+3. Pulsa **Entrar**. Se abrirá la pantalla inicial correspondiente a tu perfil.
+4. Si tienes más de un perfil autorizado, selecciona el que deseas utilizar en el selector de perfil.
 
-- **Vehículo registrado:** matrícula habitual asociada a una vivienda y a un identificador QR individual, salvo motos (sin QR).
-- **Plaza o Slot 1/2:** autorización para estacionar; cada vivienda tiene dos plazas simultáneas. Pueden existir tres o más coches registrados, pero como máximo dos con plaza.
-- **QR individual:** identifica el coche, **no es por sí solo un permiso de estacionamiento**. Un coche Desasignado conserva el QR, aunque no pueda estacionar.
-- **Temporal:** matrícula de un coche ocasional **no registrado** en esta comunidad, con fecha de inicio/fin; no sirve para cambiar la plaza entre coches habituales.
-- **Reactivación:** trámite de ADMIN para vehículos Suspendidos o dados de Baja; siempre requiere QR nuevo.
+![Ejemplo de la pantalla de acceso](media/acceso-es.svg)
+*Pantalla orientativa de acceso. El correo que aparece es ficticio.*
 
-## 2. Estado del vehículo y consecuencias
+### Si has olvidado la contraseña
+1. En la pantalla de acceso, selecciona **¿Olvidaste tu contraseña?**
+2. Introduce el correo de tu cuenta y solicita el enlace de recuperación.
+3. Abre el mensaje recibido y sigue las instrucciones para establecer una contraseña nueva.
+4. Regresa a Parking Comunidad e inicia sesión.
 
-| Estado | Plaza | QR | Estacionamiento |
-|---|---|---|---|
-| **Activo** (coche) | Slot 1 o 2 | Activo, individual | Autorizado mientras se cumplan las demás condiciones |
-| **Desasignado** | Sin plaza | Conserva su QR individual | No autorizado |
-| **Suspendido** | Liberada | Revocado; el anterior no se recupera | No autorizado |
-| **Baja** | Liberada | Revocado; el anterior no se recupera | No autorizado |
-| **Moto** | No ocupa plaza | Sin QR | Se controla por matrícula |
+Si no llega el correo, comprueba la carpeta de spam y confirma con Administración que tu dirección esté bien registrada. **No compartas tu contraseña ni tu QR con otras personas.**
 
-No confundir «puedo mostrar mi QR» con «tengo derecho a estacionar». CONTROL debe comprobar el estado y la plaza.
+### Perfil, idioma y móvil
+- En **Mis datos** puedes actualizar tu nombre y cambiar la contraseña. El correo asociado a la cuenta no se edita en ese formulario.
+- Desde las opciones personales puedes cambiar el idioma de la aplicación y del manual.
+- En el móvil, utiliza la navegación inferior y el menú de usuario para acceder a las demás secciones.
+- Para cerrar la sesión, pulsa **Salir** o **Cerrar sesión** según aparezca en tu dispositivo.
 
-## 3. Propietario — registrar un tercer coche
+## 2. Propietarios: comprender la pantalla Inicio
 
-1. Abrir **Mis viviendas → Vehículos** o **Mis vehículos → Añadir vehículo**.
-2. Seleccionar la vivienda propia, tipo de vehículo y matrícula habitual.
-3. Guardar. Si los dos Slots están ocupados, el coche queda **Desasignado**, sin quitar la plaza a otro coche.
-4. En **Mis vehículos → Acciones → QR**, visualizar o imprimir su **QR individual**, aunque esté sin plaza. Ese QR no permite estacionar todavía.
+Al entrar como propietario, **Inicio** reúne tus viviendas, los coches asociados, la ocupación de plazas y las gestiones pendientes.
 
-Ejemplo ficticio: coche A en Slot 1, coche B en Slot 2, coche C Desasignado. Los tres pueden tener QR individuales, pero solo A y B tienen permiso de estacionamiento.
+![Ejemplo de Inicio para propietarios](media/inicio-es.svg)
+*Vista ilustrativa: las cifras y matrículas no son reales.*
 
-## 4. Propietario — intercambiar coche y plaza
+En **Mis viviendas**, cada tarjeta permite revisar las plazas **Slot 1** y **Slot 2**, ver los vehículos, abrir su QR cuando corresponda y añadir un vehículo si la vivienda está activa. También puedes consultar:
 
-1. Entrar en **Mis vehículos** y buscar el coche Desasignado que se quiere utilizar.
-2. Elegir **Asignar slot** y seleccionar Slot 1 o Slot 2.
-3. La aplicación mostrará qué matrícula ocupa actualmente la plaza. Si está ocupada, **confirmar expresamente** el intercambio.
-4. Tras confirmar, el coche seleccionado pasa a **Activo** con esa plaza; el coche anterior queda **Desasignado**.
-5. **Los dos conservan el mismo QR que tenían antes**. No imprimir ni transferir el QR de un coche a otro.
-6. CONTROL reconocerá el QR del coche ahora Activo. El QR del coche en reserva seguirá identificándolo, pero no dará autorización.
+- **Estado general:** información resumida de vehículos, plazas y accesos disponibles.
+- **Pendientes:** solicitudes e incidencias que necesitan seguimiento.
+- **Acciones rápidas:** por ejemplo, utilizar temporalmente otro vehículo o reemplazar uno habitual.
+- **Requiere tu atención:** avisos para completar una gestión relacionada con tu vehículo.
 
-Solo se permiten coches de la **misma vivienda** y estados **Activo/Desasignado**. Una sanción, Baja, QR revocado, falta de permisos o vivienda inactiva impide un intercambio normal.
+Pulsa una tarjeta o su botón para acceder al detalle. Si un dato no coincide con tu vivienda, comunícalo a Administración antes de modificar otros vehículos.
 
-## 5. Liberar una plaza sin cambiar de coche
+## 3. Mis viviendas y las dos plazas de aparcamiento
 
-Desde **Mis vehículos**, seleccionar **Liberar slot** y confirmar. El coche queda Desasignado, conserva su QR y deja de estar autorizado hasta que vuelva a asignarse una plaza. **Liberar plaza no es suspender ni dar de Baja**.
+1. Abre **Mis viviendas** desde el menú.
+2. Localiza tu vivienda. Si tienes varias, usa el buscador.
+3. Comprueba el estado de la vivienda y la ocupación de plazas.
+4. Pulsa **Ver vehículos** para revisar los coches asociados, o **Añadir vehículo** si necesitas registrar uno nuevo.
 
-## 6. ADMIN/ROOT — suspensión, Baja y reactivación
+Cada vivienda dispone de **dos plazas simultáneas para coches**. Puedes tener más de dos vehículos registrados, pero los adicionales permanecerán **Desasignados** hasta obtener una plaza. Las motos no ocupan plaza y se controlan por matrícula.
 
-**Suspender:** acción disciplinaria para impedir el uso. Se libera la plaza y el QR anterior queda definitivamente invalidado; el propietario no puede reactivarlo cambiando Slot o estado.
+**Importante:** tener un QR activo no significa por sí solo estar autorizado para aparcar. El coche también debe estar activo y tener plaza asignada.
 
-**Baja:** retirada operativa del vehículo. También se libera la plaza y se revoca el QR, aunque el motivo sea distinto de una sanción.
+## 4. Mis vehículos: buscar, añadir y editar
 
-**Reactivación:** el propietario presenta **Solicitud de activación** con motivo. ADMIN revisa y aprueba o rechaza. Si se aprueba, el coche recibe **QR nuevo** y queda **Desasignado** hasta que se asigne un Slot; el QR anterior jamás vuelve a ser válido. Las motos siguen su circuito sin QR.
+1. Entra en **Mis vehículos**.
+2. Usa el buscador o los filtros de vivienda, clase, plaza, solicitudes e incidencias.
+3. En la fila del vehículo, abre **Acciones** para ver las operaciones disponibles.
+4. Para modificar matrícula, marca o modelo, selecciona **Editar**, revisa los datos y pulsa **Guardar**.
 
-La aprobación administrativa de reactivación no asigna automáticamente una plaza ya ocupada.
+![Ejemplo de la lista Mis vehículos y su menú de acciones](media/vehiculos-es.svg)
+*Las acciones disponibles cambian según el estado del vehículo.*
 
-## 7. ADMIN/PROPIETARIO — matrículas temporales
+### Añadir un vehículo habitual
+1. Pulsa **Añadir vehículo**.
+2. Selecciona la vivienda, el tipo de vehículo y la matrícula; completa marca y modelo si corresponde.
+3. Revisa la indicación de plaza y pulsa **Crear vehículo**.
+4. Si existe una plaza libre, se asignará automáticamente la primera disponible. Si las dos están ocupadas, el coche quedará **Desasignado**.
+5. Comprueba su estado en la lista y abre **QR** si el código está disponible.
 
-Las matrículas temporales se registran desde **Temporales** del vehículo base con **Desde**, **Hasta**, matrícula y observaciones cuando proceda.
+**Estados que debes conocer**
 
-**Regla innegociable:** no se puede utilizar como temporal la matrícula de **ningún vehículo ya registrado de esta comunidad**, independientemente de que esté Activo, Desasignado, Suspendido o de Baja. Para volver a utilizar un coche propio ya registrado, acudir a **Asignar slot**, nunca crear un Temporal.
+| Estado | Qué significa | ¿Puede aparcar? |
+|---|---|---|
+| **Activo, con plaza** | El coche tiene asignado Slot 1 o Slot 2. | Sí, si el QR y las demás condiciones son válidos. |
+| **Desasignado** | El coche está registrado, pero no ocupa plaza. | No. Conserva su QR individual válido. |
+| **Suspendido** | El uso está restringido y el QR anterior queda revocado. | No. |
+| **Baja** | El vehículo ya no está habilitado para el parking. | No. |
+| **Moto** | Se identifica por matrícula y no consume plaza. | Según su estado y las normas de la comunidad. |
 
-Se mantienen las comprobaciones de vivienda/comunidad, vehículo base activo, vigencia de fechas, matrícula distinta a la habitual y ausencia de solapamientos. Un vehículo ajeno no registrado puede solicitarse como temporal conforme a las normas existentes.
+## 5. Ver e imprimir el QR de tu coche
 
-## 8. CONTROL — escaneo y búsqueda de matrícula
+1. Ve a **Mis vehículos** y busca la matrícula.
+2. Abre **Acciones → QR**. También puedes usar **Ver QR** desde **Inicio → Mis viviendas**.
+3. Comprueba que la matrícula y el estado son correctos.
+4. Pulsa **Imprimir** si necesitas llevar el código en el vehículo.
 
-- QR de coche **Activo con Slot y QR válido**: puede dar «AUTORIZADO», sujeto a la vivienda y resto de reglas.
-- QR de coche **Desasignado**: identifica el vehículo pero debe informar **«VEHÍCULO DESASIGNADO»**; no autoriza el estacionamiento.
-- QR anterior a **Suspensión/Baja**: no debe autorizar; puede mostrarse como no encontrado si el token quedó eliminado.
-- Consulta de matrícula no equivale a escaneo de QR. Registrar el origen correcto del control.
+![Ejemplo de la pantalla QR de mi vehículo](media/qr-es.svg)
+*El recuadro de la imagen es solo ilustrativo: no es un QR válido.*
 
-## 9. Preguntas frecuentes
+Cada coche tiene **su propio QR**, que no debes intercambiar con otro. Si cambias la plaza entre dos coches registrados, **ambos conservan su QR original**. Si un vehículo se suspende o da de baja, su QR anterior deja de ser válido. **Las motos no utilizan QR.**
 
-**¿Debo imprimir otro QR cada verano al intercambiar mis coches?** No, mientras sean los coches ya registrados y no sancionados; cada uno conserva su propio QR.
+## 6. Asignar, cambiar o liberar una plaza
 
-**¿Puedo aparcar con el QR del coche que está en reserva?** No, hasta que el propietario le asigne un Slot.
+Si tienes un coche **Desasignado** y quieres utilizarlo:
 
-**¿Puedo añadir mi tercer coche como «Temporal» para no modificar plazas?** No, si su matrícula ya está registrada. Utiliza el intercambio entre coches.
+1. Abre **Mis vehículos**, busca ese coche y pulsa **Asignar slot**.
+2. Elige **Slot 1** o **Slot 2**.
+3. Comprueba si la plaza está libre o si la ocupa otra matrícula.
+4. Si ya hay otro coche, lee el aviso y confirma expresamente qué vehículo dejará de ocuparla.
+5. Comprueba los estados: el coche entrante queda **Activo** con plaza y el saliente queda **Desasignado**, sin plaza. **Sus QR no cambian.**
 
-**¿Un coche Suspendido conserva el QR?** No. Debe tramitarse reactivación con ADMIN y obtener un QR nuevo.
+![Ejemplo de asignación de plaza e intercambio de coches](media/plazas-es.svg)
+*Antes de confirmar, comprueba cuidadosamente ambas matrículas.*
 
-**¿Se envían correos por estos cambios?** Este desarrollo no incorpora nuevos envíos ni modifica las puertas de correo.
+Cuando la opción **Intercambiar vehículos** esté visible en **Inicio → Mis viviendas**, puedes empezar desde esa tarjeta eligiendo el coche en reserva. Si no aparece, utiliza las operaciones disponibles en **Mis vehículos**.
 
-## 10. Alcance, documentación y pruebas
+Para dejar una plaza libre sin cambiar de coche, abre **Acciones → Liberar slot** y confirma. El vehículo conservará su QR, pero **no podrá aparcar hasta tener una plaza asignada**.
 
-Diseño detallado: [Contrato QR/slots](../VEHICLE_QR_SLOT_EXCHANGE_2026-12-11.md) · [Protección de temporales](../TEMPORARY_PLATE_REGISTERED_GUARD_2026-12-11.md) · [Decisiones ADR-22/23](../DECISIONS.md).
+No uses una matrícula temporal para intercambiar coches que ya están registrados como habituales.
 
-**Disponibilidad:** las reglas de QR y plazas descritas están integradas en PRE. Su presencia en este manual compartido no garantiza que la interfaz correspondiente ya esté publicada en PRO.
+## 7. Utilizar una matrícula temporal
 
-## 11. Acceso directo desde Inicio → Mis viviendas (disponible en PRE)
+La matrícula temporal permite usar durante un período concreto **un vehículo que no está registrado como habitual en la comunidad**, asociado a un vehículo base activo.
 
-Se añade una acción **«Intercambiar vehículos» dentro de cada tarjeta de vivienda** cuando existe al menos un coche **Desasignado**, con QR vigente, en una vivienda activa. Si no existen coches en reserva no se muestra el botón. Los coches Suspendidos, de Baja, las motos y los coches con QR revocado no son elegibles.
+1. Abre **Mis vehículos** y busca el vehículo base **Activo**.
+2. Selecciona **Acciones → Temporales**. También puedes acceder desde **Inicio → Acciones rápidas → Asignar vehículo temporal**.
+3. Introduce la matrícula temporal y las fechas **Desde** y **Hasta**.
+4. Revisa los datos y guarda el período.
+5. Comprueba que aparece como vigente y revisa cuándo termina.
 
-1. Abrir **Inicio → Mis viviendas** y seleccionar **Intercambiar vehículos** de la vivienda correspondiente.
-2. Elegir la **matrícula del coche en reserva**. Si hay varias, aparecerá una opción por matrícula.
-3. En el formulario **Asignar slot**, escoger Slot 1 o 2, viendo la matrícula que lo ocupa actualmente o si está libre.
-4. Si el slot está ocupado, confirmar explícitamente la matrícula saliente y entrante. El sistema comprueba otra vez los estados y ocupación; si alguien modificó la asignación, **detiene la operación** y exige revisión.
-5. Se usa la operación existente `assignVehicleSlot`; la transacción deja al entrante Activo en el slot elegido, y al saliente Desasignado sin plaza, **conservando los dos QR individuales originales**. No usar Temporales para este intercambio.
-6. Verificar en «Mis vehículos» los nuevos estados y, en CONTROL, que el coche que quedó Desasignado no está autorizado.
+![Ejemplo de asignación de matrícula temporal](media/temporales-es.svg)
+*Ejemplo orientativo: las fechas deben corresponder al período real.*
 
-**No es un reemplazo de vehículo ni una baja.** No genera QR, no envía correos y no añade una RPC nueva. La mejora fue fusionada en PRE mediante PR #127; no se presupone disponibilidad PRO. Esta prueba, si se ejecuta con coches reales, **cambia los slots de verdad**.
+El vehículo habitual **no pierde su QR** por utilizar una matrícula temporal. No puedes introducir como temporal la matrícula de un coche que ya esté registrado en la comunidad, aunque esté sin plaza, suspendido o de baja. No deben solaparse períodos incompatibles.
 
-**Temporales y estados:** desde «Mis vehículos» la acción «Temporales» se ofrece exclusivamente para vehículos **Activos**. En Baja, Suspendido y Desasignado no se pueden crear períodos nuevos; sus períodos anteriores, si existen, deben conservarse para auditoría y revisión administrativa. Una matrícula ya registrada como habitual en cualquier estado **nunca** se admite como matrícula temporal de otro coche. Las filas históricas creadas antes de la validación requieren revisión; no se borran vehículos como solución.
+Si la opción **Temporales** no aparece, comprueba que el vehículo base está activo o consulta con Administración.
 
+## 8. Reemplazar un vehículo o darlo de baja
 
-## 12. Avisos automáticos por correo
+### Reemplazar por otro coche
+Utiliza **Reemplazar** cuando dejes de usar un vehículo habitual y quieras registrar otro en su lugar.
 
-Los cinco circuitos están **habilitados en el backend compartido** desde el 11/12/2026. El sistema revisa eventos pendientes cada 15 minutos, respetando la cuota de Resend, el estado real de cada expediente y los controles contra duplicados.
+1. En **Mis vehículos**, abre **Acciones → Reemplazar** sobre el coche saliente.
+2. Introduce la **matrícula nueva**, el tipo y los demás datos.
+3. Lee qué sucederá con la plaza y confirma el reemplazo.
+4. El coche anterior quedará de **Baja** y su QR será revocado. El nuevo tendrá **su propio QR**; si el saliente tenía plaza, el nuevo ocupará esa plaza.
 
-| Evento | Contenido del correo |
+**Reemplazar no es intercambiar plazas:** el reemplazo retira el vehículo anterior.
+
+### Dar de baja
+Selecciona **Dar de baja** únicamente cuando quieras retirar el coche de uso. La operación libera su plaza, si corresponde, y **revoca definitivamente el QR anterior**. Lee el mensaje antes de confirmar.
+
+Si necesitas utilizar después un coche suspendido o dado de baja, solicita su **activación** a Administración desde las acciones disponibles. Cuando se apruebe, recibirá un **QR nuevo** y, si es coche, tendrás que asignarle una plaza disponible.
+
+## 9. Avisar de una permanencia prolongada
+
+Si un vehículo va a permanecer estacionado durante un período prolongado:
+
+1. Desde **Mis vehículos**, selecciona **Acciones → Avisar permanencia**.
+2. Indica **fecha de inicio** y **fecha de fin prevista**.
+3. Selecciona el motivo (por ejemplo, viaje prolongado o vehículo inmovilizado).
+4. Si eliges **Otro**, añade una explicación.
+5. Pulsa **Enviar solicitud** y consulta su evolución en **Mis solicitudes**.
+
+La permanencia prolongada **requiere aprobación de Administración**. Presentar la solicitud no equivale a recibirla.
+
+Si necesitas reactivar un vehículo o renovar un QR revocado, utiliza **Solicitar activación** o **Solicitar renovación QR** cuando esos botones estén disponibles.
+
+## 10. Mis solicitudes: consultar y entender las respuestas
+
+1. Entra en **Mis solicitudes** desde el menú o desde **Pendientes** en Inicio.
+2. Busca por matrícula, vivienda o tipo.
+3. Filtra por **Abiertas**, **Todas**, **Aprobada** o **Rechazada**.
+4. Abre la solicitud para revisar su información y su resolución.
+
+![Ejemplo de la lista Mis solicitudes](media/solicitudes-es.svg)
+*Ejemplo de solicitudes con estados diferentes.*
+
+| Estado | Significado |
 |---|---|
-| Incidencia creada | Datos, fotografía original y acceso al expediente. |
-| Incidencia cerrada | Datos de cierre y enlace autenticado `PDF_URL` para descargar el PDF oficial en la aplicación, **sin adjuntarlo**. |
-| Solicitud creada | Matrícula, vivienda, fecha/hora y acceso a la solicitud. |
-| Solicitud resuelta | Resultado de aprobación o rechazo y acceso a la solicitud. |
-| Informe semanal | Excel XLSX de la semana anterior, solo a Administración. |
+| **Abierta** | Administración todavía no ha resuelto la petición. |
+| **Aprobada** | Se aceptó la solicitud; comprueba el efecto concreto en el vehículo. |
+| **Rechazada** | No fue aceptada; revisa el detalle de la resolución. |
 
-**Destinatarios:** cuando existe propietario histórico identificado y activo, se envía al propietario (Para) y al correo `info@serviciosintegralescymagest.com` (CC). Si no hay propietario válido, se envía solo al buzón administrativo (Para), sin CC. El informe semanal se envía exclusivamente al buzón administrativo, sin CC. Los demás ADMIN mantienen su acceso a la aplicación pero no reciben copias automáticas.
+Una solicitud puede corresponder a **activación**, **renovación de QR** o **permanencia prolongada**. Evita presentar otra solicitud idéntica mientras exista una abierta.
 
-Los correos incluyen matrícula, fecha/hora de Madrid y vivienda cuando está acreditada; si no se identifica vivienda, muestran **No identificada**. Las solicitudes siempre están vinculadas a una vivienda y una matrícula.
+## 11. Mis incidencias: ver qué ocurrió y descargar documentos
 
-**PDF oficial:** el aviso de cierre incluye el enlace que ya existe. El worker de correo no crea ni comprueba el archivo PDF. El destinatario accede a la aplicación, se identifica y descarga el PDF si está disponible.
+1. Abre **Mis incidencias**.
+2. Busca por matrícula, vivienda, tipo de incidencia o descripción.
+3. Filtra por estado y período.
+4. Abre el expediente para consultar fecha, motivo, fotografías y situación actual.
+5. Cuando esté disponible, utiliza la opción de **PDF** para descargar el informe oficial del expediente.
 
-## 13. Estado de envíos y recuperación de incidencias históricas
+Una incidencia puede estar **Abierta** o **Cerrada**. Si recibes un aviso por correo, el enlace puede llevarte a la aplicación para consultar el expediente y, si ya está disponible, descargar su PDF. Debes identificarte con tu propia cuenta.
 
-Los eventos nuevos se seleccionan desde el corte del **11/12/2026 a las 22:08:19 (Madrid)**; no se reenvían cierres anteriores a esa fecha por el circuito nuevo. La recuperación de incidencias antiguas abiertas funciona por una cola separada con control de cuota. En la última revisión había **26 avisos históricos pendientes**; esa cifra cambia cuando se envían.
+**Una consulta de matrícula no equivale a un escaneo de QR** y no significa que se haya presentado físicamente un código. El historial de cada control distingue esos hechos.
 
-El informe semanal se prepara los lunes desde las 08:00 (hora de Madrid) para la semana anterior. Un correo aceptado por Resend no implica que haya llegado al buzón; puede demorarse por cuota.
+## 12. Personal de control: comprobar un vehículo
 
-El dominio del parking está configurado para **enviar** correos mediante Resend, sin recepción de correos entrantes. La puesta en producción de funciones de vehículos presentes solo en PRE se realizará por separado.
+El perfil **Control** permite comprobar accesos e incidencias del parking.
+
+1. Abre **Control de acceso**.
+2. Pulsa **ESCANEAR QR** para comprobar el código con la cámara; si corresponde, permite la cámara del dispositivo.
+3. Alternativamente, pulsa **BUSCAR MATRÍCULA** e introduce la matrícula observada.
+4. Comprueba el resultado completo y el estado del vehículo. Si muestra **ACCESO AUTORIZADO**, comprueba que coincide con el coche observado.
+5. Si existe alguna anomalía, consulta las incidencias abiertas antes de crear otra nueva.
+
+![Ejemplo de las operaciones del perfil Control](media/control-es.svg)
+*El resultado mostrado es ilustrativo; verifica siempre el vehículo real.*
+
+También puedes **leer un QR desde una fotografía** o introducir su código desde las opciones del lector cuando estén visibles.
+
+Los resultados pueden indicar coche sin plaza, QR revocado, matrícula no registrada o matrícula habitual no vigente durante un período temporal. **No marques un vehículo como autorizado únicamente porque aparezca registrado.**
+
+## 13. Personal de control: registrar una incidencia o un seguimiento
+
+### Nueva incidencia
+1. Desde Control de acceso, pulsa **REGISTRAR INCIDENCIA** o utiliza la opción ofrecida tras una comprobación.
+2. Revisa la matrícula observada y selecciona el **tipo de incidencia**.
+3. Completa la situación y las observaciones que correspondan.
+4. Adjunta fotografías de la evidencia cuando se soliciten.
+5. Revisa toda la información y guarda el registro.
+
+### Seguimiento de una incidencia que ya está abierta
+1. Abre **INCIDENCIAS ABIERTAS**.
+2. Localiza el expediente relacionado con el hecho observado.
+3. Pulsa **Registrar seguimiento** cuando esté disponible.
+4. Completa la matrícula observada, la observación y las fotografías solicitadas.
+5. Revisa el resumen que muestra la aplicación antes de confirmar.
+
+La aplicación puede relacionar varios expedientes con un mismo hecho. **No registres una incidencia nueva si corresponde documentar el seguimiento de una que sigue abierta.** Conserva las fotografías originales.
+
+## 14. Administración: resumen, viviendas, usuarios y vehículos
+
+El perfil **Administración** dispone de pantallas para organizar las tareas habituales.
+
+![Ejemplo del resumen de Administración](media/administracion-es.svg)
+*Los indicadores ilustrados no representan el estado real del parking.*
+
+- **Resumen del parking:** estado general, ocupación, solicitudes pendientes e incidencias abiertas.
+- **Viviendas:** buscar una vivienda, revisar su ficha, vehículos y asignaciones.
+- **Usuarios:** consultar y mantener los datos de las cuentas según permisos.
+- **Vehículos:** añadir, consultar, corregir y gestionar estados, plazas y QR según el caso.
+- **Buscar:** localizar rápidamente información por matrícula y otros datos autorizados.
+
+Para encontrar un elemento, empieza por el **buscador** y utiliza los **filtros** de estado o vivienda. Antes de guardar una modificación, comprueba el dato original y que estás trabajando sobre el registro correcto.
+
+## 15. Administración: solicitudes e incidencias
+
+### Resolver una solicitud
+1. Abre **Solicitudes** desde el resumen o el menú.
+2. Busca por matrícula, vivienda o solicitante y abre el expediente.
+3. Lee el motivo, las fechas y los datos del vehículo.
+4. Selecciona **Aprobar** o **Rechazar**, según corresponda.
+5. Añade observaciones cuando sean necesarias y confirma la decisión.
+6. Comprueba que la solicitud muestre el nuevo estado.
+
+### Gestionar y cerrar una incidencia
+1. Entra en **Incidencias** y utiliza las vistas **Por vivienda**, **Por propietario**, **Por matrícula** o **Lista de incidencias**.
+2. Filtra por estado, prioridad, tipo, período y matrícula.
+3. Abre el expediente y revisa hechos, fotografías, seguimientos y actuaciones previas.
+4. Si corresponde cerrarlo, selecciona la **acción realizada**, añade un comentario y pulsa **CONFIRMAR Y CERRAR**.
+5. Comprueba el nuevo estado y accede al informe PDF del expediente cuando esté disponible.
+
+![Ejemplo de búsqueda y cierre de incidencias](media/incidencias-es.svg)
+*Confirma la identidad del expediente antes de efectuar acciones que alteren el estado de un vehículo.*
+
+Las acciones administrativas que suspenden, dan de baja o revocan QR **pueden afectar al derecho de estacionamiento**. Lee siempre la explicación de sus efectos antes de confirmar.
+
+## 16. Administración: Excel semanal y descargas
+
+Dentro de **Incidencias**, localiza **Informe semanal**.
+
+- **Generar Excel semanal:** prepara el informe correspondiente a la semana anterior.
+- **Descargar semana vigente (provisional):** obtiene un Excel con los datos disponibles de la semana en curso hasta el momento de la descarga.
+- **Informes guardados → Descargar informe:** recupera un informe semanal que ya se ha generado.
+- **Descargar collage:** prepara el collage de fotografías de incidencias abiertas de matrículas no registradas, cuando haya evidencias.
+- **Seleccionar incidencias → Descargar ZIP:** permite obtener conjuntamente los informes seleccionados.
+
+Los informes pueden contener datos personales: **guárdalos y compártelos únicamente con las personas autorizadas**. Los informes semanales automáticos se remiten a Administración; la descarga manual continúa disponible.
+
+## 17. Administración: otras herramientas útiles
+
+### Buscar y revisar información
+- En **Buscar**, introduce una matrícula o el dato permitido para localizar el registro correspondiente.
+- En **Revisión de datos**, consulta los avisos de coherencia que presente la aplicación. Antes de corregir nada, comprueba los datos originales.
+- En **Auditoría**, puedes revisar la actividad disponible para tu perfil y localizar modificaciones o actuaciones registradas.
+- En **Configuración**, consulta los ajustes a los que tengas acceso. Cambia únicamente los que correspondan a una decisión acordada por la comunidad.
+
+### Gestionar cuentas y acceso
+1. Abre **Usuarios** y busca a la persona.
+2. En **Editar**, revisa nombre, correo, rol y vivienda asignada.
+3. Si la persona necesita recuperar el acceso, utiliza **Contraseña → Enviar enlace para crear/restablecer contraseña** cuando esté disponible.
+4. Confirma los datos antes de guardar. No solicites a los vecinos que te comuniquen sus contraseñas.
+
+### Operaciones sobre varios vehículos
+En **Vehículos**, la lista permite seleccionar registros y, cuando esté autorizado, utilizar opciones colectivas como **Imprimir QR**. Antes de actuar, verifica que las matrículas seleccionadas y sus viviendas coincidan con el trabajo que vas a realizar. Evita aplicar cambios colectivos de estado sin revisar cada caso.
+
+**Consejo:** después de realizar cualquier operación importante, vuelve a la lista y comprueba el estado final. Si aparece un error, no repitas una operación de efecto irreversible sin verificar antes si se ha guardado.
+
+## 18. Avisos por correo: qué recibirás
+
+Según el expediente y tu relación con la vivienda, puedes recibir avisos cuando se crea o cierra una incidencia o cuando se presenta o resuelve una solicitud.
+
+Los avisos muestran los datos relevantes y un enlace para consultar el expediente. El mensaje de cierre puede incluir el enlace al **PDF oficial**, que se descarga desde la aplicación tras identificarte. **No es necesario responder al correo del dominio del parking:** esa dirección no recibe mensajes.
+
+Los correos pueden demorarse. Si una operación aparece en la aplicación pero todavía no ha llegado el aviso, consulta primero su estado dentro del sistema.
+
+## 19. Dudas frecuentes
+
+**¿Dónde encuentro el QR?** En **Mis vehículos → Acciones → QR** o desde **Ver QR** en la tarjeta de la vivienda.
+
+**¿Puedo aparcar con un coche Desasignado?** No, aunque conserve su QR individual.
+
+**¿Cómo cambio el coche que ocupa una plaza?** Utiliza **Asignar slot** desde el coche que entrará, comprueba la matrícula que sale y confirma.
+
+**¿Pierdo el QR al cambiar de plaza?** No. Cada coche conserva el suyo. El QR sí se revoca cuando el coche se suspende o da de baja.
+
+**¿Tengo que usar Temporales para mi tercer coche habitual?** No. Los vehículos ya registrados se gestionan mediante las plazas.
+
+**¿Qué pasa cuando reemplazo un coche?** El anterior queda de Baja, su QR deja de ser válido y el nuevo recibe identidad propia.
+
+**¿Las motos tienen QR o plaza?** No. Se controlan por matrícula.
+
+**¿Por qué no puedo ver una acción?** Algunas operaciones dependen del perfil, del estado del vehículo o de los permisos. Consulta con Administración si crees que debería estar disponible.
+
+**¿Qué hago si una matrícula o vivienda es incorrecta?** Comprueba tu propia información y contacta con Administración antes de modificar o dar de baja vehículos.
+
+**¿Por qué no veo todavía un informe?** Puede que aún no se haya generado. Comprueba la sección de informes guardados o consulta con Administración.
+
+**¿Cómo se informa una incidencia repetida?** Si el expediente sigue abierto, el personal de Control puede registrar un **seguimiento**, sin duplicar automáticamente un nuevo caso.
+
+**¿Necesitas ayuda?** Contacta con la Administración de la comunidad indicando la sección de la aplicación y el mensaje de error, **sin enviar contraseñas ni fotografías privadas por canales no autorizados**.

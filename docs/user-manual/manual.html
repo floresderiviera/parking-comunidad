@@ -19,10 +19,18 @@
     th{background:#e8f4ef}tr:nth-child(even) td{background:#f8fbf9}
     blockquote{margin:14px 0;padding:8px 18px;border-left:4px solid #72b6a2;background:#f5faf7}
     code{background:#edf3f0;padding:2px 4px;border-radius:3px}pre{overflow:auto;background:#edf3f0;padding:16px}
-    img{max-width:100%}.table-scroll{overflow:auto}
+    img{max-width:100%;height:auto;display:block;margin:auto;border-radius:12px;border:1px solid #dce5e6;box-shadow:0 6px 20px #163c3410}
+    p:has(>img){margin-top:22px;margin-bottom:4px}p:has(>img)+p>em{font-size:.84rem;color:#547269}
+    .table-scroll{overflow:auto}
+    #contents{max-width:940px;margin:0 auto 15px;padding:0 20px}
+    #contents details{background:#fff;border:1px solid #dce5e6;border-radius:12px;padding:10px 18px}
+    #contents summary{cursor:pointer;font-weight:700;color:#0d5046}
+    #contents ol{columns:2;column-gap:30px;margin:10px 0;padding-left:28px}
+    #contents li{break-inside:avoid;font-size:.88rem;margin:5px 0}
+    #print-guide{background:#e1f2ef;color:#086b5b;border:0;border-radius:20px;padding:7px 12px;cursor:pointer;font:inherit;font-weight:700}
     footer{max-width:940px;margin:0 auto 32px;padding:0 20px;font-size:.85rem;color:#507068}
-    @media(max-width:650px){header{padding:16px 20px}main{border-radius:0;padding:20px}table{font-size:.84rem}th,td{padding:6px}}
-    @media print{body{background:#fff}header,nav,footer{display:none}main{box-shadow:none;padding:0}}
+    @media(max-width:650px){header{padding:16px 20px}main{border-radius:0;padding:20px}table{font-size:.84rem}th,td{padding:6px}#contents ol{columns:1}}
+    @media print{body{background:#fff}header,nav,footer,#contents{display:none}main{box-shadow:none;padding:0}img{box-shadow:none;max-height:300px;object-fit:contain}}
   </style>
   <script defer src="https://cdn.jsdelivr.net/npm/markdown-it@14.1.0/dist/markdown-it.min.js"></script>
 </head>
@@ -30,8 +38,9 @@
   <header>Urbanización Flores de Riviera · Parking Comunidad</header>
   <nav aria-label="Manual">
     <a id="back" href="../../index.html">← Volver al parking</a>
-    <div class="langs"><a id="es" href="?lang=es">Español</a><a id="en" href="?lang=en">English</a></div>
+    <div class="langs"><a id="es" href="?lang=es">Español</a><a id="en" href="?lang=en">English</a><button type="button" id="print-guide">Imprimir</button></div>
   </nav>
+  <aside id="contents" aria-label="Índice del manual" hidden><details><summary id="toc-summary">Índice del manual</summary><ol id="toc-list"></ol></details></aside>
   <main id="manual" aria-live="polite" aria-busy="true"><p>Cargando manual…</p></main>
   <footer><span id="footnote"></span> · <a id="fallback" target="_blank" rel="noopener noreferrer" href="#">Ver fuente en GitHub</a></footer>
   <script>
@@ -45,6 +54,9 @@
       document.title=(isEn?'User manual':'Manual de usuario')+' · Parking Comunidad';
       document.getElementById(lang).setAttribute('aria-current','page');
       document.getElementById('back').textContent=isEn?'← Back to parking':'← Volver al parking';
+      document.getElementById('print-guide').textContent=isEn?'Print':'Imprimir';
+      document.getElementById('print-guide').addEventListener('click',()=>window.print());
+      document.getElementById('toc-summary').textContent=isEn?'Contents':'Índice del manual';
       document.getElementById('footnote').textContent=isEn?'Shared manual for PRE and PRO, maintained in GitHub.':'Manual compartido para PRE y PRO, mantenido en GitHub.';
       const fallback=document.getElementById('fallback');
       fallback.href=source;
@@ -56,6 +68,18 @@
         if(typeof window.markdownit!=='function')throw new Error('Markdown renderer unavailable');
         const renderer=window.markdownit({html:false,linkify:false,typographer:true});
         manual.innerHTML=renderer.render(await response.text());
+        const toc=document.getElementById('toc-list');
+        manual.querySelectorAll('h2').forEach((heading,index)=>{
+          const id='section-'+String(index+1);
+          heading.id=id;
+          const item=document.createElement('li');
+          const link=document.createElement('a');
+          link.href='#'+id;
+          link.textContent=heading.textContent;
+          item.appendChild(link);
+          toc.appendChild(item);
+        });
+        document.getElementById('contents').hidden=!toc.children.length;
         manual.querySelectorAll('table').forEach(t=>{
           const wrapper=document.createElement('div');wrapper.className='table-scroll';
           t.parentNode.insertBefore(wrapper,t);wrapper.appendChild(t);
