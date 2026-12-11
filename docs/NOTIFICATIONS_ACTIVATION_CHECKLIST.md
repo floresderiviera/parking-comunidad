@@ -1,3 +1,5 @@
+> **Vigencia (11/12/2026):** conservar el registro historico; [estado operativo actual](ESTADO_OPERATIVO_2026-12-11.md) prevalece para decisiones de release.
+
 # Checklist de activación por fases — notificaciones Parking Comunidad
 
 **Estado actual (8/12/2026):** el correo sintético enviado con Resend llegó al buzón autorizado. El PR #76 incorporó un botón de acceso. El código de Supabase conserva `OPERATIONAL_EMAILS_DISABLED=true`, por lo que las notificaciones automáticas continúan desactivadas.
@@ -33,3 +35,18 @@ Con revisión exacta y autorización: realizar como máximo un envío nuevo por 
 **No está incluida en este PR.** Requiere aprobación expresa, revisión de destinatarios, control de cuotas, confirmación de MailApp como respaldo y configuración de corte UTC `PARKING_OUTBOX_SEND_NOT_BEFORE`. Crear un nuevo cambio revisado para retirar `OPERATIONAL_EMAILS_DISABLED=true` solo cuando lo anterior esté verificado. PRE y PRO comparten la misma instancia Supabase.
 
 No reabrir filas históricas; no realizar envíos duplicados por Resend y Apps Script; no publicar secretos ni capturas con claves.
+
+## Estado actualizado 11/12/2026
+- [x] Prueba ROOT `1321LBC` recibida en buzón autorizado sin CC.
+- [x] `PARKING_TEST_MAIL_ENABLED=false` y cuatro autorizaciones temporales eliminadas.
+- [x] Inventario de **54 incidencias actualmente Abiertas**: 14 live approved pending, 6 recovery held pending y 34 sin dispatch.
+- [ ] Revisar evidencia, coherencia, destinatario histórico y mensajes previos de cada caso.
+- [ ] Preparar ruta idempotente para los 34 sin dispatch sin crear snapshots ficticios.
+- [ ] Revisar autorización por ID para los 6 held y excepciones inconsistentes.
+- [ ] Verificar Edge desplegada, gates y plan rollback antes de liberar lote.
+- [ ] Aprobar envío operativo de la lista exacta y conciliar aceptación/recepción.
+- [ ] Activar por separado 4 eventos futuros y Weekly con XLSX.
+[Estado vigente](ESTADO_OPERATIVO_2026-12-11.md).
+
+
+**Control de cierres:** usar el [plan único de pendientes](PLAN_CIERRE_PENDIENTES_2026-12-11.md) para aprobar e identificar la secuencia N-01 a N-07, sin repetir la prueba ROOT.

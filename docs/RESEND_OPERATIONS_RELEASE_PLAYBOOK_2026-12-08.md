@@ -1,3 +1,5 @@
+> **Vigencia (11/12/2026):** conservar el registro historico; [estado operativo actual](ESTADO_OPERATIVO_2026-12-11.md) prevalece para decisiones de release.
+
 # Cierre de correos operativos · QR Parking Comunidad
 Estado: candidato a release; NO es una autorización de envío.
 Rama objetivo: supabase-poc; parte de PR #86, #87 y #88.
@@ -73,3 +75,6 @@ La descripción anterior de PDF de apertura/cierre adjunto pertenece a una itera
 ## Nota operativa 11/12/2026
 
 Edge v74 y preflight de cinco plantillas 5/5 confirman solamente metadatos. Gates seguros, Cron inactivo, 33 live pending y 11 recovery held en última lectura. La migración ROOT está aplicada y la documental no. Clave de metadatos separada Full access pendiente de decisión sobre revocación. Prohibido activar correos, liberar recoveries, publicar HTML o ejecutar unificación real por este rollout. Ver [continuidad](CONTINUIDAD_QR_PARKING_2026-12-11_POST_ROLLOUT_PR115.md).
+
+## Adenda operativa 11/12/2026
+Prueba ROOT de `1321LBC` recibida y revocada; envío operativo general sigue bloqueado. Inventario SQL: **54 incidencias Abiertas** sin fecha mínima: 14 live approved pending, 6 recovery held pending, 34 sin dispatch. Revisar IDs, destinatarios, bytes fotográficos, envíos previos y reserva; la ausencia de `sent` en legacy no descarta otras entregas. `9153LZW`, `HM269WD` y dos incidencias distintas de `OUG942` requieren tratamiento individual. Los 34 sin dispatch no se recuperan desplazando el cutoff; held no se convierte automáticamente. PDF manual descargable; preparación autónoma de cierre independiente. [Estado vigente](ESTADO_OPERATIVO_2026-12-11.md).

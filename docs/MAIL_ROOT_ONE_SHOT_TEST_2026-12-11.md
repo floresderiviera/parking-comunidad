@@ -1,3 +1,5 @@
+> **Vigencia (11/12/2026):** conservar el registro historico; [estado operativo actual](ESTADO_OPERATIVO_2026-12-11.md) prevalece para decisiones de release.
+
 # Prueba de correo ROOT con destinatario externo fijo — 11/12/2026
 
 ## Decisión funcional
@@ -36,3 +38,6 @@ Si no hay ROOT validado, destinatario permitido, evento elegible o gate firmado,
 - Los pendientes históricos, recovery/held, weekly y solicitudes no se liberan ni se publican por esta prueba.
 - No hacer migraciones, cambios en producción frontend, publicación de plantillas Resend ni activación automática.
 - No aplicar cambios externos ni enviar email hasta aprobación específica del operador tras revisar el contenido y destinatario exactos.
+
+## Resultado operativo 11/12/2026
+La prueba `incident.created` de `1321LBC` dirigida exclusivamente a `parkinggestioncomunidad@gmail.com` sin CC fue recibida según captura del operador, con motivo, matrícula, vivienda, fecha/hora y fotografía. Después se confirmó `PARKING_TEST_MAIL_ENABLED=false` y la eliminación de los cuatro secretos temporales (`PARKING_TEST_MAIL_ALLOWED_ROOT_ID`, `PARKING_TEST_MAIL_ALLOWED_EMAIL`, `PARKING_TEST_MAIL_ALLOWED_DISPATCH_IDS`, `PARKING_TEST_MAIL_LINKS_VERIFIED`). No repetir el envío ni el alta. No se consumió la cola ni se envió al propietario. Estado `delivered` específico en Resend todavía no contrastado aparte. [Estado vigente](ESTADO_OPERATIVO_2026-12-11.md).

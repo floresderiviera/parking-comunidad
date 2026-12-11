@@ -1,7 +1,9 @@
+> **Vigencia 11/12/2026:** El estado historico de este documento puede estar superado. [Estado actual](../ESTADO_OPERATIVO_2026-12-11.md).
+
 # Manual de usuario — Parking Comunidad (actualización funcional)
 
 **Idioma:** Español · **Fecha editorial:** 11 de diciembre de 2026  
-**Estado actualizado:** el PR #126 ya está fusionado en `supabase-poc` y la migración `20261211143000` figura aplicada y registrada en el Supabase compartido. **Nuevo acceso de intercambio desde Inicio:** en una rama de mejora pendiente de fusionar. La operación real aún debe validarse de extremo a extremo desde la interfaz.
+**Estado actualizado:** el PR #126 ya está fusionado en `supabase-poc` y la migración `20261211143000` figura aplicada y registrada en el Supabase compartido. **Acceso desde Inicio:** PR #127 fusionado en PRE; validación E2E y publicación PRO independientes. La operación real aún debe validarse de extremo a extremo desde la interfaz.
 
 > Este capítulo es una actualización complementaria del manual de usuario oficial. Los documentos PDF/DOCX conservados en este directorio son ediciones históricas; no asumir que ya reflejan esta funcionalidad hasta regenerarlos. Para operación vigente, comprobar versión de despliegue.
 
@@ -103,7 +105,7 @@ Se añade una acción **«Intercambiar vehículos» dentro de cada tarjeta de vi
 5. Se usa la operación existente `assignVehicleSlot`; la transacción deja al entrante Activo en el slot elegido, y al saliente Desasignado sin plaza, **conservando los dos QR individuales originales**. No usar Temporales para este intercambio.
 6. Verificar en «Mis vehículos» los nuevos estados y, en CONTROL, que el coche que quedó Desasignado no está autorizado.
 
-**No es un reemplazo de vehículo ni una baja.** No genera QR, no envía correos y no añade una RPC nueva. La mejora está en PR de PRE pendiente de validación, no debe darse por disponible hasta su merge y despliegue. Esta prueba, si se ejecuta con coches reales, **cambia los slots de verdad**.
+**No es un reemplazo de vehículo ni una baja.** No genera QR, no envía correos y no añade una RPC nueva. La mejora fue fusionada en PRE mediante PR #127; no se presupone disponibilidad PRO. Esta prueba, si se ejecuta con coches reales, **cambia los slots de verdad**.
 
 **Temporales y estados:** desde «Mis vehículos» la acción «Temporales» se ofrece exclusivamente para vehículos **Activos**. En Baja, Suspendido y Desasignado no se pueden crear períodos nuevos; sus períodos anteriores, si existen, deben conservarse para auditoría y revisión administrativa. Una matrícula ya registrada como habitual en cualquier estado **nunca** se admite como matrícula temporal de otro coche. Las filas históricas creadas antes de la validación requieren revisión; no se borran vehículos como solución.
 
@@ -115,3 +117,11 @@ Parking Comunidad contempla cinco avisos: creación y cierre de incidencia; crea
 La apertura de incidencia incluye la **foto original** y el enlace al expediente; el cierre incluye un **enlace autenticado al PDF oficial** (no adjunta PDF); el informe semanal incorpora el XLSX. Las solicitudes no adjuntan archivos. Un correo aceptado por Resend no implica entrega confirmada al buzón.
 
 **Estado operativo:** los cinco avisos requieren verificación de envío real y habilitación explícita del servidor. La recuperación de aperturas anteriores al corte se prepara por un circuito separado, con IDs individualmente revisados, únicamente si el expediente sigue abierto y no fue notificado. No se envían automáticamente cierres históricos ni eventos retenidos. Este manual no autoriza activar correos, secretos, Cron o migraciones.
+
+## 13. Estado de los avisos y recuperacion de incidencias abiertas (11/12/2026)
+
+**Propietarios:** una incidencia `Abierta` no implica que se haya enviado un aviso. Tras la habilitacion operativa se notificara cada incidencia valida con matricula, motivo, fecha/hora de Madrid, fotografia original y acceso autenticado al expediente; la vivienda no acreditada figurara como **No identificada**. Una matricula puede aparecer en incidencias diferentes.
+
+**Administradores y ROOT:** el operador solicita notificar todas las incidencias actualmente **Abiertas**, sin limite de antiguedad, tras revisar IDs, destinatarios, evidencia y mensajes previos. Inventario del 11/12: **54 abiertas** (14 live/approved/pending, 6 recovery/held/pending, 34 sin dispatch). Los 34 casos sin evento requieren ruta propia; los 6 held no se liberan automaticamente. Los casos corregidos, fusionados o notificados no se envian ciegamente.
+
+**Prueba ROOT:** `1321LBC` se recibio en el buzon tecnico sin CC y se revocaron las autorizaciones temporales. No significa que los vecinos hayan recibido avisos. Cinco correos previstos: apertura y cierre de incidencia, creacion y resolucion de solicitud e informe semanal con XLSX. Los envios operativos siguen bloqueados. El PDF oficial se descarga desde la app y los cierres llevan enlace autenticado, no PDF adjunto. PR #127 esta fusionado en PRE, pero no se presume disponibilidad PRO. [Estado vigente](../ESTADO_OPERATIVO_2026-12-11.md). PDF/DOCX previos historicos hasta regeneracion verificada.

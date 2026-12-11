@@ -1,3 +1,5 @@
+> **Actualizacion de vigencia — 11/12/2026:** se mantiene el contenido historico de este documento. El [estado operativo actual](ESTADO_OPERATIVO_2026-12-11.md) recoge la prueba ROOT recibida y revocada, las 54 incidencias Abiertas y los bloqueos de envio. No interpretar hitos anteriores como despliegues o entregas actuales.
+
 # Integración operativa Supabase → Apps Script → MailApp
 
 **Estado:** código versionado y pruebas offline. NO desplegado ni autorizado para enviar. PRE y PRO comparten la misma base/proyecto Supabase.

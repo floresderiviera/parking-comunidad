@@ -800,7 +800,7 @@ Deno.serve(async (req:Request)=>{
           ...mailSettings,
           newEventsEnabled:false,
           approvedDispatchIds:Deno.env.get('PARKING_REVIEWED_OPEN_INCIDENT_DISPATCH_IDS'),
-          reviewedOpenIncidentOrigin:Deno.env.get('PARKING_REVIEWED_OPEN_INCIDENT_ORIGIN') as 'live'|'recovery',
+          reviewedOpenIncidentOrigin:Deno.env.get('PARKING_REVIEWED_OPEN_INCIDENT_ORIGIN') as 'live'|'recovery'|'reviewed_open',
           reviewedOpenIncidentOnly:true,
           weeklyAutoEnabled:false
         })

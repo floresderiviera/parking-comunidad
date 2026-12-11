@@ -1,3 +1,5 @@
+> **Actualizacion de vigencia — 11/12/2026:** se mantiene el contenido historico de este documento. El [estado operativo actual](ESTADO_OPERATIVO_2026-12-11.md) recoge la prueba ROOT recibida y revocada, las 54 incidencias Abiertas y los bloqueos de envio. No interpretar hitos anteriores como despliegues o entregas actuales.
+
 # Política temporal de correo — QR Parking Comunidad
 
 Estado solicitado: **todos los correos operativos desactivados**. La única excepción es **«Olvidé mi contraseña»**, gestionada por Supabase Auth.
