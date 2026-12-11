@@ -46,7 +46,11 @@ function fixture({dispatch={},incident={},request={},vehicles=[],additionalDispa
     parking_notification_dispatch:[{...row,...dispatch},...additionalDispatches],
     incidents:[{id:eid,community_id:cid,state:'Abierta',photo_url:'storage:'+photoPath,
       created_at:eventAt,dwelling_id:uuid(20),dwelling_attributed_late:false,
-      dwelling_attributed_at:null,responsible_at_event_user_id:null,...incident}],
+      dwelling_attributed_at:null,responsible_at_event_user_id:null,
+      type:dispatch.type_label??row.type_label,
+      observed_plate:(dispatch.event_snapshot??row.event_snapshot)?.observed_plate??'1234ABC',
+      infraction_plate:(dispatch.event_snapshot??row.event_snapshot)?.infraction_plate??'1234ABC',
+      merged_into_incident_id:null,...incident}],
     requests:[{id:eid,community_id:cid,state:'Pendiente',created_at:eventAt,requested_at:eventAt,
       resolved_at:null,dwelling_id:uuid(20),responsible_at_request_user_id:owner,
       origin_plate:'1234ABC',...request}],
@@ -594,4 +598,37 @@ test('synthetic incident previews cover opening and closure templates without re
   }
   assert.throws(()=>previewSyntheticIncidentEmail('send',app),/Unsupported synthetic/);
   assert.throws(()=>previewSyntheticIncidentEmail('incident-created','https://example.invalid'),/production app/i);
+});
+
+test('updated incident is excluded from send candidates, but original dispatch remains audit pending',async()=>{
+  const f=fixture({incident:{type:'Estacionamiento o ubicación indebida'}});
+  const candidates=await listAdminMailCandidates(f.service,cid);
+  assert.equal(candidates.length,0);
+  assert.equal(f.tables.parking_notification_dispatch[0].state,'pending');
+  assert.equal(f.mutations.length,0);
+  const preview=await previewAdminMailTest(f.service,f.common);
+  assert.equal(preview.eligible,false);
+  assert.equal(preview.staleReason,'INCIDENT_TYPE_CHANGED');
+  assert.equal(preview.readOnly,true);
+  assert.deepEqual(f.sends,[]);
+  await assert.rejects(sendAdminMailTest(f.service,{
+    ...f.common,adminId:admin,env:safeEnv,resend:mailConfig,
+    reviewedFingerprint:preview.fingerprint,confirmedRecipient:'admin@example.invalid',
+    confirmation:'ENVIAR PRUEBA'
+  },{send:f.send}),/no longer eligible/);
+  assert.equal(f.mutations.length,0);
+  assert.deepEqual(f.sends,[]);
+});
+test('corrected plate and merged incidents cannot be manually emailed even with unchanged type',async()=>{
+  for(const incident of [
+    {observed_plate:'HM269WD',infraction_plate:'HM269WD'},
+    {merged_into_incident_id:uuid(99)}
+  ]){
+    const f=fixture({incident});
+    assert.equal((await listAdminMailCandidates(f.service,cid)).length,0);
+    const p=await previewAdminMailTest(f.service,f.common);
+    assert.equal(p.eligible,false);
+    assert.ok(p.staleReason);
+    assert.equal(f.mutations.length,0);
+  }
 });
