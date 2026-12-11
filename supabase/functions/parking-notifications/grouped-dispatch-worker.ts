@@ -3,6 +3,7 @@
 // opt-in ON, and a valid UTC quarantine cutoff. No provider retry on ambiguity.
 import {makeGroupedEmail,resolveGroupedRecipients} from './grouped-mail.ts';
 import {resolveIncidentEmailFields} from './incident-email-fields.ts';
+import {incidentDispatchConsistency} from './incident-dispatch-consistency.ts';
 import {resolveRequestEmailFields} from './request-email-fields.ts';
 import {sendViaResend} from './resend-mail.ts';
 import type {ResendMail,ResendConfig} from './resend-mail.ts';
@@ -135,7 +136,7 @@ export async function eventMembers(service:any,communityId:string){
 async function verifyCase(service:any,row:Row):Promise<Row|null>{
   if(row.event_type==='weekly.report')return {id:row.entity_id,community_id:row.community_id};
   const table=row.event_type.startsWith('incident.')?'incidents':'requests';
-  const columns=table==='incidents'?'id,community_id,state,created_at,photo_url':
+  const columns=table==='incidents'?'id,community_id,state,created_at,photo_url,type,observed_plate,infraction_plate,merged_into_incident_id':
     'id,community_id,state,created_at';
   return read<Row|null>(await service.from(table).select(columns)
     .eq('community_id',row.community_id).eq('id',row.entity_id).maybeSingle(),'case existence');
@@ -239,6 +240,14 @@ export async function processGroupedDispatch(
     let sendAttempted=false;
     try{
       const caseRow=await verifyCase(service,row);
+      const consistency=incidentDispatchConsistency(row,caseRow);
+      if(!consistency.consistent){
+        const retired=await service.from('parking_notification_dispatch').update({
+          state:'obsolete',locked_until:null,last_error:'STALE_INCIDENT_EVENT: '+consistency.reason
+        }).eq('id',row.id).eq('state','sending');
+        if(retired.error)throw retired.error;
+        blocked++;continue;
+      }
       if(!caseRow||!recoveryStillEligible(row,caseRow)||
           await legacyAlreadySent(service,row)||
           (row.event_type==='incident.created'&&caseRow.state!=='Abierta')){
@@ -281,16 +290,23 @@ export async function processGroupedDispatch(
       }else envelope.attachments=row.event_type==='weekly.report'?await artifact(service,row):[];
       // Re-read creation eligibility before reserving the provider request:
       // a closure may occur while the private photograph is loaded.
-      if(row.event_type==='incident.created' &&
-          ((await verifyCase(service,row))?.state!=='Abierta' ||
-           await legacyAlreadySent(service,row) ||
-           !recoveryStillEligible(row,await verifyCase(service,row)))){
-        const retired=await service.from('parking_notification_dispatch').update({
-          state:'obsolete',locked_until:null,
-          last_error:'Recovered incident closed or previously emailed during preparation'
-        }).eq('id',row.id).eq('state','sending');
-        if(retired.error)throw retired.error;
-        blocked++;continue;
+      if(row.event_type.startsWith('incident.')){
+        const latestCase=await verifyCase(service,row);
+        const latestConsistency=incidentDispatchConsistency(row,latestCase);
+        const ineligibleOpening=row.event_type==='incident.created'&&
+          (latestCase?.state!=='Abierta'||await legacyAlreadySent(service,row)||
+           !recoveryStillEligible(row,latestCase));
+        if(!latestConsistency.consistent||ineligibleOpening||
+           (row.event_type==='incident.closed'&&latestCase?.state!=='Cerrada')){
+          const retired=await service.from('parking_notification_dispatch').update({
+            state:'obsolete',locked_until:null,
+            last_error:!latestConsistency.consistent
+              ?'STALE_INCIDENT_EVENT: '+latestConsistency.reason
+              :'Incident state changed or already emailed during preparation'
+          }).eq('id',row.id).eq('state','sending');
+          if(retired.error)throw retired.error;
+          blocked++;continue;
+        }
       }
       const hold='2099-12-31T00:00:00.000Z';
       const reserved=await service.from('parking_notification_dispatch').update({

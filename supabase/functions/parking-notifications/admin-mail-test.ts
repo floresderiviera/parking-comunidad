@@ -7,6 +7,7 @@ import {resolveRequestEmailFields} from './request-email-fields.ts';
 import {resolveCurrentIncidentDwellingPreview} from './admin-current-dwelling.ts';
 import {eventMembers,incidentPhoto} from './grouped-dispatch-worker.ts';
 import {sendViaResend,validateResendInput} from './resend-mail.ts';
+import {incidentDispatchConsistency} from './incident-dispatch-consistency.ts';
 import type {ResendMail,ResendConfig} from './resend-mail.ts';
 
 type Row=Record<string,any>;
@@ -78,7 +79,14 @@ export async function listAdminMailCandidates(service:any,communityId:string){
     .eq('community_id',communityId).eq('origin','live')
     .in('event_type',PREVIEW_EVENTS)
     .order('event_at',{ascending:false}).limit(120),'test candidate list')||[];
-  return found.filter(x=>UUID.test(x.id)&&x.release_state==='approved'&&x.state!=='obsolete')
+  const approved=found.filter(x=>UUID.test(x.id)&&x.release_state==='approved'&&x.state!=='obsolete');
+  const ids=[...new Set(approved.filter(x=>x.event_type.startsWith('incident.')).map(x=>x.entity_id))];
+  const incidents=ids.length?record<Row[]>(await service.from('incidents')
+    .select('id,community_id,type,observed_plate,infraction_plate,merged_into_incident_id')
+    .eq('community_id',communityId).in('id',ids),'candidate incident consistency')||[]:[];
+  const byId=new Map(incidents.map(x=>[x.id,x]));
+  return approved.filter(x=>!x.event_type.startsWith('incident.')||
+      incidentDispatchConsistency(x,byId.get(x.entity_id)).consistent)
     .map(x=>({dispatchId:x.id,entityId:x.entity_id,
       incidentId:x.event_type.startsWith('incident.')?x.entity_id:null,
       requestId:x.event_type.startsWith('request.')?x.entity_id:null,
@@ -96,12 +104,13 @@ async function build(service:any,communityId:string,dispatchId:string,adminEmail
   const isIncident=row.event_type.startsWith('incident.');
   const caseRow=isIncident
     ?record<Row|null>(await service.from('incidents')
-      .select('id,community_id,state,photo_url,created_at,dwelling_id,vehicle_id')
+      .select('id,community_id,state,photo_url,created_at,dwelling_id,vehicle_id,type,observed_plate,infraction_plate,merged_into_incident_id')
       .eq('id',row.entity_id).eq('community_id',communityId).maybeSingle(),'test incident')
     :record<Row|null>(await service.from('requests')
       .select('id,community_id,state,created_at,requested_at,resolved_at,dwelling_id,origin_plate')
       .eq('id',row.entity_id).eq('community_id',communityId).maybeSingle(),'test request');
   if(!caseRow)throw new Error(isIncident?'Incident not found':'Request not found');
+  const consistency=isIncident?incidentDispatchConsistency(row,caseRow):{consistent:true,reason:null};
   const members=await eventMembers(service,communityId);
   const operationalTo=resolveGroupedRecipients(row.owner_user_id,members,row.community_id).recipient;
   const fields=isIncident
@@ -119,16 +128,16 @@ async function build(service:any,communityId:string,dispatchId:string,adminEmail
   }else if(row.event_type==='incident.closed'){
     closedReady=await closedDocumentReady(service,row);
   }
-  const eligible=row.event_type==='incident.created'
+  const eligible=consistency.consistent&&(row.event_type==='incident.created'
     ?caseRow.state==='Abierta'
-    :row.event_type==='incident.closed'?caseRow.state==='Cerrada'&&closedReady:false;
+    :row.event_type==='incident.closed'?caseRow.state==='Cerrada'&&closedReady:false);
   // Hash all reviewed fields including exact bytes of photo. SEND rebuilds
   // from immutable source and must match this fingerprint before any write.
   const fingerprint=await sha(JSON.stringify({dispatchId:id,communityId,
     adminEmail,originalTo:operational.recipient,originalCc:operational.cc,
     template:mail.template,attachments:mail.attachments,caseState:caseRow.state,
-    fields,closedReady}));
-  return {id,row,caseRow,isIncident,mail,operational,photoDataUrl,closedReady,eligible,fields,fingerprint};
+    fields,closedReady,consistency}));
+  return {id,row,caseRow,isIncident,mail,operational,photoDataUrl,closedReady,eligible,consistency,fields,fingerprint};
 }
 export async function previewAdminMailTest(service:any,args:{
   communityId:string;dispatchId:string;adminEmail:string;appUrl:string
@@ -155,6 +164,7 @@ export async function previewAdminMailTest(service:any,args:{
     originalTo:x.operational.recipient,originalCc:x.operational.cc,
     testTo:args.adminEmail,testCc:[],closedPdfReady:x.closedReady,
     eligible:x.eligible,previewOnly:!x.isIncident,fingerprint:x.fingerprint,
+    staleReason:x.consistency.reason,
     message:'Previsualización únicamente. Ningún correo ha sido enviado.',
     prodLinkWarning:'Los enlaces apuntan a la aplicación principal, no a PRE.'
   };
