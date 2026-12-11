@@ -308,3 +308,64 @@ Esta sección **sustituye el estado temporal «preparado / no fusionado»** de l
 - El usuario confirma expresamente «si el punto 1 esta ok» respecto al punto «Intercambio de vehículos»: **aceptación funcional recibida; Q-01 cerrado a nivel de experiencia y funcionalidad solicitada**.
 - No afirmar que existan evidencias independientes E2E de conservación de token QR o decisión de Control tras el cambio. Llevar esas comprobaciones como requisitos de publicación R-01, separados de la aceptación funcional, sin operar datos reales sin autorización.
 - No se cambia `main`, backend compartido, SMTP/Resend, Cron, informes ni los PDF oficiales por este cierre documental.
+
+## Auditoría de notificaciones - agregación aportada por operador (12/12/2026)
+
+**Fuente de evidencia:** ejecución manual de SQL `SELECT` sobre `public.parking_notification_dispatch`, resultado compartido por el operador en esta conversación. No es una lectura remota realizada desde el asistente; el instante exacto de ejecución no se facilitó. No se ha modificado la base de datos ni enviado mensajes.
+
+**Recuento de 90 registros:**
+- `sent` con `provider_message_id`: **31** (en todas las filas sent de este extracto); la consulta marca los 31 como enviados en las últimas 24 horas.
+- `pending` + `approved`: **48** = 22 `live/incident.closed` + 1 `live/incident.created` + 25 `reviewed_open/incident.created`.
+- `pending` + `held`: **7** = 2 `live/incident.closed` + 5 `recovery/incident.created`.
+- `obsolete`: **4** = 3 `live/incident.created` y 1 `reviewed_open/incident.created`.
+- Cierres aceptados por Resend: **3** `live/incident.closed/sent`. Otras aceptaciones: 12 `live/incident.created`, 6 `recovery/incident.created`, 2 `reviewed_correction/incident.corrected`, 8 `reviewed_open/incident.created`.
+- Histórico aceptado previo **28** permanece en **28**: 12+6+2+8. El antiguo «26 históricos pendientes» se convierte en **25 `reviewed_open` pendientes y 1 obsoleto**; no hay evidencia de un nuevo envío histórico.
+- **Aplazados:** 13 `reviewed_open` pendientes + 3 cierres `live` pendientes. El mínimo `next_attempt_at` mostrado por el operador para ambos conjuntos es **2026-12-12 00:59:59.999 Europe/Madrid**. Una fecha programada de reintento no demuestra cuota recuperada ni correo entregado.
+
+**Limitaciones importantes:** el agregado no permite distinguir los 22 `live/incident.closed` pendientes anteriores al corte automático de los posteriores a `2026-12-11T21:08:19.000Z`; no afirmar que todos estén listos para enviarse. Tampoco acredita destinatarios Para/CC, `delivered` en Resend ni ausencia de duplicados por destinatario. `sent` con ID certifica aceptación del proveedor, no entrega final. No modificar fechas de corte, aprobar retenidos, ni reintentar resultados ambiguos.
+
+**Siguiente comprobación, solo lectura:** ejecutar la consulta de clasificación por corte de fecha y la de reutilización de IDs de proveedor incluidas más abajo. Conciliar después con los ticks de Cron y panel Resend. No enviar correos de prueba ni tocar cron/secretos.
+
+### SQL de clasificación y duplicidad de IDs (solo lectura)
+
+```sql
+-- Consulta de SOLO LECTURA. No modifica colas ni ejecuta envios.
+-- Corte automatico de eventos nuevos confirmado el 11/12.
+WITH clasificados AS (
+ SELECT d.origin, d.event_type, d.state, d.release_state,
+        CASE
+         WHEN d.release_state='held' THEN 'RETENIDO: no envio automatico'
+         WHEN d.state='obsolete' THEN 'OBSOLETO: no reenviar'
+         WHEN d.origin='reviewed_open' AND d.state='pending'
+              AND d.release_state='approved' THEN 'HISTORICO_REVISADO_PENDIENTE'
+         WHEN d.origin='live' AND d.state='pending'
+              AND d.release_state='approved'
+              AND d.event_type IN ('incident.created','incident.closed','request.created','request.resolved','weekly.report')
+              AND d.created_at >= timestamptz '2026-12-11 21:08:19+00'
+              AND d.event_at >= timestamptz '2026-12-11 21:08:19+00'
+              THEN 'NUEVO_POST_CORTE_PENDIENTE'
+         WHEN d.origin='live' AND d.state='pending'
+              AND d.release_state='approved'
+              THEN 'LIVE_ANTERIOR_O_FUERA_DEL_CORTE'
+         WHEN d.state='failed' THEN 'FALLIDO: revisar conciliacion'
+         ELSE 'OTRO'
+        END AS clasificacion,
+        (d.next_attempt_at > now()) AS aplazado
+ FROM public.parking_notification_dispatch d
+ WHERE d.state IN ('pending','failed','obsolete') 
+)
+SELECT clasificacion,origin,event_type,release_state,state,
+       count(*) AS registros,
+       count(*) FILTER (WHERE aplazado) AS aplazados
+FROM clasificados
+GROUP BY clasificacion,origin,event_type,release_state,state
+ORDER BY clasificacion,origin,event_type,state;
+
+-- Comprobacion limitada: reutilizacion de un mismo ID de proveedor
+-- en mas de un dispatch. Cero filas NO demuestra entrega ni excluye
+-- dos mensajes distintos para una misma persona.
+SELECT provider_message_id,COUNT(*) AS apariciones
+FROM public.parking_notification_dispatch
+WHERE provider_message_id IS NOT NULL
+GROUP BY provider_message_id HAVING COUNT(*)>1;
+```
