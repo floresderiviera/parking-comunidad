@@ -201,3 +201,11 @@ Se recibió y revisó de forma privada un CSV de Resend de **15 mensajes del 08�
 **Fuente:** capturas y resultados SQL aportados por operador en conversación del 11/12/2026. Esto es un registro de estado, no una operación de envío o consulta directa a la base remota.
 
 **Siguiente decisión operativa:** verificar el contador actual en Resend y entonces seleccionar el siguiente lote (hasta 26 avisos aún pendientes); si el contador sigue alrededor de 95/100, NO habilitar otro lote amplio ese día. Tras completar 54/54, pruebas de nuevos eventos y semanal independientes; eliminar allowlist/lane histórica, no borrar registros.
+
+## Siguiente evolución solicitada — automatización diaria persistente y cuota Resend (11/12/2026)
+
+**Decisión expresa del operador:** no más lotes manuales; el Cron cada 15 minutos debe procesar automáticamente el histórico aprobado pendiente cada día, pausar por cuota diaria/mensual real y reanudar tras `resets_at`, priorizando nuevas operaciones. **Ver contrato, secretos, pruebas, salvaguardas y activación en [AUTOMATIZACION_DIARIA_CUOTAS_RESEND_2026-12-11.md](AUTOMATIZACION_DIARIA_CUOTAS_RESEND_2026-12-11.md).**
+
+Última evidencia previa: **28/54 aceptados y registrados `sent`**, 26 `reviewed_open` pendientes, tras el lote de 8 (13 destinatarios). Resend Free actualizado **95/100 diarios y 104/3000 mensuales**. El nuevo circuito propuesto no ha sido desplegado ni habilitado por este documento. Mantener `OPERATIONAL_EMAILS_DISABLED=true`, `PARKING_EMAIL_DRY_RUN=true`, `PARKING_GROUPED_EMAIL_ENABLED=false`, `PARKING_REVIEWED_OPEN_INCIDENT_BACKLOG_ENABLED=false`; automatización de nuevos eventos y semanal OFF hasta verificación individual. Usar nueva API `GET /usage` con credencial full access distinta, si está disponible; si 403/privada/inaccesible, detener automatización en modo seguro. No reenviar `sent` ni inferir renovación local por calendario.
+
+**Implementación en PR separada, pendiente de validación:** modo `reviewed_open` sin allowlist pero con aprobación de fila y comunidad exacta, control de cuota por destinatario en ambas vías, reserva de 10 plazas/día para eventos futuros, reanudación automática sin reseteo de intentos cuando no hubo POST al proveedor. Cualquier error de aceptación ambigua conserva el bloqueo de conciliación manual.

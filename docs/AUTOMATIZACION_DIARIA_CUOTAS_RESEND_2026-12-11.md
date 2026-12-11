@@ -1,0 +1,65 @@
+# Automatización permanente de correos y recuperación histórica — 11/12/2026
+
+**Proyecto:** QR Parking Comunidad / Urbanización Flores de Riviera · **Repo:** `floresderiviera/parking-comunidad`  
+**PRE:** `supabase-poc`; **PRO:** `main`; **Supabase backend COMPARTIDO:** `tefnzjvylcvffnorgzls`.  
+**Estado:** cambio propuesto en rama/PR. **No equivale a despliegue, habilitación, conexión a Resend Usage API o entrega futura.** Leer siempre [Estado operativo](ESTADO_OPERATIVO_2026-12-11.md) y [política de un único ADMIN](MAIL_ADMIN_RECIPIENT_POLICY_2026-12-11.md).
+
+## 1. Objetivo confirmado expresamente por el usuario
+
+Los avisos deben salir **todos los días sin abrir Supabase, cambiar una allowlist, ejecutar SQL o esperar intervención humana**. Si Resend Free está al límite, detenerse sin enviar ni perder eventos y **retomar automáticamente** cuando el proveedor indique nueva capacidad. Los eventos futuros tienen prioridad sobre la cola histórica; conservar una reserva de destinatarios y nunca duplicar mensajes enviados.
+
+**Confirmado por capturas y SQL del 11/12:** 28/54 eventos originales aceptados por Resend con IDs (12 `live`, 6 `recovery`, 2 `reviewed_correction`, 8 `reviewed_open`), quedan **26 `reviewed_open`** según ese corte. PR #132 fusionado (merge `2c7e2e3`), Edge desplegada, único ADMIN operativo `info@serviciosintegralescymagest.com`, dos ADMIN adicionales sin CC pero conservando permisos. **Resend Free: 95/100 destinatarios diarios, 104/3000 mensuales**, pantalla posterior al lote histórico de 8. Quedan solo 5 unidades en esa fotografía; no liberar otra tanda a ciegas. Los correos existentes están **bloqueados** por `OPERATIONAL_EMAILS_DISABLED=true`, `PARKING_EMAIL_DRY_RUN=true`, `PARKING_GROUPED_EMAIL_ENABLED=false`, `PARKING_REVIEWED_OPEN_INCIDENT_BACKLOG_ENABLED=false`.
+
+## 2. Arquitectura y prioridad
+
+Se reutiliza el Cron existente `parking-notifications-every-15min` (job ID 1, `*/15 * * * *`) invocando `action=tick`. No abrir otro cron ni enviar mensajes desde GitHub Actions.
+
+Orden interno de `tick`, si está configurado:
+1. `outbox`: nuevos eventos `live`, `release_state=approved`, `pending`, `created_at/event_at` posteriores al cutoff de activación `PARKING_GROUPED_NEW_EVENTS_NOT_BEFORE`. Incluye `incident.created`, `incident.closed`, `request.created` y `request.resolved`; **semanal desactivado hasta QA independiente**.
+2. `reviewedBacklog`: `reviewed_open` **solamente**, `event_type=incident.created`, `release_state=approved`, `pending`, `event_snapshot.review_source=current_open_reconciliation`, evento anterior al 07/12, expediente todavía abierto/no fusionado, foto original válida, comunidad exacta. **Sin allowlist**: cada tick selecciona automáticamente los elegibles aún pendientes. No incorpora `held`, `obsolete`, `sent`, `failed` ni recuperaciones ajenas.
+3. Los mensajes aceptados por Resend se marcan `sent` con `provider_message_id`, por lo que desaparecen de la siguiente ejecución; si no hay cuota y no hubo POST al proveedor, vuelven a `pending` con `next_attempt_at` futuro **sin incrementar intentos**. Si se desconoce aceptación, permanecen retenidos para conciliación manual, nunca se reintentan por rutina.
+
+Cada envío se prepara con destinatarios del momento (propietario histórico activo + **único** ADMIN designado) y evidencia documental. Antes de llamar a Resend, el guard verifica **cantidad real de direcciones Para + CC**, cuota diaria y mensual. El lote histórico reserva **10 destinatarios diarios** para nuevas operaciones; para `outbox` urgente no consume esa reserva. Se consulta de nuevo Resend **antes de cada mensaje**, más contador conservador local de consumo durante ese mismo tick para cubrir respuestas de uso no actualizadas inmediatamente.
+
+**Resend Usage API:** `GET https://api.resend.com/usage`; devuelve `emails.daily.used/limit/resets_at`, `emails.monthly.used/limit/resets_at` y `generated_at`. **Requiere clave FULL ACCESS** según documentación oficial, y su disponibilidad puede depender del estado de acceso a la API; si no está accesible, el guard retorna `RESEND_USAGE_HTTP_403`/ `RESEND_USAGE_UNAVAILABLE` y **NO ENVÍA**. No inferir cuota de tiempo local; utilizar las ventanas y `resets_at` reales. Confirmar con Resend si la API aparece como beta en tu cuenta. Si solo hay clave SEND ACCESS, **no substituirla sin control**, usar un nuevo secreto dedicado.
+
+**Cuotas:** Free 100 destinatarios diarios, 3000 mensuales; CC incluido. La cuota también puede consumirse desde otros flujos/servicios asociados a la cuenta: no usar exclusivamente contadores locales. `GET /usage` es la fuente externa; las comprobaciones en el proceso no garantizan una reserva atómica frente a un emisor externo concurrente. Un **429 inequívocamente rechazado** se difiere al próximo tick; aceptación ambigua/timeout/5xx se retiene y requiere conciliación. No reenviar a ciegas.
+
+## 3. Variables y protecciones
+
+**Todas las banderas nuevas permanecen OFF por defecto**; un merge no activa correos.
+
+| Variable | Uso | Política |
+|---|---|---|
+| `PARKING_RESEND_QUOTA_GUARD_ENABLED` | `true` para activar consulta real de cuota | Exigida por ambas automatizaciones; no saltear. |
+| `PARKING_RESEND_USAGE_API_KEY` | clave privada con FULL ACCESS para `GET /usage` | Secret server-only. No escribir en Markdown, tickets, terminal compartido o logs. |
+| `PARKING_REVIEWED_OPEN_INCIDENT_AUTO_DRAIN_ENABLED` | `true` para consumir todos los históricos aprobados y todavía pendientes sin IDs | Únicamente `reviewed_open`; no tocar otros orígenes. |
+| `PARKING_REVIEWED_OPEN_INCIDENT_AUTO_COMMUNITY_ID` | `0068edd8-0a83-4579-a9c1-1a3e099c8512` | Comunidad exacta; fail-closed si está ausente o inválida. |
+| `PARKING_REVIEWED_OPEN_INCIDENT_BACKLOG_ENABLED` | interruptor previo obligatorio | Se mantiene independiente del modo de auto-drain. |
+| `PARKING_GROUPED_NEW_EVENTS_ENABLED` | activa eventos `live` futuros | Mantener OFF hasta verificar cutoff nuevo y QA de los cuatro eventos. |
+| `PARKING_GROUPED_NEW_EVENTS_NOT_BEFORE` | ISO UTC futuro, distinto del cutoff histórico | No reutilizar fechas viejas para abrir eventos no revisados. |
+| `PARKING_GROUPED_WEEKLY_AUTO_ENABLED` | informe semanal | OFF hasta verificación individual. |
+| `PARKING_GROUPED_ADMIN_EMAIL` | `info@serviciosintegralescymagest.com` | Validar ADMIN activo/único y perfil activo. |
+| `OPERATIONAL_EMAILS_DISABLED`, `PARKING_EMAIL_DRY_RUN`, `PARKING_GROUPED_EMAIL_ENABLED` | tres gates de envío | Mantener `true,true,false` hasta verificaciones y activación final explícita. |
+
+La ausencia de clave de cuota o de habilitación del guard en automático devuelve `RESEND_QUOTA_GUARD_NOT_CONFIGURED` **antes de consultar tablas/emitir correos**. Modo histórico sin comunidad o con origen equivocado devuelve `REVIEWED_AUTO_DRAIN_NOT_CONFIGURED`. Continúan las protecciones anteriores de foto/identidad/estado y reserva anti-duplicados de 2099.
+
+## 4. Puesta en servicio sin enviar todavía
+
+1. Abrir PR único en `supabase-poc`, esperar frontend/DB verde. No desplegar desde rama de feature y no activar automáticamente tras merge.
+2. Con kill switch ON, fusionar PR y desplegar **solo** `parking-notifications`. No hay migraciones SQL ni `db push`.
+3. Crear **secreto adicional** `PARKING_RESEND_USAGE_API_KEY` (FULL ACCESS, mínimo exposición), sin cambiar la clave de envío ya validada. Usar panel Supabase Secrets/CLI seguro. Configurar modo de cuota activo, comunidad exacta y auto-drain habilitado, **manteniendo el kill switch**. Verificar que Usage API devuelve cuota actual y `resets_at`. Si 401/403/beta inaccesible, detener activación; no habilitar sin control fiable.
+4. Validar de forma remota (sin correo): 26 `reviewed_open` pendientes aprobados en esa comunidad, selección limitada a esos 26 (recalcular si hubo modificaciones), único ADMIN, fechas y fotos. Verificar que ningún `sent`, `obsolete` o `held` entra.
+5. Con autorización, activar los tres gates operativos. Aun si hoy 95/100, la reserva histórica impide el envío actual; al reiniciarse la cuota, `tick` seguirá solo. Seleccionar cutoff futuro para nuevos eventos y activar estos *por separado* cuando pasen las pruebas. **No reabrir los 28 ya enviados.**
+6. Verificar tras los primeros ticks `reviewedBacklog`: `quotaDeferred>0` cuando no alcance, y `sent>0` después del reset. Conciliar `provider_message_id`, destinatarios y quota; detener ante faltantes, duplicados, cierres o cuota no consultable.
+7. Tras consumir los 26, dejar `PARKING_REVIEWED_OPEN_INCIDENT_AUTO_DRAIN_ENABLED=false` y `PARKING_REVIEWED_OPEN_INCIDENT_BACKLOG_ENABLED=false`, manteniendo **activada la automatización de nuevos eventos**. El semanal se habilita aparte tras QA de XLSX y destinatarios.
+
+## 5. Pruebas y documentación
+
+- `supabase/functions/parking-notifications/resend-quota.ts` valida clave, endpoint, reloj, cuota diaria y mensual, margen reservado y contabilidad local; nunca envía mensajes.
+- `grouped-dispatch-worker.ts`: auto-drain revisado, ámbito comunitario, cola aprobada, defer sin POST al proveedor, 429 definitivo con enfriamiento, protección de aceptación ambigua.
+- `index.ts`: comparte una única instancia de cuota en las dos vías para dar prioridad a `outbox`.
+- Tests: `tools/preprod-tests/resend-quota-auto-drain.test.mjs`, extensión de `grouped-delivery-persistence.test.mjs` para `approved reviewed_open`, falta de cuota y no duplicados.
+- Actualizar los archivos `ESTADO_OPERATIVO_2026-12-11.md`, `PLAN_CIERRE_PENDIENTES_2026-12-11.md`, `REVIEWED_OPEN_INCIDENT_MAIL_BACKLOG_2026-12-11.md` y el documento de ADMIN con estado de PR, merge, código y resultado remoto. Nunca reflejar activación no observada.
+
+**Rollback:** activar gates de bloqueo con CLI, sin borrar secretos ni cambiar estados. Cualquier envío con ID Resend o recepción ambigua se concilia antes de considerarlo pendiente. `20261209183000` sigue sin aplicación; no modificar.
