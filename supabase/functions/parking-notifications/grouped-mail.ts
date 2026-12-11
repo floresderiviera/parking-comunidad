@@ -74,28 +74,29 @@ function canonicalAppUrl(value:string):string{
   return u.toString();
 }
 export function resolveGroupedRecipients(
-  ownerId:string|null,members:DeliveryMember[],communityId:string
+  ownerId:string|null,members:DeliveryMember[],communityId:string,
+  designatedAdminEmail:string|null|undefined
 ):{recipient:string;cc:string[]}{
   if(!UUID.test(communityId))throw new Error('Invalid community for notification recipients');
-  const activeAdmins=new Set<string>();
-  for(const person of members){
-    const address=memberEmail(person,'ADMIN',communityId);
-    if(address)activeAdmins.add(address);
-  }
-  const admins=[...activeAdmins].sort();
-  if(!admins.length)throw new Error('No authorized administrator in community');
+  // A single designated mailbox receives operational copies; other active
+  // ADMIN members keep their application access but are not email recipients.
+  const primary=normalizeAddress(designatedAdminEmail);
+  if(!primary)throw new Error('Designated operational admin email not configured');
+  if(!members.some(person=>memberEmail(person,'ADMIN',communityId)===primary))
+    throw new Error('Designated operational admin is not an active ADMIN member');
   // Never identify a later owner through an incident's *current* dwelling.
   const owner=ownerId?members.find(m=>m.user_id===ownerId):undefined;
   const ownerEmail=owner?memberEmail(owner,'PROPIETARIO',communityId):null;
-  const recipient=ownerEmail||admins[0];
-  const cc=admins.filter(email=>email!==recipient);
+  const recipient=ownerEmail||primary;
+  const cc=ownerEmail&&ownerEmail!==primary?[primary]:[];
   if(new Set([recipient,...cc]).size!==1+cc.length)
     throw new Error('Duplicate operational recipient');
   return {recipient,cc};
 }
 export function makeGroupedEmail(
   row:DispatchRecord,members:DeliveryMember[],appUrl:string,
-  caseFields?:IncidentEmailFields|RequestEmailFields
+  caseFields?:IncidentEmailFields|RequestEmailFields,
+  designatedAdminEmail?:string|null
 ):GroupedEmail{
   if(!UUID.test(row.id)||!UUID.test(row.entity_id)||!UUID.test(row.community_id))
     throw new Error('Invalid notification identity');
@@ -168,7 +169,9 @@ export function makeGroupedEmail(
   }
   return {
     outboxId:row.id,
-    ...resolveGroupedRecipients(row.owner_user_id,members,row.community_id),
+    // Weekly reports are admin-only, even if a stale row contains an owner ID.
+    ...resolveGroupedRecipients(eventType==='weekly.report'?null:row.owner_user_id,
+      members,row.community_id,designatedAdminEmail),
     event,
     ...(eventType==='incident.corrected'?{}:{template:{id:aliases[eventType],variables:vars}}),
     attachments:[]

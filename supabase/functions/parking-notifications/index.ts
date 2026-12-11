@@ -782,6 +782,7 @@ Deno.serve(async (req:Request)=>{
         dryRun:Deno.env.get('PARKING_EMAIL_DRY_RUN')!=='false',
         cutoff:outboxSendNotBefore(),
         approvedDispatchIds:Deno.env.get('PARKING_GROUPED_ALLOWED_DISPATCH_IDS'),
+        designatedAdminEmail:Deno.env.get('PARKING_GROUPED_ADMIN_EMAIL'),
         newEventsEnabled:Deno.env.get('PARKING_GROUPED_NEW_EVENTS_ENABLED')==='true',
         newEventsCutoff:Deno.env.get('PARKING_GROUPED_NEW_EVENTS_NOT_BEFORE'),
         weeklyAutoEnabled:Deno.env.get('PARKING_GROUPED_WEEKLY_AUTO_ENABLED')==='true',

@@ -12,6 +12,7 @@ type Row=Record<string,any>;
 export type GroupedWorkerSettings={
   disabled:boolean; enabled:boolean; dryRun:boolean;
   cutoff:string|null;resend:ResendConfig;
+  designatedAdminEmail?:string|null;
   approvedDispatchIds?:string|null;
   // Deliberately separate from the reviewed ID-list release lane.
   newEventsEnabled?:boolean;
@@ -395,14 +396,16 @@ export async function processGroupedDispatch(
       const caseEvent=row.event_type.startsWith('incident.')||
         row.event_type.startsWith('request.');
       const initialTo=caseEvent
-        ?resolveGroupedRecipients(row.owner_user_id,members,row.community_id).recipient
+        ?resolveGroupedRecipients(row.owner_user_id,members,row.community_id,
+            settings.designatedAdminEmail).recipient
         :null;
       const fields=initialTo
         ?row.event_type.startsWith('incident.')
           ?await resolveIncidentEmailFields(service,row,members,initialTo)
           :await resolveRequestEmailFields(service,row,members,initialTo)
         :undefined;
-      const envelope=makeGroupedEmail(row as any,members,appUrl,fields);
+      const envelope=makeGroupedEmail(row as any,members,appUrl,fields,
+         settings.designatedAdminEmail);
       if(row.event_type==='incident.created'||row.event_type==='incident.corrected')
         envelope.attachments=await incidentPhoto(service,row,caseRow);
       else if(row.event_type==='incident.closed'){

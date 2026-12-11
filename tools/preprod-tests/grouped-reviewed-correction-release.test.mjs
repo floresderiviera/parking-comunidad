@@ -99,7 +99,7 @@ test('correction email uses accurate current plate, owner To/admin CC and explic
     'https://floresderiviera.github.io/parking-comunidad/index.html',{
       plate:'HM269WD',observedPlate:'HM269WD',dwelling:'No identificada',
       createdAt:row.event_at,dwellingVerified:false,dwellingSource:'unknown'
-    });
+    },'admin@example.net');
   assert.equal(mail.recipient,'owner@example.net');
   assert.deepEqual(mail.cc,['admin@example.net']);
   assert.equal(mail.template,undefined);

@@ -85,7 +85,8 @@ function fixture({denySent=false}={}){
   const opts={disabled:false,enabled:true,dryRun:false,
     cutoff:'2026-12-08T19:27:09.000Z',newEventsEnabled:false,
     newEventsCutoff:'2026-12-11T11:53:35.246Z',
-    approvedDispatchIds:did,reviewedOpenIncidentOrigin:'live',
+    approvedDispatchIds:did,designatedAdminEmail:'admin@example.invalid',
+    reviewedOpenIncidentOrigin:'live',
     reviewedOpenIncidentOnly:true,weeklyAutoEnabled:false,
     resend:{apiKey:'FAKE-NO-NETWORK',from:'notificaciones@parking.example.invalid'}};
   const providerId='resend-accepted:00000000-0000-4000-8000-000000000001';
