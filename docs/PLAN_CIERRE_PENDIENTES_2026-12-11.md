@@ -93,3 +93,9 @@ Nueva migracion versionada `20261211200000_reviewed_open_legacy_backlog.sql` y s
 - Esta implementacion es CANDIDATA: requiere pruebas completas de SQL y worker, revision de responsable, evidencia historica y destinatarios, y autorizacion de migracion separada. No ejecutar DB push indiscriminado (existe otra migracion documental pendiente). Ningun correo se ha enviado por este cambio.
 
 **Estado N-02: implementacion propuesta en PR, NO OPERATIVA y NO CERRADA.**
+
+## Actualización N-02/N-03 — implementación candidata en el único PR #129
+- **N-02:** preparación `reviewed_open` de antiguos sin dispatch por listado exacto (nunca automática), en `held`, más selección fail-closed en worker. El snapshot se etiqueta **reconciliación de estado actual** para no fingir una copia inmutable del 1–6 de diciembre.
+- **N-03:** función adicional `private.parking_approve_recovery_ids` para los seis `recovery/held` del 7–8 de diciembre, sin aprobar un total indiscriminado y sin enviar.
+- **N-04/N-05:** las 14 live ya tienen mecanismo de revisión por lista exacta de dispatches, pero **NO** se han autorizado, enviado ni conciliado.
+- **Pruebas:** triage offline sobre las 54 filas correcto; tests JS de selección y pgTAP incluidos en PR. Se requiere CI verde del SHA definitivo y revisión del SQL antes de declarar los puntos técnicos terminados. Se requiere aprobación del operador antes de instalar migración en Supabase compartido y antes de enviar.

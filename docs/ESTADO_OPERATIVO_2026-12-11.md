@@ -79,3 +79,9 @@ La consulta SQL actual confirmó que la migración `20261209183000_official_docu
 ## Seguimiento de pendientes
 
 [Registro único de prioridades, estados y criterios de cierre](PLAN_CIERRE_PENDIENTES_2026-12-11.md). Mantener este registro sincronizado antes de marcar un tema como finalizado.
+
+## Estado de implementación posterior, solo en PR #129 (sin despliegue)
+- Herramienta offline `tools/notification-review/analyze-open-incidents.mjs`: clasifica y bloquea envío a nivel de inventario. Ejecutada localmente sobre 54 filas del operador: 34 sin dispatch, 6 recovery/held, 14 live approved/pending. Los resultados detallados con matrículas **no se subieron a GitHub**.
+- Nueva migración **candidata** `20261211200000_reviewed_open_legacy_backlog.sql`: prepara por lista exacta de UUID las antiguas sin dispatch, exclusivamente anteriores al 07/12 Madrid, con origen específico `reviewed_open` y estado `held` (no reconstruye evento original; marca procedencia actual). Permite aprobación por IDs exactos; un segundo método habilita por ID los seis `recovery/held` anteriores. Ninguna función envía correo.
+- Worker propuesto: `reviewed_open` es un tercer origen de la vía **manual reviewed** que filtra evento anterior al 07/12 y marcador de procedencia, exige allowlist exacta, revisión de estado/foto/coherencia y gates cerrados por defecto. No entra en `NEW_EVENTS`. Las 14 live siguen en su vía existente.
+- Pruebas JavaScript y pgTAP sintéticas añadidas. **CI definitivo del último SHA por acreditar**; no afirmar código desplegado ni SQL aplicado. La ruta aún puede requerir ajustes tras CI y revisión antes de autorizar un lote. No activar secretos, Cron ni Edge por este commit.
