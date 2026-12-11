@@ -34,3 +34,9 @@ Manual de operación: [español](user-manual/Manual_Usuario_Parking_Comunidad_ES
 **Estado de publicación:** todas las reglas anteriores son del **PR #126 candidato**, no del servicio desplegado. La migración `20261211143000` todavía no está autorizada ni aplicada. La base compartida y los correos no se alteraron por este trabajo.
 
 **Gestión de documentación:** cualquier cambio posterior en este contrato debe actualizar los dos manuales Markdown y las versiones PDF/DOCX (con inspección visual) antes de cerrar su release.
+
+### Colisión de triggers históricos resuelta en SQL propuesto
+
+La migración `20261028010300_business_helpers.sql` creó el trigger `vehicles_normalize_state_fields` que, al ejecutarse **después** de `trg_vehicle_authorization_rules`, volvía a poner `qr_token=NULL` a cualquier Desasignado. El PR #126 elimina **solo el trigger contradictorio** y mantiene en `public.apply_vehicle_authorization_rules()` la normalización de Moto, Desasignado, Suspendido y Baja. No se suprime la comprobación de autorización ni los triggers de auditoría.
+
+**Evidencia:** ejecución [GitHub CI aislada 48788040965](https://github.com/floresderiviera/parking-comunidad/actions/runs/48788040965): frontend y base de datos correctos después de resolver el conflicto; `pgTAP 038` comprueba ausencia del trigger antiguo y estabilidad del QR. La nueva migración `20261211143000` sigue **sin aplicarse** al Supabase compartido.

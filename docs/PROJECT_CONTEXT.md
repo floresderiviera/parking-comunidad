@@ -230,3 +230,7 @@ Sin modificar el circuito manual de dispatches permitidos, se prepara modo `PARK
 - **Política documental:** revisar README, manual ES/EN, DECISIONS, modelo, contexto y runbook **en el mismo PR** que cambie la funcionalidad. Los manuales PDF/DOCX antiguos deben regenerarse y revisarse visualmente antes de considerarlos al día.
 
 **Nota de vigencia temporal:** las capturas del rollout #115 y de la cola/correos corresponden al momento observado y no describen necesariamente el estado operativo al 11/12 por la tarde. Para trabajos de correo consultar `docs/CIERRE_OPERATIVO_INTEGRAL_2026-12-11.md` y verificar remoto; la apertura del PR #126 no modifica dicho estado.
+
+### Validación CI de PR #126 posterior a diagnóstico de triggers
+
+El CI [48788040965](https://github.com/floresderiviera/parking-comunidad/actions/runs/48788040965) pasó **frontend y DB aislada** tras corregir dos incidencias de la migración nueva: prueba pgTAP mal delimitada y trigger antiguo `vehicles_normalize_state_fields` que anulaba el QR de Desasignados. Se retiró exclusivamente el trigger antiguo y se añadió una aserción de regresión. **Esto no implica que la migración esté aplicada en el backend compartido, que los manuales PDF/DOCX estén regenerados o que exista un E2E real de intercambio.**

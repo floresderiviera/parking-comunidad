@@ -6,6 +6,7 @@ const owner=fs.readFileSync('assets/js/owner/owner.js','utf8');
 const admin=fs.readFileSync('assets/js/admin/management.js','utf8');
 const guard=fs.readFileSync('supabase/migrations/20261211121500_temporary_plate_registered_any_state.sql','utf8');
 test('unassigned preserves QR in trigger and slot RPC',()=>{
+ assert.match(sql,/drop trigger if exists vehicles_normalize_state_fields/);
  assert.match(sql,/new.state = 'Desasignado'/);
  assert.match(sql,/slot = null\s+where id = v_occupied\.id/);
  assert.match(sql,/slot = null\s+where id = p_vehicle_id/);

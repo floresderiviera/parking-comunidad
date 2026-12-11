@@ -148,3 +148,7 @@ Las operaciones `public.assign_vehicle_slot` / `public.release_vehicle_slot` pre
 El guard `public.validate_temporary_period()` rechaza como Temporal cualquier placa ya registrada como habitual en la misma comunidad (PR #123, migración remota comprobada); no mezclar Temporal e intercambio entre coches propios. Restricciones de temporal por fechas y solapamientos intactas.
 
 **Límites de arquitectura:** código propuesto en [PR #126](https://github.com/floresderiviera/parking-comunidad/pull/126), migración `20261211143000` aún sin aplicar. No modifica Edge, Resend, Cron, colas ni corte Sheet → Supabase. Guías: [manual ES](user-manual/Manual_Usuario_Parking_Comunidad_ES.md), [EN](user-manual/Community_Parking_User_Manual_EN.md), [modelo](SUPABASE_DATA_MODEL.md), [ADR-22](DECISIONS.md).
+
+### Evitar doble normalización QR (PR #126, 11/12/2026)
+
+La migración actualizada retira `vehicles_normalize_state_fields`, trigger previo a las actualizaciones que borraba el token de Desasignados **después** de que lo conservara `trg_vehicle_authorization_rules`. La función única `public.apply_vehicle_authorization_rules()` mantiene los controles de Moto, reservas, suspensión y baja. El registro de auditoría no cambia. Contrato y prueba: [QR/slots](VEHICLE_QR_SLOT_EXCHANGE_2026-12-11.md), `supabase/tests/038_qr_retention_slot_exchange.sql`.
