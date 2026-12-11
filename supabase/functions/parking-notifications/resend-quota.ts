@@ -4,7 +4,7 @@
 // No network or provider email is sent when this module denies capacity.
 export type QuotaDecision={allowed:boolean;reason:string;retryAt:string};
 type Window={used:number;limit:number|null;resets_at:string};
-export type UsageSnapshot={object:string;generated_at:string;emails:{daily:Window;monthly:Window}};
+export type UsageSnapshot={object:string;emails:{daily:Window;monthly:Window}};
 export type QuotaBudget={
   reserve:(recipientCount:number,priority:'operational'|'historical')=>Promise<QuotaDecision>;
 };
@@ -21,9 +21,8 @@ function validateUsage(x:unknown,now:number):UsageSnapshot{
   const data=x as UsageSnapshot;
   if(!validWindow(data.emails?.daily)||!validWindow(data.emails?.monthly))
     throw new Error('RESEND_USAGE_INVALID_QUOTA');
-  const generated=Date.parse(String(data.generated_at||''));
-  if(!Number.isFinite(generated)||Math.abs(now-generated)>10*60*1000)
-    throw new Error('RESEND_USAGE_STALE');
+  // The documented Resend GET /usage contract has no generated_at field.
+  // Validate live quota windows instead of requiring a nonexistent timestamp.
   if(Date.parse(data.emails.daily.resets_at)<=now||
       Date.parse(data.emails.monthly.resets_at)<=now)
     throw new Error('RESEND_USAGE_INVALID_RESET');
@@ -43,7 +42,8 @@ export class ResendQuotaBudget implements QuotaBudget {
       return {allowed:false,reason:'RESEND_USAGE_KEY_MISSING',retryAt};
     try{
       const response=await this.fetcher('https://api.resend.com/usage',{
-        method:'GET',headers:{authorization:'Bearer '+this.apiKey},
+        method:'GET',headers:{authorization:'Bearer '+this.apiKey,
+          'cache-control':'no-cache'},cache:'no-store',
         signal:AbortSignal.timeout(6000)
       });
       if(!response.ok)return {allowed:false,reason:'RESEND_USAGE_HTTP_'+response.status,retryAt};
