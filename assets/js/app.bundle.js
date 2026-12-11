@@ -6,6 +6,7 @@ const PARKING_I18N={
       title:'Descarga del PDF oficial',
       downloading:'Preparando descarga segura…',
       started:'Descarga iniciada. Puedes cerrar esta pestaña.',
+      retry:'Descargar de nuevo',
       failed:'No se pudo completar la descarga.'
     },
     language:{
@@ -105,6 +106,7 @@ const PARKING_I18N={
       title:'Official PDF download',
       downloading:'Preparing secure download…',
       started:'Download started. You can close this tab.',
+      retry:'Download again',
       failed:'The download could not be completed.'
     },
     language:{
@@ -2512,7 +2514,7 @@ async function handleOfficialPdfEmailDownload(){
     '<h1>'+esc(t('mailPdf.title'))+'</h1>'+
     '<p id="mail-pdf-status" role="status" aria-live="polite"></p>'+
     '<button type="button" class="secondary" id="mail-pdf-retry" hidden>'+
-      esc(t('common.retry'))+'</button>'+
+      esc(t('mailPdf.retry'))+'</button>'+
     '<button type="button" class="secondary" id="mail-pdf-home">'+
       esc(t('common.home'))+'</button></section></main>';
   const status=app.querySelector('#mail-pdf-status');
@@ -2535,6 +2537,8 @@ async function handleOfficialPdfEmailDownload(){
       // Avoid duplicate downloads and do not leave a CASE_URL behind.
       history.replaceState(history.state,'',cleanUrl());
       status.textContent=t('mailPdf.started');
+      // Browsers can silently suppress an automatic download; offer a manual retry.
+      retry.hidden=false;retry.disabled=false;
     }catch(error){
       status.textContent=t('mailPdf.failed')+' '+String(error?.message||'');
       retry.hidden=false;retry.disabled=false;

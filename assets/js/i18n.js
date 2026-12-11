@@ -6,6 +6,7 @@ const PARKING_I18N={
       title:'Descarga del PDF oficial',
       downloading:'Preparando descarga segura…',
       started:'Descarga iniciada. Puedes cerrar esta pestaña.',
+      retry:'Descargar de nuevo',
       failed:'No se pudo completar la descarga.'
     },
     language:{
@@ -105,6 +106,7 @@ const PARKING_I18N={
       title:'Official PDF download',
       downloading:'Preparing secure download…',
       started:'Download started. You can close this tab.',
+      retry:'Download again',
       failed:'The download could not be completed.'
     },
     language:{

@@ -80,6 +80,7 @@ test('PDF_URL downloads the private authenticated PDF without incident navigatio
   assert.ok(f.events.some(x=>x.startsWith('clean:')&&!x.includes('viewPdf')&&!x.includes('openIncident')));
   assert.ok(f.app.innerHTML.includes('mailPdf.title'));
   assert.equal(f.statusElement.textContent,'mailPdf.started');
+  assert.equal(f.retry.hidden,false,'manual fallback stays available if browser blocks automatic download');
   assert.equal(f.events.some(x=>x.startsWith('navigate:')),false);
 });
 test('CASE_URL and invalid PDF links do not initiate download',async()=>{
