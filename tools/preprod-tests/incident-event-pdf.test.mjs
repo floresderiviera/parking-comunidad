@@ -198,7 +198,7 @@ test('closure without PDF or frozen document must remain pending as failed, no s
 });
 test('sealed closure can use authenticated on-demand PDF link when allowed',async()=>{
   const f=fixture({event_type:'incident.closed',state_label:'Cerrada',
-    event_snapshot:{official_document:{schema:'parking-official-document-v1'}}},{incident:{state:'Cerrada'}});
+    event_snapshot:{...row.event_snapshot,official_document:{schema:'parking-official-document-v1'}}},{incident:{state:'Cerrada'}});
   const result=await f.run({documentEnabled:true});
   assert.equal(result.sent,1);
   assert.equal(f.sends[0].attachments.length,0);
