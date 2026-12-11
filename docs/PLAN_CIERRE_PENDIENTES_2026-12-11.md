@@ -1,0 +1,62 @@
+# Registro único de pendientes y criterios de cierre — QR Parking Comunidad
+**Corte:** 11/12/2026. **Referencia:** [estado operativo vigente](ESTADO_OPERATIVO_2026-12-11.md).
+**Finalidad:** cerrar temas con evidencia, no reabrir auditorías generales ni confundir PR fusionado con producción operativa. Este registro es de seguimiento y **no autoriza** envío de mensajes, cambio de secretos, Cron, migraciones, merge ni despliegue.
+
+## Regla de seguimiento
+Cada tema tiene un ID estable, prioridad, estado, prueba de cierre y dependencia. Marcar **CERRADO** solo cuando exista evidencia con SHA/versión desplegada y, donde proceda, prueba funcional real. Cuando se cierre, registrar fecha, resultado y evidencia en este mismo archivo. Las cantidades de Supabase son una fotografía del 11/12 y pueden cambiar.
+
+| ID | Prioridad | Tema | Situación al corte | Criterio objetivo de cierre |
+|---|---|---|---|---|
+| N-01 | P0 | Aprobación del inventario de abiertas | **EN REVISIÓN**: 54 abiertas; 14 live/approved/pending, 6 recovery/held/pending, 34 sin dispatch | Lista exacta por ID, motivo, foto original íntegra, estado actual, destinatarios Para/CC, notificaciones y reservas previas, excepciones clasificadas; revisión antes del envío |
+| N-02 | P0 | Resolver los 34 casos sin dispatch | **BLOQUEADO TÉCNICAMENTE**: vía #128 solo procesa eventos existentes | Ruta histórica explícita e idempotente, sin fabricar snapshots ni alterar expediente, con CI y prueba sin correo; los casos no acreditables se documentan como excepción |
+| N-03 | P0 | Revisar los seis `recovery/held` | **RETENIDOS** por diseño | Decisión expresa **por ID** con evidencias, destinatarios y coherencia, sin aprobar todas las retenidas automáticamente |
+| N-04 | P0 | Revisar 14 `live` y excepciones | **PENDIENTE**; `9153LZW` y `HM269WD` presentan cambios; `OUG942` requiere distinguir dos hechos | Conjunto concreto de IDs aptos, excluidos y motivos; evitar mensajes obsoletos, duplicados y cambios de identidad |
+| N-05 | P0 | Enviar una sola vez las aperturas abiertas elegibles | **NO INICIADO**; kill switch vigente y prueba ROOT terminada | Aprobación del contenido, destinatarios y lote; ejecución controlada, reservas idempotentes, conciliación Resend/recepción, reporte enviado/excluido/error sin reintentar ambiguos |
+| N-06 | P0 | Activar cuatro avisos de eventos futuros | **CÓDIGO PREPARADO / OPERACIÓN BLOQUEADA**; corte independiente conocido `2026-12-11T11:53:35.246Z` | Edge remota y gates verificados, aprobación específica, casos representativos de apertura/cierre/solicitud creada/resuelta recibidos y auditados, Cron/rollback comprobado |
+| N-07 | P1 | Activar informe semanal con XLSX | **PENDIENTE**; opt-in independiente | XLSX correcto de semana real y destinatarios admin, una sola entrega validada, sin reenvíos históricos ni adjuntos inexistentes |
+| N-08 | P1 | Confirmar automatización documental exclusivamente donde haga falta | **SIN ACCIÓN AUTORIZADA**; PDF existente descarga correctamente, `20261209183000` no aplicada | Demostrar si cierres futuros requieren preparación server-side y resolver solo esa dependencia, reutilizando el PDF oficial; no reconstruir/rediseñar PDFs |
+| D-01 | P1 | Sincronizar todos los Markdown y manuales ES/EN | **EN CURSO:** PR [#129](https://github.com/floresderiviera/parking-comunidad/pull/129) Draft, fuentes ES/EN actualizadas en rama | Contexto, decisiones, runbooks y manuales sin afirmaciones de despliegue obsoletas; revisión de diff; CI; PR fusionado tras revisión |
+| D-02 | P1 | Regenerar PDF/DOCX de manuales dentro de la aplicación | **PENDIENTE**; el botón en `assets/js/auth-navigation.js` abre los PDF ES/EN del repositorio | Dos DOCX fuentes y dos PDF regenerados desde contenido actual; render/QA visual, enlaces operativos PRE en ambos idiomas; PRO después de promoción separada |
+| R-01 | P1 | Promoción PRE → PRO | **BLOQUEADA:** PR [#125](https://github.com/floresderiviera/parking-comunidad/pull/125) Draft, conflicto de merge | Diff revisado, conflictos resueltos, tests/Smoke PRE/PRO, plan de reversión y promoción aprobada; no mezclar con cutover Sheets |
+| Q-01 | P2 | Intercambio rápido de vehículos desde Inicio | **PARCIAL:** PR #127 fusionado en PRE; backend QR/slots y reglas aplicados | Prueba E2E ROOT/OWNER/CONTROL relevante, QR conservado y Desasignado sin permiso; confirmación real PRE, luego PRO según release |
+| M-01 | P2 | Operación ROOT sobre incidencias (casos reales) | **IMPLEMENTADO PERO NO ACEPTADO E2E:** SQL ROOT #115 aplicado | Validar una corrección/unificación expresamente aprobada con auditoría y no pérdida de fotos; no repetir cierres históricos ni tocar casos reales sin visto bueno |
+| B-01 | P2 | Backups cifrados fuera de Supabase | **DRAFT:** PR [#41](https://github.com/floresderiviera/parking-comunidad/pull/41) | Seguridad, restauración verificable, retención y puesta en marcha aprobada; no confundir código de backup con backup operativo |
+| C-01 | P3 | Motor de cumplimiento v2 | **DRAFT aislado:** PR [#10](https://github.com/floresderiviera/parking-comunidad/pull/10) | Política funcional aceptada, persistencia SQL versionada, paridad y UI, pruebas E2E antes de activación |
+| L-01 | P3 | Corte legado Sheets/Apps Script → Supabase | **NO AUTORIZADO**; el proyecto PRE no implica cutover | Reconciliación XLSX fresca, freeze, restauración y plan GO/NO-GO explícitos, paridad de QR físicos, login, roles e informes |
+
+## Finalizado: no volver a reabrir sin incidencia nueva
+- [x] Cinco plantillas Resend y preflight de metadatos/variables 5/5 según comprobación previa; no significa entrega general.
+- [x] Prueba ROOT **1321LBC** recibida por el buzón técnico autorizado sin CC, fotografía y datos correctos; flag `PARKING_TEST_MAIL_ENABLED=false` y cuatro permisos temporales retirados; no repetir.
+- [x] El operador confirmó redirección y descarga del PDF oficial desde la app. **No** rediseñar PDFs ni aplicar `20261209183000` por rutina.
+- [x] PR #123 (temporales), #126 (QR individual y slots) y #127 (acceso a intercambio desde Inicio PRE) fusionados; migraciones de #123/#126 aplicadas según evidencias previas. Pruebas E2E específicas y difusión PRO se siguen aparte.
+- [x] Casos administrativos `2004MRX` y `4773HLR` ya regularizados; no repetir acciones ni liberar correos de cierre held automáticamente.
+
+## Ruta crítica de notificaciones
+`N-01` → `N-02 / N-03 / N-04` → `N-05` (recuperación del conjunto de abiertas **elegibles**) → `N-06` (futuros) → `N-07` (semanal).
+`N-08` se desbloquea **solo si** se demuestra que es dependencia para cierres automáticos, sin reabrir la descarga manual que ya funciona.
+
+**No son 54 correos autorizados:** 54 es la población inicial de expedientes abiertos observados. El número enviable se determina por seguridad y evidencias, y puede ser inferior. La regla es un aviso por **incidencia válida no notificada**, no por matrícula; debe permanecer Abierta al ejecutar.
+
+## Registro de cierre de cada ID
+```text
+ID:
+Estado: PENDIENTE | EN REVISIÓN | BLOQUEADO | VALIDANDO | CERRADO
+Evidencia código/CI:
+Versión desplegada:
+Prueba funcional (PRE / PRO):
+Autorización requerida/obtenida:
+Fecha y resultado:
+Pendiente derivado (si procede):
+```
+
+## Siguientes tres cierres sin abrir nuevos frentes
+1. Congelar el inventario exacto por ID de las 54 abiertas y clasificar `14 / 6 / 34` con destinatarios y excepción; generar lista **apta / revisar / excluir**. SQL solo lectura primero.
+2. Implementar la ruta mínima de recuperación de los 34 sin dispatch y validar con datos sintéticos, **sin mutar Supabase ni enviar**.
+3. Revisar el lote final, solicitar autorización explícita y ejecutar envío controlado y reconciliado. Después continuar con N-06 y N-07. Documentación D-01/D-02 puede avanzar en paralelo sin retrasar notificaciones.
+
+## Puntos de referencia
+- [Estado real](ESTADO_OPERATIVO_2026-12-11.md)
+- [Recuperación por ID](REVIEWED_OPEN_INCIDENT_MAIL_BACKLOG_2026-12-11.md)
+- [Manual de email ROOT](MAIL_ROOT_ONE_SHOT_TEST_2026-12-11.md)
+- [Checklist de activación](NOTIFICATIONS_ACTIVATION_CHECKLIST.md)
+- [PDF/manuales de usuario](user-manual/README.md)
