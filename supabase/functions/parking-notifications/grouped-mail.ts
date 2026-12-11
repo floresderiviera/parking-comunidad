@@ -16,10 +16,11 @@ export type DeliveryMember={
   user_id:string;community_id:string;email:string;profile_state:string;
   membership_state:string;roles:string[];
 };
-export type GroupedEmail=ResendMail & {recipient:string;cc:string[];template:ResendTemplate};
+export type GroupedEmail=ResendMail & {recipient:string;cc:string[];template?:ResendTemplate};
 
 const aliases:Record<GroupedEventType,string>={
   'incident.created':'incident-notification',
+  'incident.corrected':'incident-notification',
   'incident.closed':'incidencia-cerrada',
   'request.created':'parking-request-notice',
   'request.resolved':'solicitud-resuelta',
@@ -144,7 +145,7 @@ export function makeGroupedEmail(
       pdf.searchParams.set('viewPdf','1');
       vars.PDF_URL=pdf.toString();
     }
-    if(eventType==='incident.created'||eventType==='request.created')
+    if(eventType==='incident.created'||eventType==='incident.corrected'||eventType==='request.created')
       vars.CREATED_AT=dateTime(row.event_at);
     if(eventType==='incident.closed')vars.CLOSED_AT=dateTime(row.event_at);
     if(eventType==='request.resolved'){
@@ -156,9 +157,20 @@ export function makeGroupedEmail(
       event.resolution=state==='Aprobada'?'approved':'rejected';
     }
   }
+  if(eventType==='incident.corrected'){
+    if(!caseFields||!('observedPlate' in caseFields))
+      throw new Error('Verified corrected incident fields required');
+    // Sixth corrective event uses a standalone, explicitly labelled email.
+    // The five published Resend templates remain unchanged.
+    event.plate=must(caseFields.plate,'plate');
+    event.dwelling=must(caseFields.dwelling,'dwelling');
+    event.registrationAt=dateTime(row.event_at);
+  }
   return {
     outboxId:row.id,
     ...resolveGroupedRecipients(row.owner_user_id,members,row.community_id),
-    event,template:{id:aliases[eventType],variables:vars},attachments:[]
+    event,
+    ...(eventType==='incident.corrected'?{}:{template:{id:aliases[eventType],variables:vars}}),
+    attachments:[]
   };
 }

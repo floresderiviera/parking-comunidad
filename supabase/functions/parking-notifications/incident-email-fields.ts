@@ -92,14 +92,14 @@ export function historicalDwellingLabel(row:Row,members:Member[],originalTo:stri
 }
 export async function resolveIncidentEmailFields(service:any,row:Row,members:Member[],
   originalTo:string):Promise<IncidentEmailFields>{
-  if(!['incident.created','incident.closed'].includes(row.event_type))
+  if(!['incident.created','incident.closed','incident.corrected'].includes(row.event_type))
     throw new Error('Not an incident email event');
   const incident=value<Row|null>(await service.from('incidents')
     .select('id,community_id,dwelling_id,vehicle_id,dwelling_attributed_late,dwelling_attributed_at,responsible_at_event_user_id,created_at')
     .eq('community_id',row.community_id).eq('id',row.entity_id).maybeSingle(),
     'incident identity');
   if(!incident)throw new Error('Incident not found for email identity');
-  const createdAt=String(row.event_type==='incident.created'?row.event_at:incident.created_at||'');
+  const createdAt=String(row.event_type!=='incident.closed'?row.event_at:incident.created_at||'');
   if(!createdAt||!Number.isFinite(Date.parse(createdAt)))throw new Error('Missing original registration time');
   if(row.event_type==='incident.closed'&&Date.parse(createdAt)>Date.parse(row.event_at))
     throw new Error('Closing time precedes original registration');
@@ -114,7 +114,7 @@ export async function resolveIncidentEmailFields(service:any,row:Row,members:Mem
     // Creation dispatch timestamps and owner are captured at INSERT.
     // For closure, require a matching creation dispatch before considering
     // mutable housing information as corroborating (not sealing) evidence.
-    let originalMatch=row.event_type==='incident.created'&&
+    let originalMatch=['incident.created','incident.corrected'].includes(row.event_type)&&
       Date.parse(String(row.event_at))===Date.parse(String(incident.created_at));
     if(row.event_type==='incident.closed'){
       const opening=value<Row|null>(await service.from('parking_notification_dispatch')

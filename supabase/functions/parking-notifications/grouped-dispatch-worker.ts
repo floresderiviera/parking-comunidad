@@ -20,7 +20,7 @@ export type GroupedWorkerSettings={
   documentEnabled?:boolean;
   // Separate, opt-in lane for exact reviewed open incident IDs only.
   // Never uses the automatic future-event selection or the broad manual lane.
-  reviewedOpenIncidentOrigin?:'live'|'recovery'|'reviewed_open'|null;
+  reviewedOpenIncidentOrigin?:'live'|'recovery'|'reviewed_open'|'reviewed_correction'|null;
   reviewedOpenIncidentOnly?:boolean; // mandatory for this dedicated lane
 };
 export type GroupedWorkerDependencies={
@@ -145,7 +145,7 @@ export async function eventMembers(service:any,communityId:string){
 async function verifyCase(service:any,row:Row):Promise<Row|null>{
   if(row.event_type==='weekly.report')return {id:row.entity_id,community_id:row.community_id};
   const table=row.event_type.startsWith('incident.')?'incidents':'requests';
-  const columns=table==='incidents'?'id,community_id,state,created_at,photo_url,type,observed_plate,infraction_plate,merged_into_incident_id':
+  const columns=table==='incidents'?'id,community_id,state,created_at,photo_url,type,observed_plate,infraction_plate,merged_into_incident_id,responsible_at_event_user_id':
     'id,community_id,state,created_at';
   return read<Row|null>(await service.from(table).select(columns)
     .eq('community_id',row.community_id).eq('id',row.entity_id).maybeSingle(),'case existence');
@@ -160,8 +160,29 @@ function recoveryStillEligible(row:Row,incident:Row|null):boolean{
   const when=Date.parse(String(incident.created_at||''));
   return Number.isFinite(when)&&when>=Date.parse(RECOVERY_START)&&when<Date.parse(RECOVERY_END);
 }
+async function correctionSourceValid(service:any,row:Row,incident:Row|null):Promise<boolean>{
+  if(row.event_type!=='incident.corrected')return true;
+  if(row.origin!=='reviewed_correction'||!incident||
+     row.event_snapshot?.review_source!=='current_open_correction'||
+     !UUID.test(String(row.event_snapshot?.supersedes_dispatch_id||''))||
+     row.owner_user_id!==incident.responsible_at_event_user_id)
+    return false;
+  const source=read<Row|null>(await service.from('parking_notification_dispatch')
+    .select('id,entity_id,community_id,event_type,origin,state,release_state,owner_user_id,event_at,type_label,event_snapshot,sent_at,provider_message_id,last_error')
+    .eq('id',row.event_snapshot.supersedes_dispatch_id)
+    .eq('community_id',row.community_id).eq('entity_id',row.entity_id)
+    .eq('event_type','incident.created').eq('origin','live').maybeSingle(),
+    'correction source');
+  const stale=source&&/^INCIDENT_(TYPE|OBSERVED_PLATE|INFRACTION_PLATE)_CHANGED$/.test(
+    String(incidentDispatchConsistency(source,incident).reason||''));
+  return Boolean(source&&source.state==='obsolete'&&source.release_state==='approved'&&
+    source.last_error==='SUPERSEDED_BY_REVIEWED_CORRECTION'&&
+    source.sent_at==null&&source.provider_message_id==null&&
+    source.owner_user_id===row.owner_user_id&&
+    Date.parse(String(source.event_at))===Date.parse(String(row.event_at))&&stale);
+}
 async function legacyAlreadySent(service:any,row:Row):Promise<boolean>{
-  if(row.event_type!=='incident.created')return false;
+  if(!['incident.created','incident.corrected'].includes(row.event_type))return false;
   const result=await service.from('parking_notification_outbox').select('id')
     .eq('community_id',row.community_id).eq('event_type','incident.created')
     .eq('entity_id',row.entity_id).eq('state','sent').limit(1);
@@ -236,7 +257,7 @@ export async function processGroupedDispatch(
   const isReviewed=settings.reviewedOpenIncidentOnly===true;
   // Do not silently fall through to the broader manual lane when the backlog
   // gate is enabled but the origin secret is absent, blank or malformed.
-  if((isReviewed&&reviewed!=='live'&&reviewed!=='recovery'&&reviewed!=='reviewed_open')||
+  if((isReviewed&&reviewed!=='live'&&reviewed!=='recovery'&&reviewed!=='reviewed_open'&&reviewed!=='reviewed_correction')||
      (!isReviewed&&reviewed!==null))
     return {mode:'REVIEWED_BACKLOG_NOT_CONFIGURED',sent:0,failed:0,blocked:0};
   if(isReviewed&&(auto||!validGroupedCutoff(newCutoff)||
@@ -252,23 +273,28 @@ export async function processGroupedDispatch(
   // Reviewed historical LIVE: older than new cutoff, newer than legacy cutoff.
   // Reviewed recovery: Dec 7-8, approved individually.
   // Reviewed_open: pre-Dec 7 ONLY, exact-ID historical current-OPEN notification;
-  // created after the new-events cutoff, but NEVER eligible for automatic selection.
+  // reviewed_correction: separately held event with frozen CURRENT corrected identity
+  // and a retired original opening. Neither is eligible for automatic selection.
   // HELD rows never enter any send query.
   let selection=service.from('parking_notification_dispatch').select('*')
     .eq('origin',selectedOrigin).eq('release_state','approved');
   if(auto)selection=selection.in('state',['pending']).in('event_type',types)
     .gte('created_at',liveCutoff).gte('event_at',liveCutoff);
   else if(isReviewed){
-    selection=selection.in('id',ids).eq('event_type','incident.created')
+    selection=selection.in('id',ids)
+      .eq('event_type',reviewed==='reviewed_correction'?'incident.corrected':'incident.created')
       .eq('state','pending').gte('created_at',cutoff);
-    if(reviewed!=='reviewed_open')
+    if(reviewed!=='reviewed_open'&&reviewed!=='reviewed_correction')
       selection=selection.lt('created_at',newCutoff as string);
     selection=reviewed==='recovery'
       ?selection.gte('event_at',RECOVERY_START).lt('event_at',RECOVERY_END)
       :reviewed==='reviewed_open'
         ?selection.lt('event_at',RECOVERY_START)
           .contains('event_snapshot',{review_source:'current_open_reconciliation'})
-        :selection.gte('event_at',cutoff).lt('event_at',newCutoff as string);
+        :reviewed==='reviewed_correction'
+          ?selection.gte('event_at',cutoff)
+            .contains('event_snapshot',{review_source:'current_open_correction'})
+          :selection.gte('event_at',cutoff).lt('event_at',newCutoff as string);
   }else selection=selection.in('id',ids).in('state',['pending','failed','sending'])
     .gte('created_at',cutoff);
   const rows=read<Row[]>(await selection.order('created_at',{ascending:true}).limit(100),'grouped queue')||[];
@@ -282,18 +308,23 @@ export async function processGroupedDispatch(
     const reviewedStart=reviewed==='recovery'?RECOVERY_START:
       reviewed==='reviewed_open'?null:cutoff;
     const reviewedEnd=reviewed==='recovery'?RECOVERY_END:
-      reviewed==='reviewed_open'?RECOVERY_START:(newCutoff as string);
+      reviewed==='reviewed_open'?RECOVERY_START:
+      reviewed==='reviewed_correction'?null:(newCutoff as string);
     if(!Number.isFinite(createdTime)||createdTime<Date.parse(liveCutoff)||
        row.release_state!=='approved'||row.origin!==selectedOrigin||
        (auto&&(row.state!=='pending'||!types.includes(row.event_type)||
           !Number.isFinite(eventTime)||eventTime<Date.parse(liveCutoff)))||
-       (isReviewed&&(row.event_type!=='incident.created'||row.state!=='pending'||
-          (reviewed!=='reviewed_open'&&createdTime>=Date.parse(newCutoff as string))||
+       (isReviewed&&(row.event_type!==(reviewed==='reviewed_correction'?'incident.corrected':'incident.created')||
+          row.state!=='pending'||
+          (reviewed!=='reviewed_open'&&reviewed!=='reviewed_correction'&&
+            createdTime>=Date.parse(newCutoff as string))||
           !Number.isFinite(eventTime)||
           (reviewedStart!==null&&eventTime<Date.parse(reviewedStart))||
-          eventTime>=Date.parse(reviewedEnd)||
+          (reviewedEnd!==null&&eventTime>=Date.parse(reviewedEnd))||
           (reviewed==='reviewed_open'&&
-            row.event_snapshot?.review_source!=='current_open_reconciliation')))){
+            row.event_snapshot?.review_source!=='current_open_reconciliation')||
+          (reviewed==='reviewed_correction'&&
+            row.event_snapshot?.review_source!=='current_open_correction')))){
       blocked++;continue;
     }
     const now=Date.now();
@@ -306,14 +337,19 @@ export async function processGroupedDispatch(
       .eq('origin',selectedOrigin).eq('release_state','approved').gte('created_at',liveCutoff);
     if(auto)claimQuery=claimQuery.in('event_type',types).gte('event_at',liveCutoff);
     if(isReviewed){
-      claimQuery=claimQuery.eq('event_type','incident.created');
-      if(reviewed!=='reviewed_open')claimQuery=claimQuery.lt('created_at',newCutoff as string);
+      claimQuery=claimQuery.eq('event_type',
+        reviewed==='reviewed_correction'?'incident.corrected':'incident.created');
+      if(reviewed!=='reviewed_open'&&reviewed!=='reviewed_correction')
+        claimQuery=claimQuery.lt('created_at',newCutoff as string);
       if(reviewed!=='reviewed_open')
         claimQuery=claimQuery.gte('event_at',reviewed==='recovery'?RECOVERY_START:cutoff);
-      claimQuery=claimQuery.lt('event_at',reviewed==='recovery'?RECOVERY_END:
-        reviewed==='reviewed_open'?RECOVERY_START:(newCutoff as string));
+      if(reviewed!=='reviewed_correction')
+        claimQuery=claimQuery.lt('event_at',reviewed==='recovery'?RECOVERY_END:
+          reviewed==='reviewed_open'?RECOVERY_START:(newCutoff as string));
       if(reviewed==='reviewed_open')
         claimQuery=claimQuery.contains('event_snapshot',{review_source:'current_open_reconciliation'});
+      if(reviewed==='reviewed_correction')
+        claimQuery=claimQuery.contains('event_snapshot',{review_source:'current_open_correction'});
     }
     const claim=await claimQuery.select('id').maybeSingle();
     if(claim.error||!claim.data)continue;
@@ -332,9 +368,10 @@ export async function processGroupedDispatch(
         blocked++;continue;
       }
       if(!caseRow||!recoveryStillEligible(row,caseRow)||
+          !await correctionSourceValid(service,row,caseRow)||
           await legacyAlreadySent(service,row)||
-          (row.event_type==='incident.created'&&caseRow.state!=='Abierta')){
-        if(row.event_type.endsWith('.created')){
+          (['incident.created','incident.corrected'].includes(row.event_type)&&caseRow.state!=='Abierta')){
+        if(row.event_type==='incident.created'||row.event_type==='incident.corrected'){
           const result=await service.from('parking_notification_dispatch').update({
             state:'obsolete',locked_until:null,
             last_error:'Case missing, incident already closed, or historic notice already sent'
@@ -356,7 +393,7 @@ export async function processGroupedDispatch(
           :await resolveRequestEmailFields(service,row,members,initialTo)
         :undefined;
       const envelope=makeGroupedEmail(row as any,members,appUrl,fields);
-      if(row.event_type==='incident.created')
+      if(row.event_type==='incident.created'||row.event_type==='incident.corrected')
         envelope.attachments=await incidentPhoto(service,row,caseRow);
       else if(row.event_type==='incident.closed'){
         // Keep the PDF link honest: require either canonical bytes or a frozen
@@ -376,9 +413,10 @@ export async function processGroupedDispatch(
       if(row.event_type.startsWith('incident.')){
         const latestCase=await verifyCase(service,row);
         const latestConsistency=incidentDispatchConsistency(row,latestCase);
-        const ineligibleOpening=row.event_type==='incident.created'&&
+        const ineligibleOpening=['incident.created','incident.corrected'].includes(row.event_type)&&
           (latestCase?.state!=='Abierta'||await legacyAlreadySent(service,row)||
-           !recoveryStillEligible(row,latestCase));
+           !recoveryStillEligible(row,latestCase)||
+           !await correctionSourceValid(service,row,latestCase));
         if(!latestConsistency.consistent||ineligibleOpening||
            (row.event_type==='incident.closed'&&latestCase?.state!=='Cerrada')){
           const retired=await service.from('parking_notification_dispatch').update({
