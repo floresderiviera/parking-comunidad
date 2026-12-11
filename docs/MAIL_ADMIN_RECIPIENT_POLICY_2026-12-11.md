@@ -160,3 +160,19 @@ supabase secrets set \
 Si la dirección del propietario coincide con Administración, enviar una sola vez (sin CC duplicado). Para solicitudes, incluir matrícula, vivienda, fecha/hora y resultado cuando corresponda, manteniendo las plantillas existentes. Esta regla ya está centralizada en `supabase/functions/parking-notifications/grouped-mail.ts` mediante `resolveGroupedRecipients`, reutilizado por `makeGroupedEmail` para los cuatro tipos. **No se precisa un cambio funcional adicional de destinatarios.**
 
 **Precaución operativa:** los 15 registros anteriores de solicitudes están en `parking_notification_outbox` (cola legacy), no son 15 eventos nuevos ni deben liberarse por activar la nueva cola. La ausencia actual de filas `request.*` agrupadas requiere verificar la antigüedad de las dos solicitudes y el trigger `parking_grouped_request_events` antes de activar la automatización futura. El circuito de recuperación histórica de aperturas continúa separado.
+
+
+## Confirmación del informe semanal y cierre del diagnóstico de solicitudes — 11/12/2026
+
+**Decisión expresa del operador:** el correo del Excel semanal se enviará **exclusivamente** a `info@serviciosintegralescymagest.com`, único buzón ADMIN operativo. **No habrá CC** ni envíos a los otros dos ADMIN ni a propietarios para `weekly.report`. Los otros ADMIN conservarán sin cambios sus permisos de acceso a la aplicación. La descarga manual del XLSX permanece independiente de la difusión por correo. El worker agrupa un mensaje por evento y adjunta el informe `.xlsx` desde el objeto privado verificado. `grouped-mail.ts` fuerza `owner_user_id=null` al resolver destinatarios de `weekly.report`, con lo que siempre selecciona solo Administración; `PARKING_GROUPED_WEEKLY_AUTO_ENABLED=false` sigue vigente hasta completar QA de XLSX, semana exacta, antiduplciación, destinatario y cuota. **Confirmar la política no constituye autorización de activación.**
+
+**Resultado aportado por el operador sobre dos solicitudes de reactivación de vehículo, ambas `Aprobada`:**
+
+| Solicitud | Creada Madrid | Resuelta Madrid | Eventos agrupados | Filas legacy | Trigger activo |
+|---|---|---|---:|---:|---|
+| `f0413858-3871-42ae-99b8-7b6213ec7479` | 04/12/2026 01:37:24 | 04/12/2026 01:38:02 | 0 | 5 | sí |
+| `e62eb4e9-1c59-49ff-840d-5c8ebb9ed924` | 08/12/2026 06:43:41 | 08/12/2026 14:55:34 | 0 | 5 | sí |
+
+**Causa explicada por el código:** la función `private.parking_emit_grouped_request()`, incluida en `supabase/migrations/20261209003000_grouped_dispatch_producers_recovery.sql`, sale sin crear dispatch para eventos anteriores a **`2026-12-08T19:27:09.000Z`**. Tanto las creaciones como las resoluciones anteriores ocurrieron antes de esa frontera. El operador comprobó `parking_grouped_request_events` activo en remoto. Por tanto **cero eventos agrupados para estas dos solicitudes es coherente con la cuarentena histórica**, no prueba un defecto del productor. Los 5+5 registros de outbox legacy para estos IDs son auditoría; no reactivar la cola vieja. La consulta total previa dio 15 registros legacy de solicitudes en toda la comunidad, mientras estos dos IDs relacionan 10; los otros 5 requieren identificación solo si se audita legado, sin necesidad de enviar correo.
+
+**Pendiente de cierre operacional:** una prueba controlada con solicitud futura, una apertura/cierre de incidencia futura y un informe semanal con XLSX real, sin reutilizar ni alterar eventos antiguos. Fijar corte futuro estricto y mantener `PARKING_GROUPED_NEW_EVENTS_ENABLED=false` y `PARKING_GROUPED_WEEKLY_AUTO_ENABLED=false` hasta validar sus circuitos de forma independiente. La recuperación de las 26 incidencias históricas sigue en modo automático bajo control de cuotas; la última respuesta verificada del tick a las 20:45 Madrid mostró `quotaDeferred=1`, sin envío/error.
