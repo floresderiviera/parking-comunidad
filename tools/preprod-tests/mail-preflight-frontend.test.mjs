@@ -8,7 +8,7 @@ const router=fs.readFileSync(new URL('../../assets/js/supabase/router.js',import
 const edge=fs.readFileSync(new URL('../../supabase/functions/parking-notifications/index.ts',import.meta.url),'utf8');
 const bundle=fs.readFileSync(new URL('../../assets/js/app.bundle.js',import.meta.url),'utf8');
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const context={esc,console};
+const context={esc,console,uiText:text=>text};
 vm.createContext(context);
 vm.runInContext(ui,context);
 const aliases=[
