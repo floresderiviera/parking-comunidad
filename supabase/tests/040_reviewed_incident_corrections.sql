@@ -67,7 +67,7 @@ select throws_ok($$ select * from private.parking_prepare_corrected_incidents(
        'ab400000-0000-4000-8000-000000000002'::uuid]) $$,
  'Correction incidents changed or invalid: selected 2, eligible 0',
  'already prepared cases cannot be duplicated');
-update public.incidents set type='Otro motivo corregido'
+update public.incidents set type='QR no presentado'
  where id='ab400000-0000-4000-8000-000000000002';
 select throws_ok($$ select private.parking_approve_corrected_incidents(
  'ab300000-0000-4000-8000-000000000001',
