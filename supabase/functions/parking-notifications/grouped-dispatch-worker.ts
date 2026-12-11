@@ -267,6 +267,7 @@ export async function processGroupedDispatch(
       ?selection.gte('event_at',RECOVERY_START).lt('event_at',RECOVERY_END)
       :reviewed==='reviewed_open'
         ?selection.lt('event_at',RECOVERY_START)
+          .contains('event_snapshot',{review_source:'current_open_reconciliation'})
         :selection.gte('event_at',cutoff).lt('event_at',newCutoff as string);
   }else selection=selection.in('id',ids).in('state',['pending','failed','sending'])
     .gte('created_at',cutoff);
@@ -311,6 +312,8 @@ export async function processGroupedDispatch(
         claimQuery=claimQuery.gte('event_at',reviewed==='recovery'?RECOVERY_START:cutoff);
       claimQuery=claimQuery.lt('event_at',reviewed==='recovery'?RECOVERY_END:
         reviewed==='reviewed_open'?RECOVERY_START:(newCutoff as string));
+      if(reviewed==='reviewed_open')
+        claimQuery=claimQuery.contains('event_snapshot',{review_source:'current_open_reconciliation'});
     }
     const claim=await claimQuery.select('id').maybeSingle();
     if(claim.error||!claim.data)continue;
