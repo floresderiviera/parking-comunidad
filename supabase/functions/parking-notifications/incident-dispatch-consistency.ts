@@ -17,7 +17,7 @@ export function incidentDispatchConsistency(
   dispatch:RecordRow,incident:RecordRow|null|undefined
 ):IncidentDispatchConsistency{
   const kind=String(dispatch.event_type||'');
-  if(kind!=='incident.created'&&kind!=='incident.closed')return ok;
+  if(kind!=='incident.created'&&kind!=='incident.closed'&&kind!=='incident.corrected')return ok;
   if(!incident)return reject('INCIDENT_MISSING');
   if(incident.merged_into_incident_id)return reject('INCIDENT_MERGED');
   if(incident.community_id!==dispatch.community_id||

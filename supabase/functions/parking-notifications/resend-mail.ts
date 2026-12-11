@@ -1,8 +1,9 @@
 // Server-only Resend transport. No alternate provider fallback and no retries.
 // Resend idempotency is 24 hours; durable outbox locks remain mandatory.
 export type NotificationEvent = {
-  eventType:'incident.created'|'incident.closed'|'request.created'|'request.resolved'|'weekly.report';
+  eventType:'incident.created'|'incident.corrected'|'incident.closed'|'request.created'|'request.resolved'|'weekly.report';
   reference?:string;type?:string;status?:string;caseUrl?:string;resolution?:'approved'|'rejected';
+  plate?:string;dwelling?:string;registrationAt?:string;
 };
 export type NotificationAttachment={filename:string;content:string;content_id?:string;content_type?:string};
 export type ResendTemplate={id:string;variables:Record<string,string|number>};
@@ -17,6 +18,7 @@ const DISPLAY='Parking Comunidad · No responder';
 // must come from the trusted worker, never from browser-submitted email fields.
 const REQUIRED_TEMPLATE_VARIABLES:Record<NotificationEvent['eventType'],string[]>={
   'incident.created':['REFERENCE','INCIDENT_TYPE','PLATE','DWELLING','CREATED_AT','CASE_URL'],
+  'incident.corrected':[], // No dashboard template: explicit corrected-content mail.
   'incident.closed':['REFERENCE','INCIDENT_TYPE','PLATE','DWELLING','CREATED_AT','CLOSED_AT','CASE_URL','PDF_URL'],
   'request.created':['REFERENCE','REQUEST_TYPE','PLATE','DWELLING','CREATED_AT','CASE_URL'],
   'request.resolved':['REFERENCE','REQUEST_TYPE','PLATE','DWELLING','CREATED_AT','RESOLVED_AT','RESULT','CASE_URL'],
@@ -45,6 +47,7 @@ export function renderResendMail(event:NotificationEvent){
   const name=event.eventType;
   const titles:Record<string,string>={
     'incident.created':'Nueva incidencia registrada',
+    'incident.corrected':'Aviso de incidencia con datos corregidos',
     'incident.closed':'Incidencia cerrada',
     'request.created':'Nueva solicitud registrada',
     'request.resolved':event.resolution==='approved'?'Solicitud aprobada':'Solicitud rechazada',
@@ -63,6 +66,10 @@ export function renderResendMail(event:NotificationEvent){
     event.reference?'Referencia: '+event.reference:'',
     event.type?'Tipo: '+event.type:'',
     event.status?'Estado: '+event.status:'',
+    name==='incident.corrected'?'Este aviso refleja los datos revisados de una incidencia que no había sido notificada.':'',
+    name==='incident.corrected'?'Matrícula: '+event.plate:'',
+    name==='incident.corrected'?'Vivienda: '+event.dwelling:'',
+    name==='incident.corrected'?'Fecha de registro: '+event.registrationAt:'',
     'Consulta los detalles desde Parking Comunidad con tu sesión.',
     '',
     'Este mensaje es automático. No respondas a esta dirección.'
@@ -75,6 +82,14 @@ export function renderResendMail(event:NotificationEvent){
     event.reference?'<p><strong>Referencia:</strong> '+escapeHtml(event.reference)+'</p>':'',
     event.type?'<p><strong>Tipo:</strong> '+escapeHtml(event.type)+'</p>':'',
     event.status?'<p><strong>Estado:</strong> '+escapeHtml(event.status)+'</p>':'',
+    name==='incident.corrected'
+      ?'<p>Este aviso refleja los datos revisados de una incidencia que no había sido notificada.</p>'+
+        '<p><strong>Matrícula:</strong> '+escapeHtml(event.plate)+'</p>'+
+        '<p><strong>Vivienda:</strong> '+escapeHtml(event.dwelling)+'</p>'+
+        '<p><strong>Fecha de registro:</strong> '+escapeHtml(event.registrationAt)+'</p>'+
+        '<p><img src="cid:incident-photo" alt="Fotografía original de la incidencia" style="max-width:100%;height:auto"></p>'
+      :'',
+
     '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0"><tr><td bgcolor="#104c3f" style="background:#104c3f;border-radius:6px;text-align:center">'+
       '<a href="'+escapeHtml(link)+'" style="display:inline-block;padding:15px 25px;color:#ffffff;background:#104c3f;border-radius:6px;text-decoration:none;font-family:Arial,sans-serif;font-size:15px;font-weight:bold">Abrir Parking Comunidad</a>'+
       '</td></tr></table>',
@@ -103,6 +118,13 @@ export function validateResendInput(mail:ResendMail,config:ResendConfig){
     throw new Error('Invalid CC recipient');
   const destinations=[to,...cc.map(address=>address.trim().toLowerCase())];
   if(new Set(destinations).size!==destinations.length)throw new Error('Duplicate email destination');
+  if(mail.event.eventType==='incident.corrected'){
+    if(mail.template!==undefined)throw new Error('Corrected incident must use dedicated rendered message');
+    for(const key of ['plate','dwelling','registrationAt'] as const){
+      const val=mail.event[key];
+      if(!val||val.length>500||/[<>\r\n]/.test(val))throw new Error('Invalid corrected incident field: '+key);
+    }
+  }
   if(mail.template!==undefined){
     const t=mail.template;
     if(!t||typeof t.id!=='string'||!/^([a-z0-9][a-z0-9-]{2,79}|[0-9a-f]{8}-[0-9a-f-]{27,})$/i.test(t.id))
@@ -128,7 +150,8 @@ export function validateResendInput(mail:ResendMail,config:ResendConfig){
     }
   }
   if(!Array.isArray(mail.attachments)||mail.attachments.length>1)throw new Error('Invalid attachments');
-  const photo=mail.event.eventType==='incident.created'&&mail.template!==undefined;
+  const photo=(mail.event.eventType==='incident.created'&&mail.template!==undefined)||
+    mail.event.eventType==='incident.corrected';
   const required=photo||mail.event.eventType==='weekly.report';
   if(required!== (mail.attachments.length===1))throw new Error('Invalid attachment count for event');
   for(const a of mail.attachments){

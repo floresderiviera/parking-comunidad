@@ -75,3 +75,13 @@ test('canonical ASCII HMAC preserves complex accents and emoji',async()=>{
     .update([String(ts),nonce,'mail.outbox.send',signed.payloadJson].join('\n'),'utf8').digest('hex');
   assert.equal(signed.signature,expected);
 });
+
+test('corrected incident is Resend-only even with one recipient and explicit rejection',async()=>{
+  let backup=0;
+  const corrected={...mail,event:{...mail.event,eventType:'incident.corrected'}};
+  await assert.rejects(sendWithPrimaryFailover(corrected,config,{
+    resend:async()=>{throw new ResendDefinitelyRejectedError(403);},
+    mailapp:async()=>{backup++;throw Error('Correction must not reach bridge');}
+  }),/lacks correction\/CC\/template parity/);
+  assert.equal(backup,0);
+});
