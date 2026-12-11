@@ -75,3 +75,13 @@ La importación Sheet→Supabase y Auth JIT están validados históricamente en 
 ## ADR-23 — 11/12/2026: documentación obligatoria en el mismo PR
 
 Cada cambio funcional debe actualizar el manual **en español e inglés** y los Markdown pertinentes: contexto, decisión ADR, modelo/arquitectura si procede, runbook, pruebas y despliegue. El estado `código en PR`, `CI`, `merge`, `migración aplicada` y `funcionalidad disponible` se documenta por separado. Los PDF/DOCX del manual requieren regeneración y verificación visual cuando cambia el Markdown; mientras no se actualicen deben indicarse como históricos, para evitar instrucciones contradictorias.
+
+## ADR-24 — 11/12/2026: intercambio desde Inicio, por vivienda, sin lógica de negocio duplicada
+
+**Decisión UX:** situar el acceso «Intercambiar vehículos» en **Inicio → Mis viviendas**, dentro de cada tarjeta de vivienda activa que tenga al menos un vehículo Desasignado con QR activo. Esta ubicación conecta el cambio con las plazas que muestra el resumen y evita mezclar vehículos de viviendas distintas. No añadir una tarjeta global que pierda el contexto de la vivienda.
+
+**Interacción:** seleccionar un coche en reserva, elegir Slot 1/2 y revisar qué matrícula ocupa ese slot; confirmar el desplazamiento del vehículo anterior. Reutilizar `ownerAssignSlot` y `assignVehicleSlot`; no crear nuevas tablas, RPC ni permisos. Refrescar el estado/ocupante antes del envío para proteger contra formularios obsoletos; el backend conserva las restricciones autoritativas.
+
+**QR:** entrante y saliente conservan la identidad QR individual, salvo que su QR estuviera revocado, caso que queda excluido. Desasignado no tiene permiso de estacionamiento. No permitir Suspendido, Baja, Moto ni matrículas temporales como candidatos.
+
+**Estado:** implementación únicamente en rama PRE de interfaz, pendiente de CI, PR, merge y E2E; documentación ES/EN y contexto actualizados conjuntamente. PDF/DOCX originales siguen pendientes de sincronización.

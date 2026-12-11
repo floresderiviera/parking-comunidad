@@ -40,3 +40,9 @@ Manual de operación: [español](user-manual/Manual_Usuario_Parking_Comunidad_ES
 La migración `20261028010300_business_helpers.sql` creó el trigger `vehicles_normalize_state_fields` que, al ejecutarse **después** de `trg_vehicle_authorization_rules`, volvía a poner `qr_token=NULL` a cualquier Desasignado. El PR #126 elimina **solo el trigger contradictorio** y mantiene en `public.apply_vehicle_authorization_rules()` la normalización de Moto, Desasignado, Suspendido y Baja. No se suprime la comprobación de autorización ni los triggers de auditoría.
 
 **Evidencia:** ejecución [GitHub CI aislada 48788040965](https://github.com/floresderiviera/parking-comunidad/actions/runs/48788040965): frontend y base de datos correctos después de resolver el conflicto; `pgTAP 038` comprueba ausencia del trigger antiguo y estabilidad del QR. La nueva migración `20261211143000` sigue **sin aplicarse** al Supabase compartido.
+
+## Mejora UX: intercambio por vivienda desde el Inicio del propietario
+
+La lógica transaccional y el contrato de QR ya están instalados en el Supabase compartido (migración `20261211143000` registrada). La siguiente mejora, **todavía no fusionada**, añade un acceso directo en la tarjeta de cada vivienda de Inicio cuando tiene un vehículo Desasignado con QR vigente. Selección de la matrícula de reserva → elegir Slot 1/2 en el formulario reutilizado → confirmar el coche saliente → actualizar el resumen. No añade SQL ni afecta a Resend.
+
+El cliente revalida el estado/ocupante antes del envío y la RPC verifica permisos/estado/slot. Ambos QR se conservan. Se incluye el manual ES/EN y una comprobación estructural de Inicio. **E2E con coches reales pendiente** y no autorizado por la creación del PR.

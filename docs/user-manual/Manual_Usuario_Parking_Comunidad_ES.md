@@ -1,7 +1,7 @@
 # Manual de usuario — Parking Comunidad (actualización funcional)
 
 **Idioma:** Español · **Fecha editorial:** 11 de diciembre de 2026  
-**Versión:** funcionalidad candidata en PR [#126](https://github.com/floresderiviera/parking-comunidad/pull/126). **Aún no disponible en la aplicación desplegada** hasta validación, merge y migración autorizada.
+**Estado actualizado:** el PR #126 ya está fusionado en `supabase-poc` y la migración `20261211143000` figura aplicada y registrada en el Supabase compartido. **Nuevo acceso de intercambio desde Inicio:** en una rama de mejora pendiente de fusionar. La operación real aún debe validarse de extremo a extremo desde la interfaz.
 
 > Este capítulo es una actualización complementaria del manual de usuario oficial. Los documentos PDF/DOCX conservados en este directorio son ediciones históricas; no asumir que ya reflejan esta funcionalidad hasta regenerarlos. Para operación vigente, comprobar versión de despliegue.
 
@@ -91,3 +91,16 @@ Se mantienen las comprobaciones de vivienda/comunidad, vehículo base activo, vi
 Diseño detallado: [Contrato QR/slots](../VEHICLE_QR_SLOT_EXCHANGE_2026-12-11.md) · [Protección de temporales](../TEMPORARY_PLATE_REGISTERED_GUARD_2026-12-11.md) · [Decisiones ADR-22/23](../DECISIONS.md).
 
 **No usar estas instrucciones para efectuar operaciones reales hasta que el PR #126 esté validado y la migración precisa esté aplicada en el backend autorizado.**
+
+## 11. Acceso directo desde Inicio → Mis viviendas (mejora en revisión)
+
+Se añade una acción **«Intercambiar vehículos» dentro de cada tarjeta de vivienda** cuando existe al menos un coche **Desasignado**, con QR vigente, en una vivienda activa. Si no existen coches en reserva no se muestra el botón. Los coches Suspendidos, de Baja, las motos y los coches con QR revocado no son elegibles.
+
+1. Abrir **Inicio → Mis viviendas** y seleccionar **Intercambiar vehículos** de la vivienda correspondiente.
+2. Elegir la **matrícula del coche en reserva**. Si hay varias, aparecerá una opción por matrícula.
+3. En el formulario **Asignar slot**, escoger Slot 1 o 2, viendo la matrícula que lo ocupa actualmente o si está libre.
+4. Si el slot está ocupado, confirmar explícitamente la matrícula saliente y entrante. El sistema comprueba otra vez los estados y ocupación; si alguien modificó la asignación, **detiene la operación** y exige revisión.
+5. Se usa la operación existente `assignVehicleSlot`; la transacción deja al entrante Activo en el slot elegido, y al saliente Desasignado sin plaza, **conservando los dos QR individuales originales**. No usar Temporales para este intercambio.
+6. Verificar en «Mis vehículos» los nuevos estados y, en CONTROL, que el coche que quedó Desasignado no está autorizado.
+
+**No es un reemplazo de vehículo ni una baja.** No genera QR, no envía correos y no añade una RPC nueva. La mejora está en PR de PRE pendiente de validación, no debe darse por disponible hasta su merge y despliegue. Esta prueba, si se ejecuta con coches reales, **cambia los slots de verdad**.

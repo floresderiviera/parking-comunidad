@@ -22,3 +22,9 @@ La migración de datos y el backend JIT están validados en staging. La aplicaci
 - [Contrato QR y slots](docs/VEHICLE_QR_SLOT_EXCHANGE_2026-12-11.md) · [Protección de temporales](docs/TEMPORARY_PLATE_REGISTERED_GUARD_2026-12-11.md).
 
 **Política documental:** los cambios de comportamiento, estados, permisos, flujos y migraciones deben incluir en el mismo PR las instrucciones ES/EN para usuario, la especificación técnica, la decisión ADR y el estado de despliegue. Un merge no implica aplicación de SQL ni corte Sheet → Supabase.
+
+## Intercambio rápido desde Inicio de propietarios (PRE, en revisión)
+
+La mejora de frontend `feat/owner-home-slot-exchange-20261211` añade **Inicio → Mis viviendas → Intercambiar vehículos** a las tarjetas de viviendas activas con coches Desasignados y QR vigente. Reutiliza el flujo de asignación de Slot 1/2 y confirmación del vehículo saliente; no duplica RPC ni altera SQL. Los QR de ambos coches se conservan y los de reserva **no dan autorización**.
+
+Documentos actualizados en este mismo trabajo: [manual ES](docs/user-manual/Manual_Usuario_Parking_Comunidad_ES.md), [manual EN](docs/user-manual/Community_Parking_User_Manual_EN.md), [ADR-24](docs/DECISIONS.md), [contexto](docs/PROJECT_CONTEXT.md), [contrato QR](docs/VEHICLE_QR_SLOT_EXCHANGE_2026-12-11.md) y [plan de PRE](docs/PREPRODUCTION_TEST_PLAN.md). **No está desplegado hasta fusionar y validar el PR.** PDF/DOCX históricos sin actualizar.
