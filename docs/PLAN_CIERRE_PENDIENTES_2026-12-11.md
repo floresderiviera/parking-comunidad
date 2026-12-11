@@ -236,3 +236,36 @@ Se recibió y revisó de forma privada un CSV de Resend de **15 mensajes del 08�
 **Decisión de seguridad:** **NO liberar 17 cierres ni la apertura pendiente por activar nuevos eventos**. El worker de nuevos eventos exige `origin=live`, `release_state=approved`, `state=pending`, `event_type` permitido y **tanto `created_at` como `event_at` posteriores a `PARKING_GROUPED_NEW_EVENTS_NOT_BEFORE`**. La frontera futura debe ser UTC ISO estricta posterior al corte legado; no usar la antigua frontera `2026-12-11T11:53:35.246Z` si hay eventos intermedios que deban excluirse. Elegir y documentar un corte nuevo, bajo control, antes de activar la opción. No modificar filas previas para satisfacer el filtro.
 
 **Pendiente de comprobación:** que `request.created` y `request.resolved` no salgan en la agrupación NO demuestra ausencia de solicitudes en `public.requests` ni ausencia de la vieja cola `parking_notification_outbox`. Consultar recuento en `requests` y desglose de tiempos `event_at`/ `created_at` de los 18 LIVE pendientes; revisar productores de eventos agrupados si hay solicitudes reales sin dispatch. La recuperación de las 26 `reviewed_open` está habilitada por circuito separado y su último tick comprobado (20:45 Madrid) tuvo `quotaDeferred=1`, sin envío ni error. El envío automático de nuevos y el informe semanal siguen **OFF**.
+
+
+## Diagnóstico de solicitudes y productores — 11/12/2026, continuación
+
+**Resultado SQL read-only del operador:** `solicitudes_registradas=2` en `public.requests`, `eventos_solicitudes_agrupados=0` en `public.parking_notification_dispatch`, `avisos_solicitudes_legacy=15` en `public.parking_notification_outbox` para la comunidad `0068edd8-0a83-4579-a9c1-1a3e099c8512`. **15 representa filas del outbox antiguo por evento/destinatario, no 15 solicitudes distintas**; no liberar ni reenviar esas filas. Estos datos no prueban si el trigger actual está roto: quizá las dos solicitudes preceden a la migración agrupada. La migración versionada `20261209003000_grouped_dispatch_producers_recovery.sql` instala `parking_grouped_request_events` (AFTER INSERT OR UPDATE OF state) y la función `private.parking_emit_grouped_request()`, con `request.created` al INSERT y `request.resolved` cuando estado pasa a `Aprobada` o `Rechazada`; existe test pgTAP `supabase/tests/012_grouped_dispatch_e2e.sql`. La migración `20261209020500_disable_legacy_notification_producers.sql` deshabilita producción legacy, pero preserva 15 filas históricas para auditoría. **Se requiere comprobar instalación REAL en remoto, no inferirla de los archivos GitHub.**
+
+**Consulta read-only para siguiente decisión:**
+
+```sql
+SELECT r.id AS solicitud_id,
+       r.type AS tipo, r.state AS estado,
+       r.created_at AT TIME ZONE 'Europe/Madrid' AS creada_madrid,
+       r.resolved_at AT TIME ZONE 'Europe/Madrid' AS resuelta_madrid,
+       (SELECT COUNT(*) FROM public.parking_notification_dispatch d
+         WHERE d.community_id=r.community_id AND d.entity_id=r.id
+           AND d.event_type IN ('request.created','request.resolved')) AS eventos_agrupados,
+       (SELECT COUNT(*) FROM public.parking_notification_outbox o
+         WHERE o.community_id=r.community_id AND o.entity_id=r.id
+           AND o.event_type IN ('request.created','request.resolved')) AS filas_legacy,
+       (SELECT COUNT(*) FROM public.parking_notification_outbox o
+         WHERE o.community_id=r.community_id AND o.entity_id=r.id
+           AND o.state='sent'
+           AND o.event_type IN ('request.created','request.resolved')) AS legacy_sent,
+       EXISTS (SELECT 1 FROM pg_trigger t
+         WHERE t.tgrelid='public.requests'::regclass
+           AND t.tgname='parking_grouped_request_events'
+           AND NOT t.tgisinternal AND t.tgenabled IN ('O','A')) AS trigger_agrupado_activo
+FROM public.requests r
+WHERE r.community_id='0068edd8-0a83-4579-a9c1-1a3e099c8512'::uuid
+ORDER BY r.created_at;
+```
+
+**Puntos de decisión:** si ambas solicitudes anteceden a la migración agrupada y `trigger_agrupado_activo=true`, cero registros agrupados es coherente y no hay que migrar datos históricos; se valida luego el circuito con un nuevo caso controlado. Si alguna solicitud se creó o resolvió después de la instalación, o el trigger está desactivado, detener activación automática de solicitudes y diagnosticar migraciones/producción. **No activar `PARKING_GROUPED_NEW_EVENTS_ENABLED` ni `PARKING_GROUPED_WEEKLY_AUTO_ENABLED` por este resultado**. Recuperación histórica separada sigue activa con control de cuota.
