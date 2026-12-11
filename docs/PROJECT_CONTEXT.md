@@ -1,3 +1,5 @@
+> **Vigencia (11/12/2026):** conservar el registro historico; [estado operativo actual](ESTADO_OPERATIVO_2026-12-11.md) prevalece para decisiones de release.
+
 # QR Parking Comunidad — contexto técnico y continuidad
 
 > **Corte de evidencias: 2026-12-09 (Europe/Madrid).** Fuente de contexto para personas, Codex y ChatGPT. **No sustituye una comprobación remota actual.** Actualizar cuando cambien código, despliegues o decisiones operativas.
@@ -242,3 +244,6 @@ El CI [48788040965](https://github.com/floresderiviera/parking-comunidad/actions
 - Se añadió revalidación de estado y ocupación antes de confirmar el intercambio para evitar formularios con datos obsoletos. La RPC sigue controlando roles, pertenencia a vivienda y estados.
 - El cambio incluye manuales Markdown ES/EN, prueba de estructura de Inicio, bundle reproducible e instrucciones de aceptación. **No se ha fusionado aún esta rama ni se ha probado con coches reales**; publicar en PRE solo tras CI correcto. `main` y el PR #125 continúan independientes.
 - Cron: la respuesta comprobada a las 14:30 del 11/12 fue HTTP 200, `GROUPED`, `sent=0`, `failed=0`, `dryRun=false`; no había eventos nuevos elegibles. No alterar cola histórica, secretos ni cron por esta funcionalidad.
+
+## Continuidad 11/12/2026 — ROOT cerrado, 54 abiertas
+Prueba ROOT de `1321LBC` recibida y permisos temporales revocados; no equivale a envío operativo al propietario. Inventario SQL: **54 incidencias Abiertas** sin fecha mínima (14 live approved pending, 6 recovery held pending, 34 sin dispatch), fotos referenciadas, sin `sent` en outbox legacy consultado. Los 34 sin dispatch no son elegibles en PR #128 sin desarrollo específico; los 6 held requieren revisión y aprobación individual. Correo operativo desactivado; cutoff de nuevos eventos intacto. PDF manual descargable, migración `20261209183000` no aplicada. #127 fusionado en PRE; #125 a PRO abierto con conflictos. [Estado vigente](ESTADO_OPERATIVO_2026-12-11.md).

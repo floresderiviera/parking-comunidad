@@ -1,3 +1,5 @@
+> **Vigencia (11/12/2026):** conservar el registro historico; [estado operativo actual](ESTADO_OPERATIVO_2026-12-11.md) prevalece para decisiones de release.
+
 # Recuperación controlada de aperturas y automatización futura · 11/12/2026
 
 **Estado: CÓDIGO PROPUESTO. No hay autorización implícita de envío ni de SQL.**
@@ -68,3 +70,6 @@ En el último Cron observado: `documents.mode=DISABLED`. El procedimiento **no**
 6. Validar después el recorrido de los cuatro eventos futuros, la preparación del PDF y, por separado, el envío semanal. Cortar inmediatamente ante duplicados, error de destinatarios, PDF ausente o estado inconsistente.
 
 **No modifica SQL, cron, secretos, plantillas, cola o destinatarios ahora.**
+
+## Actualización 11/12/2026 — alcance de 54 incidencias actualmente abiertas
+La recuperación solicitada cubre todas las **54** incidencias en estado `Abierta`, sin fecha mínima (14 live approved pending, 6 recovery held pending, 34 sin dispatch). La vía reviewed del PR #128 sólo procesa IDs de dispatch **ya existentes**. No sirve directamente para los 34 sin evento. Mantener los seis `held` sin liberación automática y validar los casos con matrícula o tipo cambiados. Conservar fecha original, deduplicación, destinatario y foto; no retroceder cutoff automático. Cualquier envío operativo requiere aprobación del lote exacto. [Estado vigente](ESTADO_OPERATIVO_2026-12-11.md).

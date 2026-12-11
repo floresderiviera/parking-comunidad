@@ -1,3 +1,5 @@
+> **Vigencia (11/12/2026):** conservar el registro historico; [estado operativo actual](ESTADO_OPERATIVO_2026-12-11.md) prevalece para decisiones de release.
+
 # Registro de decisiones — QR Parking Comunidad
 
 > Registro cronológico y fuente de razones, no un duplicado de la documentación funcional. Fecha de corte: 2026-12-09. **Decisión** no equivale a **implementación**, **despliegue** o **activación**. Para estado actual ver [MIGRATION_STATUS.md](MIGRATION_STATUS.md).
@@ -85,3 +87,6 @@ Cada cambio funcional debe actualizar el manual **en español e inglés** y los 
 **QR:** entrante y saliente conservan la identidad QR individual, salvo que su QR estuviera revocado, caso que queda excluido. Desasignado no tiene permiso de estacionamiento. No permitir Suspendido, Baja, Moto ni matrículas temporales como candidatos.
 
 **Estado:** implementación únicamente en rama PRE de interfaz, pendiente de CI, PR, merge y E2E; documentación ES/EN y contexto actualizados conjuntamente. PDF/DOCX originales siguen pendientes de sincronización.
+
+## ADR-25 — 11/12/2026: recuperación de todas las incidencias Abiertas
+La selección histórica se hará por estado **actual** `Abierta`, por **ID de incidencia** y sin fecha mínima, no por matrícula. Inventario 54: 14 live approved pending, 6 recovery held pending y 34 sin dispatch. Se exige revisión de identidad y tipo originales, destinatarios, fotografía real, historial de envíos por cualquier proveedor y reserva idempotente. Held conserva el bloqueo hasta autorización individual; los 34 sin dispatch requieren diseño sin fabricar snapshots. No mover cutoff ni activar envíos por esta decisión. ROOT técnico `1321LBC` recibido y prueba revocada. [Estado vigente](ESTADO_OPERATIVO_2026-12-11.md).
