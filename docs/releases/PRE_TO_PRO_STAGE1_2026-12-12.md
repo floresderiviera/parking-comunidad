@@ -28,3 +28,12 @@
 5. Aprobar explícitamente antes de fusionar a `main`; el despliegue Pages sería automático tras merge. Rollback mediante revert del commit frontend, sin revertir SQL compartido.
 
 **Relación con #125:** el PR general PRE → PRO sigue OPEN/DRAFT y en conflicto. Esta primera integración selectiva no lo reemplaza ni lo autoriza; no fusionar ambos PRs sin actualizar la estrategia y revisar solapamientos. Ver `docs/releases/GAP_PRE_PRO_2026-12-12.md` en PRE.
+
+
+## Revisión estática adicional · 12/12/2026 ~01:20 Madrid
+
+- GitHub revalidado: PR #146 continúa OPEN/DRAFT sobre `main@20a1be95`; PR #125 continúa OPEN/DRAFT y conflictivo. No hubo merge ni despliegue PRO.
+- Se contrastó el diff de `assets/js/admin/incidents.js` contra `main`: `uploadIncidentCloseReports` y sus dos usos productivos (cierre y preparación explícita desde ADMIN) permanecen intactos. Fase 1 solo añade helpers de lectura/deep-link para propietario.
+- Se comprobó el contrato de QR desasignado: el frontend ADMIN puede enviar `QR_Estado=''`, pero `save_parking_vehicle` conserva el valor actual cuando el campo llega vacío y el trigger vigente mantiene QR/token de `Desasignado`; `Suspendido/Baja` revocan.
+- Commit de prueba `d7079b0affa24af08f1298e7bbe74c0b64ead0f5`: refuerza el test Stage1 para comprobar uso real de los helpers por propietario, lectura de PDF cerrado sin regeneración/subida y conservación exacta de los puntos productivos de `uploadIncidentCloseReports`.
+- Esta revisión no accedió a usuarios reales, no modificó Supabase, correos, vehículos, incidencias, QR físicos ni PDFs históricos. CI del nuevo HEAD queda pendiente de observar tras esta actualización documental.
