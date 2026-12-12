@@ -82,3 +82,9 @@ Inspeccionada previamente la sección de `downloadIncidentPdf` del router: conse
 ## Avance: detalle de vivienda e índice de propietario
 
 Integrada de PRE la presentación del índice de **cartera de viviendas actuales** en `assets/js/admin/advanced.js`: una vivienda alinea índices; varias viviendas combinan incidencias únicas sin inferir responsable al hecho. Reutiliza el helper y adaptador cliente ya migrados. Se conserva la configuración existente de PRO y **se excluye expresamente el panel ROOT de pruebas de correo**, que podría ofrecer acciones de envío y requiere autorización separada. Bundle sincronizado. No se modifica la puntuación persistida ni el backend.
+
+## Integración frontend de incidencias — preservación explícita de PDF PRO
+
+Se integra `assets/js/admin/incidents.js` basado en PRE para disponer de los últimos cambios de cartera, asociación de matrículas, último QR vs búsqueda y mantenimiento de incidencias ROOT. **Se han sustituido explícitamente los siguientes tramos con el código PRODUCTIVO preexistente de PRO:** `generateIncidentPdf`, `uploadIncidentCloseReports`, el bloque de cierre con generación/subida y el botón de preparación/descarga del PDF final. También se conserva el helper autenticado de lectura del PDF de PRO. El único renderer alternativo `admin/incident-pdf-renderer.js` de PRE NO se incorpora porque crearía una segunda vía documental.
+
+Guardas estáticas previas al commit: se exige `uploadIncidentCloseReports` exactamente 3 referencias (definición + cierre + preparación manual), las dos llamadas operativas de PRO, acceso a helper PDF del propietario y ausencia de `renderOfficialIncidentPdf` externo. Se regenera `assets/js/app.bundle.js` sustituyendo el módulo fuente completo para mantenerlo reproducible. **CI/E2E del nuevo HEAD quedan pendientes; no es una validación de cierre real ni un GO para producción.** No se reescriben documentos históricos ni se modifica Supabase.
