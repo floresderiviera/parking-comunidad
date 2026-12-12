@@ -23,8 +23,10 @@ const entry=read('index.html');
 assert.match(owner,/function ownerHomeSwapWizard\(/);
 assert.match(owner,/owner-home-house-exchange/);
 assert.match(owner,/assignVehicleSlot/);
-for(const label of ['ownerSwap.reserveOne','ownerSwap.reserveCount','ownerSwap.qrUnchanged'])
-  assert.ok(i18n.includes(label),'Missing swap translation: '+label);
+for(const key of ['reserveOne','reserveCount','qrUnchanged']){
+  assert.ok(i18n.includes(key+':'),'Missing swap translation key: '+key);
+  assert.ok(owner.includes('ownerSwap.'+key),'Missing UI use of translation: '+key);
+}
 assert.match(css,/\.owner-swap-choice/);
 assert.match(management,/\['Activo','Desasignado'\]\.includes\(v\.Estado\)/);
 assert.match(nav,/docs\/user-manual\/manual\.html\?lang=/);
