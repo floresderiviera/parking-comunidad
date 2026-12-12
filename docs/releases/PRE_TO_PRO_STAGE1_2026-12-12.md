@@ -58,3 +58,5 @@ Se incorporan desde PRE únicamente dos módulos **JavaScript cliente**, fuera d
 - `assets/js/supabase/requests.js`: etiquetado de actor ROOT en solicitudes y resoluciones sin alterar registros.
 
 No se tocan funciones Edge, SQL, RPC, RLS, datos, Cron, Resend, Docs oficiales ni Sheets. **El resto del frontend todavía no está integrado**; especialmente `admin/incidents.js` necesita reconciliación explícita de PRE con la generación/subida `uploadIncidentCloseReports` de PRO. Faltan `core.js`, auditoría, cumplimiento, otros adaptadores, ROOT, idiomas, evidencias, rutas, test de integración y nueva comprobación CI. No habilitar flags PRE-only ni regenerar PDF oficiales. Sin GO para merge/deploy.
+
+- **Bloque siguiente:** `assets/js/core.js` de PRE integrado en la rama candidata: utilidades de fecha/zona horaria Madrid para filtros e informes. `assets/js/app.bundle.js` actualizado sustituyendo exactamente el segmento fuente anterior por el nuevo; no se ha modificado el PDF ni el backend. CI pendiente del nuevo HEAD.
