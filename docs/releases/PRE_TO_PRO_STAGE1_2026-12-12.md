@@ -48,3 +48,13 @@
 - `activeUiRole` comprueba la pertenencia del rol antes del cambio; la navegación conserva rutas permitidas en `restoredStartView`. La navegación de PDFs privados mantiene el circuito autenticado. La verificación de autorización real también depende de RPC/RLS/Edge y no queda certificada por comparación estática.
 - Control conserva `scanQr` → `parkingControl('QR',...)`, y solo representa acceso permitido cuando el resultado del backend es `AUTORIZADO`. No se ha realizado escaneo E2E postintegración, por lo que queda pendiente acreditar con prueba autorizada que un `Desasignado` con QR conservado sea rechazado.
 - Resultado de esta revisión: **sin incompatibilidad nueva detectada en los módulos revisados**. No equivale a certificar E2E autenticado, RLS en remoto ni aprobación de release. No se han tocado vehículos, incidentes, PDFs, Supabase, correo, Sheets ni PRO.
+
+## Preparación de migración integral — bloque de adaptadores cliente (12/12/2026)
+
+**Nueva decisión del operador:** promover en fases técnicas todo el frontend de PRE hacia PRO, manteniendo el backend compartido y el PDF oficial productivo, sin publicar nada hasta aprobación. El PR #146 permanece como candidato de trabajo; el PR #125 conflictivo no se fusiona.
+
+Se incorporan desde PRE únicamente dos módulos **JavaScript cliente**, fuera del bundle:
+- `assets/js/supabase/reference-data.js`: lectura de viviendas del propietario actual e incidencias de su cartera sin reatribuir responsable histórico.
+- `assets/js/supabase/requests.js`: etiquetado de actor ROOT en solicitudes y resoluciones sin alterar registros.
+
+No se tocan funciones Edge, SQL, RPC, RLS, datos, Cron, Resend, Docs oficiales ni Sheets. **El resto del frontend todavía no está integrado**; especialmente `admin/incidents.js` necesita reconciliación explícita de PRE con la generación/subida `uploadIncidentCloseReports` de PRO. Faltan `core.js`, auditoría, cumplimiento, otros adaptadores, ROOT, idiomas, evidencias, rutas, test de integración y nueva comprobación CI. No habilitar flags PRE-only ni regenerar PDF oficiales. Sin GO para merge/deploy.
