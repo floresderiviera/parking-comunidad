@@ -37,3 +37,5 @@
 - Se comprobó el contrato de QR desasignado: el frontend ADMIN puede enviar `QR_Estado=''`, pero `save_parking_vehicle` conserva el valor actual cuando el campo llega vacío y el trigger vigente mantiene QR/token de `Desasignado`; `Suspendido/Baja` revocan.
 - Commit de prueba `d7079b0affa24af08f1298e7bbe74c0b64ead0f5`: refuerza el test Stage1 para comprobar uso real de los helpers por propietario, lectura de PDF cerrado sin regeneración/subida y conservación exacta de los puntos productivos de `uploadIncidentCloseReports`.
 - Esta revisión no accedió a usuarios reales, no modificó Supabase, correos, vehículos, incidencias, QR físicos ni PDFs históricos. CI del nuevo HEAD queda pendiente de observar tras esta actualización documental.
+
+- CI del commit `e093e8f4`: workflow específico Stage1 falló por escape doble en regex del test introducido en esta revisión; workflow semanal frontend pasó. Se corrige **solo el test**, sin cambios funcionales, en el commit siguiente. Revalidar ambos checks antes de cualquier GO.
