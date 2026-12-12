@@ -62,3 +62,5 @@ No se tocan funciones Edge, SQL, RPC, RLS, datos, Cron, Resend, Docs oficiales n
 - **Bloque siguiente:** `assets/js/core.js` de PRE integrado en la rama candidata: utilidades de fecha/zona horaria Madrid para filtros e informes. `assets/js/app.bundle.js` actualizado sustituyendo exactamente el segmento fuente anterior por el nuevo; no se ha modificado el PDF ni el backend. CI pendiente del nuevo HEAD.
 
 - **Bloque siguiente:** `assets/js/records-shared.js` sincronizado con PRE (presentación de fecha/hora Madrid y períodos temporales); bundle sincronizado sin alterar rutinas PDF oficiales. CI pendiente.
+
+- **Bloque siguiente:** `assets/js/admin/audit.js` sincronizado con PRE (filtros y fechas de auditoría por calendario Madrid); bundle reproducible de fuentes de la rama. Sin cambios de backend, documentos PDF, datos o permisos.
