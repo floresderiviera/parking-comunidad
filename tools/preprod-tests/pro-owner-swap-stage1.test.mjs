@@ -48,4 +48,35 @@ assert.equal((incidents.match(/uploadIncidentCloseReports\(/g)||[]).length,3,
 assert.ok(!entry.includes('PARKING_LAST_SCAN_RPC_ENABLED'),
   'PRE-only last-scan RPC must not be enabled by this release');
 assert.match(entry,/app\.bundle\.js\?v=pro-owner-swap-stage1-20261212/);
+// Frontend parity gate after PRE to PRO full promotion (backend unchanged).
+const adapterEvidence=read('assets/js/supabase/evidence.js');
+const adapterIncidents=read('assets/js/supabase/incidents.js');
+const adapterRouter=read('assets/js/supabase/router.js');
+const advanced=read('assets/js/admin/advanced.js');
+const manual=read('docs/user-manual/manual.html');
+assert.ok(adapterEvidence.includes('expected_count: expectedCount'),
+  'PRE evidence integrity count must remain paired with new incident calls');
+assert.ok(adapterIncidents.includes('registerEvidence(photo, row.id, null, photos.length)'),
+  'New incident evidence must include the expected original photo count');
+assert.ok(adapterRouter.includes("case 'rootIncidentMaintenancePreview'"),
+  'Frontend ROOT maintenance must use the existing protected router action');
+assert.ok(adapterRouter.includes("download-official-pdf"),
+  'Preserve the authenticated official-PDF link');
+assert.ok(incidents.includes('rootIncidentMaintenancePreview'),
+  'PRE incident management UI must remain present');
+assert.ok(advanced.includes('parkingOwnerScoreScope'),
+  'The owner portfolio score UI must use the shared client scorer');
+assert.ok(!advanced.includes('adminMailTestView('),
+  'Do not expose operational mail-test sends in this frontend release');
+assert.ok(!fs.existsSync('assets/js/admin/incident-pdf-renderer.js'),
+  'Do not add a competing PRE PDF renderer alongside the official PRO generator');
+assert.ok(!fs.existsSync('assets/js/admin/mail-test.js'),
+  'Operational ROOT mail testing is a separately approved release');
+for(const name of [
+  'docs/user-manual/Manual_Usuario_Parking_Comunidad_ES.md',
+  'docs/user-manual/Community_Parking_User_Manual_EN.md',
+  'docs/user-manual/media/inicio-es.svg',
+  'docs/user-manual/media/vehiculos-es.svg'
+])assert.ok(fs.existsSync(name),'Current manual asset missing: '+name);
+assert.ok(manual.includes('lang'),'The shared HTML manual must support language selection');
 console.log('PASS: Stage 1 owner flow, QR reserve, i18n, manual, bundle and PDF guards');
