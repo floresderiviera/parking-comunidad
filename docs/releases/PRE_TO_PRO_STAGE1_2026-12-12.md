@@ -1,0 +1,30 @@
+# PRE → PRO · Fase 1: propietarios y vehículos (12/12/2026)
+
+**DRAFT — NO FUSIONAR NI DESPLEGAR PRO.** Código preparado sobre la rama productiva `main`; no integra por arrastre toda `supabase-poc`.
+
+## Alcance incorporado al código del PR
+
+- `assets/js/owner/owner.js`: flujo PRE `ownerHomeSwapWizard` (intercambio por vivienda y slot, previsualización, confirmación) y tratamiento del QR propio del coche en reserva.
+- `assets/js/admin/management.js`: compatibilidad de la ficha y lectura QR de coches desasignados, sin conceder autorización de estacionamiento.
+- `assets/js/i18n.js` y `assets/css/app.css`: cadenas ES/EN y estilos del asistente.
+- `assets/js/auth-navigation.js`: botón de manual al HTML compartido `/docs/user-manual/manual.html?lang=es/en`.
+- `assets/js/admin/incidents.js`: exclusivamente funciones auxiliares `openIncidentPdfForRow` y `consumeIncidentPdfDeepLink` que requiere el módulo `owner.js` de PRE. **No se reemplaza el resto del módulo de incidencias de PRO**.
+- `assets/js/app.bundle.js`: bundle reproducible desde los 13 módulos fuente, comprobado con un test nuevo. `index.html`: versión de caché del bundle/CSS.
+- `tools/preprod-tests/pro-owner-swap-stage1.test.mjs`: comprobaciones estáticas y bundle. No accede a usuarios, bases de datos ni envío de correo.
+
+## Preservación de PRO
+
+- Se mantiene el flujo de producción que **cierra, genera y sube el PDF oficial** mediante `uploadIncidentCloseReports`. No se fuerza preparación documental por servidor ni se cambia el PDF canónico.
+- No se cambia `PARKING_LAST_SCAN_RPC_ENABLED`: la lectura adicional del último QR sigue siendo exclusiva de PRE hasta una validación independiente.
+- No se trasladan mantenimientos ROOT, correos ROOT, SQL, Edge Functions, Cron, secretos, migraciones, backups ni Compliance v2.
+- PRE, PRO y backend compartido siguen con sus roles actuales; ningún dato o vehículo real modificado por la creación del PR.
+
+## Gates para resolver este DRAFT (pendientes hasta evidencia)
+
+1. CI `npm test`, `npm run check:frontend`, `npm run build:vite` y test específico de Fase 1 en verde.
+2. Pruebas autenticadas en un entorno seguro de PROPIETARIO/ADMIN, por vivienda y varias viviendas: intercambio ida/vuelta, coche en reserva, conservación del token QR, Control rechazando reserva y ausencia de regeneración accidental.
+3. Probar alta, reemplazo y baja de vehículos con el comportamiento nuevo; no tocar matrículas, QRs físicos ni expedientes reales sin selección y aprobación del operador.
+4. Prueba de cierres con PDF oficial por ADMIN y descarga por propietario/ROOT, incluido enlace de correo y PDF provisional. El cierre productivo y el informe canónico deben seguir intactos.
+5. Aprobar explícitamente antes de fusionar a `main`; el despliegue Pages sería automático tras merge. Rollback mediante revert del commit frontend, sin revertir SQL compartido.
+
+**Relación con #125:** el PR general PRE → PRO sigue OPEN/DRAFT y en conflicto. Esta primera integración selectiva no lo reemplaza ni lo autoriza; no fusionar ambos PRs sin actualizar la estrategia y revisar solapamientos. Ver `docs/releases/GAP_PRE_PRO_2026-12-12.md` en PRE.

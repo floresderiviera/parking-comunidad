@@ -131,6 +131,22 @@ async function downloadIncidentPdfFile(url,row){
 // Email PDF_URL is a private, authenticated download request, not a document
 // address or public Storage URL. The authenticated server grants short-lived
 // access only to authorized ADMIN/PROPIETARIO users; no incident page is opened.
+// Stage 1 PRE->PRO: expose owner PDF actions, preserve existing official PDF upload on close.
+async function openIncidentPdfForRow(row,housingLabel=''){
+  if(!row||!row.ID_Incidencia)throw new Error('Incidencia no identificada.');
+  if(row.Estado!=='Cerrada')return generateIncidentPdf(row,housingLabel,{requireAllPhotos:true});
+  const result=await call('downloadIncidentPdf',{id:row.ID_Incidencia});
+  if(result?.missing||!result?.url)throw new Error('El PDF final todavía no está disponible.');
+  return downloadIncidentPdfFile(result.url,row);
+}
+function consumeIncidentPdfDeepLink(incidentId){
+  const u=new URL(location.href);
+  if(u.searchParams.get('viewPdf')!=='1'||u.searchParams.get('openIncident')!==incidentId)return false;
+  u.searchParams.delete('viewPdf');
+  history.replaceState(history.state,'',u.pathname+u.search+u.hash);
+  return true;
+}
+
 async function downloadIncidentPdfFromEmailLink(incidentId){
   const id=String(incidentId||'');
   if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id))
