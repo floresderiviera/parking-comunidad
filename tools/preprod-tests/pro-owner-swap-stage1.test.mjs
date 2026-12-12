@@ -35,6 +35,16 @@ assert.match(incidents,/function consumeIncidentPdfDeepLink\(/);
 assert.match(incidents,/async function uploadIncidentCloseReports\(/);
 assert.match(incidents,/await uploadIncidentCloseReports\(closed/);
 assert.match(incidents,/await uploadIncidentCloseReports\(r,/);
+assert.match(owner,/await openIncidentPdfForRow\(incident,/);
+assert.match(owner,/consumeIncidentPdfDeepLink\(preset\.incidentId\)/);
+const pdfReadHelper=incidents.match(/async function openIncidentPdfForRow[\\s\\S]*?\\nfunction consumeIncidentPdfDeepLink/);
+assert.ok(pdfReadHelper,'Missing owner PDF read helper contract');
+assert.match(pdfReadHelper[0],/row\.Estado!==\'Cerrada\'\)return generateIncidentPdf\(row,housingLabel,\{requireAllPhotos:true\}\)/);
+assert.match(pdfReadHelper[0],/call\(\'downloadIncidentPdf\',\{id:row\.ID_Incidencia\}\)/);
+assert.ok(!pdfReadHelper[0].includes('uploadIncidentCloseReports'),
+  'Reading a closed PDF must not regenerate or upload the official report');
+assert.equal((incidents.match(/uploadIncidentCloseReports\\(/g)||[]).length,3,
+  'Keep exactly the PRO uploader definition plus close and explicit-prepare call sites');
 assert.ok(!entry.includes('PARKING_LAST_SCAN_RPC_ENABLED'),
   'PRE-only last-scan RPC must not be enabled by this release');
 assert.match(entry,/app\.bundle\.js\?v=pro-owner-swap-stage1-20261212/);
