@@ -64,3 +64,9 @@ No se tocan funciones Edge, SQL, RPC, RLS, datos, Cron, Resend, Docs oficiales n
 - **Bloque siguiente:** `assets/js/records-shared.js` sincronizado con PRE (presentación de fecha/hora Madrid y períodos temporales); bundle sincronizado sin alterar rutinas PDF oficiales. CI pendiente.
 
 - **Bloque siguiente:** `assets/js/admin/audit.js` sincronizado con PRE (filtros y fechas de auditoría por calendario Madrid); bundle reproducible de fuentes de la rama. Sin cambios de backend, documentos PDF, datos o permisos.
+
+## Bloque manual íntegro ES/EN trasladado a rama de release
+
+Se incorpora **byte a byte** el conjunto de 14 archivos vigentes `docs/user-manual/**` desde el árbol de PRE `2c5fa7d6`: manual ES, EN, README, visor HTML y 10 SVG. No se reescriben contenidos ni imágenes. Los 2 PDF y 2 DOCX antiguos se mantienen como históricos en PRE; no se copian para evitar presentar versiones desactualizadas como actuales. Comprobar el enlace Pages compartido después de un merge autorizado.
+
+**Inventario real por hashes de punta contra PRE:** ya coinciden 40 archivos de frontend/manual; diferencias pendientes incluyen `admin/advanced.js`, `admin/incidents.js`, `compliance.js`, `supabase/evidence.js`, `supabase/incidents.js`, `supabase/router.js`, `app.bundle.js`, `index.html`, además de los dos módulos PRE `mail-test.js` y `incident-pdf-renderer.js` que requieren resolver sus contratos. Los cambios de fechas/auditoría estaban ya incorporados en ambas puntas, por eso sus commits previos fueron de sincronización/documentación, **no promoción de código diferente**. Ningún merge, despliegue o modificación del backend.
