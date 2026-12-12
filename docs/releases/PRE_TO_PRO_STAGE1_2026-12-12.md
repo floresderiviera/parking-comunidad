@@ -39,3 +39,12 @@
 - Esta revisión no accedió a usuarios reales, no modificó Supabase, correos, vehículos, incidencias, QR físicos ni PDFs históricos. CI del nuevo HEAD queda pendiente de observar tras esta actualización documental.
 
 - CI del commit `e093e8f4`: workflow específico Stage1 falló por escape doble en regex del test introducido en esta revisión; workflow semanal frontend pasó. Se corrige **solo el test**, sin cambios funcionales, en el commit siguiente. Revalidar ambos checks antes de cualquier GO.
+
+## Revisión estática de integración — autenticación, permisos y Control (12/12/2026)
+
+- Revalidado PR #146 `2f4f0f7d` contra `main@20a1be95`: sin conflictos y sin merge. Ambos checks frontend del commit `2f4f0f7d` concluyeron **success**; Supabase Preview **skipped**. La antigua anotación de CI pendiente/fallido se refiere a commits superados, no al HEAD validado.
+- Comparación de contenido GitHub: `assets/js/core.js`, `assets/js/control/control.js`, `assets/js/supabase/router.js` y `assets/js/supabase/vehicles.js` son byte-idénticos entre `main` y la rama del PR. No se alteró la autenticación API ni el adaptador de permisos/vehículos ni el consumidor de escaneo.
+- El asistente `ownerHomeSwapWizard` toma exclusivamente vehículos de la vivienda activa, excluye motos, exige reserva `Desasignado` con QR vigente, muestra antes/después, exige aceptación, recarga el estado antes de escribir y llama **una sola vez** a `assignVehicleSlot`; ante respuesta ambigua no reintenta automáticamente.
+- `activeUiRole` comprueba la pertenencia del rol antes del cambio; la navegación conserva rutas permitidas en `restoredStartView`. La navegación de PDFs privados mantiene el circuito autenticado. La verificación de autorización real también depende de RPC/RLS/Edge y no queda certificada por comparación estática.
+- Control conserva `scanQr` → `parkingControl('QR',...)`, y solo representa acceso permitido cuando el resultado del backend es `AUTORIZADO`. No se ha realizado escaneo E2E postintegración, por lo que queda pendiente acreditar con prueba autorizada que un `Desasignado` con QR conservado sea rechazado.
+- Resultado de esta revisión: **sin incompatibilidad nueva detectada en los módulos revisados**. No equivale a certificar E2E autenticado, RLS en remoto ni aprobación de release. No se han tocado vehículos, incidentes, PDFs, Supabase, correo, Sheets ni PRO.
